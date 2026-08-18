@@ -5,5 +5,13 @@
     "activo": true,
     "tipo": "ambos",
     "periodo": ""
+  },
+   {
+    "ruc": "20999000202",
+    "nombre": "EMPRESA B E.I.R.L.",
+    "activo": true,
+    "tipo": "ambos",
+    "periodo": ""
   }
 ]
+
