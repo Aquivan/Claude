@@ -9,7 +9,7 @@
    {
     "ruc": "20999000202",
     "nombre": "EMPRESA B E.I.R.L.",
-    "activo": true,
+    "activo": false,
     "tipo": "ambos",
     "periodo": ""
   }
