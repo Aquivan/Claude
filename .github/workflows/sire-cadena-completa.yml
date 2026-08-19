@@ -43,9 +43,11 @@ on:
           - "20999000201 - EMPRESA A E.I.R.L."
           - "20999000202 - EMPRESA B E.I.R.L."
           - "20999000203 - EMPRESA C E.I.R.L."
+          - "20999000204 - EMPRESA D E.I.R.L."
           - "20999000201"
           - "20999000202"
           - "20999000203"
+          - "20999000204"
           - ""
   schedule:
     # Todos los dias a las 08:00 hora Peru (13:00 UTC, Peru es UTC-5 todo el
