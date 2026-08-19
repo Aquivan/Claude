@@ -16,7 +16,7 @@
     {
       "ruc": "20999000201",
       "nombre": "EMPRESA A E.I.R.L.",
-      "activo": false,
+      "activo": true,
       "tipo": "ambos",
       "periodo": "",
       "periodo_hasta": "",
