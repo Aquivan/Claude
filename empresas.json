@@ -98,6 +98,20 @@
       "descarga_pdf_xml": "ambos",
       "subir_pdf_r2": true,
       "extraer_items_xml": true
+    },
+    {
+      "ruc": "20999000207",
+      "nombre": "EMPRESA G",
+      "activo": true,
+      "tipo": "ambos",
+      "periodo": "",
+      "periodo_hasta": "",
+      "generar_markdown": true,
+      "modalidad_descarga": "",
+      "metodo_descarga_pdf": "",
+      "descarga_pdf_xml": "ambos",
+      "subir_pdf_r2": true,
+      "extraer_items_xml": true
     }
   ]
 }
