@@ -1,0 +1,2 @@
+empresa_ruc,tipo,periodo,fecha_emision,comprobante,serie,numero,ruc_agente,agente,ruc_proveedor,proveedor,regimen,tasa,importe_retenido,importe_pagado,moneda,estado,facturas,correo_receptor,pdf,xml,observacion
+20447968216,Emitido,202611,26/11/2026,E001-14,E001,14,20447968216,DSM CORPORACION EMPRESA INDIVIDUAL DE RESPONSABILIDAD LIMITADA,20539649745,DALSA PERU S.A.C.,Tasa 3%,3,2041.2,65998.80,PEN,EMITIDO,1,contabilidad@dalsaperu.com.pe,20447968216/2026/11/pdf/20447968216-E001-14.pdf,,(datos leídos del PDF: SUNAT no entregó el XML)
