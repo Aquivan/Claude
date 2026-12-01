@@ -15,6 +15,12 @@ on:
   push:
     branches: [claude/python-codes-izve18]
     paths: ['vouchers_ia/**', 'cobranzas/ChatPanel.html', 'cobranzas/VcoVista.html', 'cobranzas/RucVista.html', 'cobranzas/LectoresVista.html', 'cobranzas/IATVista.html', 'cobranzas/ConciliacionIA.js', '.github/workflows/asistente-vouchers.yml']
+  # 🔁 Regla del usuario (01/12/2026): el Asistente IA de Cobranzas y el de la hoja Vouchers deben ser SIEMPRE iguales.
+  # Por eso también corre después de CADA despliegue de Cobranzas (el filtro de rutas de arriba a veces no lo disparaba).
+  workflow_run:
+    workflows: ["Desplegar Cobranzas"]
+    types: [completed]
+    branches: [claude/python-codes-izve18]
   workflow_dispatch:
     inputs:
       accion:
@@ -36,11 +42,15 @@ concurrency:
 
 jobs:
   asistente:
+    # tras un despliegue de Cobranzas: solo si salió bien
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Descargar el codigo del repo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Preparar Node.js
         uses: actions/setup-node@v4
@@ -189,7 +199,7 @@ jobs:
           ls -la /tmp/hoja/asistente_ia
 
       - name: Subir a la hoja Vouchers
-        if: github.event_name == 'push' || inputs.accion == 'subir'
+        if: github.event_name == 'push' || github.event_name == 'workflow_run' || inputs.accion == 'subir'
         run: |
           cd /tmp/hoja && clasp push --force
           echo "Asistente IA subido. El resto del codigo de la hoja quedo igual."
