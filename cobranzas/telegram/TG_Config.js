@@ -27,6 +27,8 @@ var TG_PARAMETROS_ = [
   ['rama', 'Rama de GitHub', 'claude/python-codes-izve18', 'Rama donde se lanzan las descargas.'],
   ['idNotificaciones', 'ID Sheet de Notificaciones', '1gV56deyMd-11O_fpB7cBVKKoUu0nF9lyvHMGlIKbNOs', 'Hoja "Notificaciones · Grupo" (Buzón Electrónico SUNAT).'],
   ['idHonorarios', 'ID Sheet de Honorarios', '1-dJiKLIFfcVt5htxp7sewCMfy1ne9WUzD1PWKYuc_wk', 'Hoja "Honorarios · Grupo" (recibos por honorarios recibidos).'],
+  ['idDeclaraciones', 'ID Sheet de Declaraciones', '1_JhkIiHy9g8591NGW3n6ROAZ8ylVNA2R0OdWCWuqCpU', 'Hoja "Declaraciones · Grupo" (para el aviso de hojas sin actualizar).'],
+  ['idSire', 'ID Sheet del SIRE', '1Zsu6XLGZex4ScJvIZvXNsH3Qdo-qDUafRshErdaZClg', 'Hoja "Descarga Sire completa" (para el aviso de hojas sin actualizar).'],
   ['carpetaOriginales', 'Carpeta de vouchers originales (entrada)', '1GqjydN2oOYhwDvxPmZtr9TEJgjP65i2g', 'Carpeta "Nuevos" del Sistema de Vouchers para PDF/originales (📥 Registrar como voucher).'],
   ['carpetaFotos', 'Carpeta de vouchers fotos (entrada)', '12si83gUAbe5kqbFopbMrFkdD3EvBsA72', 'Carpeta "Nuevos" del Sistema de Vouchers para fotos.'],
   ['avisos', 'Avisos automáticos', 'SI', 'SI = revisa cada hora y avisa lo nuevo (cada persona elige sus avisos con /avisos). NO = no avisa.'],
