@@ -22,7 +22,7 @@ var SDIR_TOPE_MS_ = 300000;   // Apps Script corta a los 6 min: se deja margen p
 
 function menuSireDirecto() {
   var html = HtmlService.createHtmlOutput(SDIR_HTML_).setWidth(640).setHeight(600);
-  SpreadsheetApp.getUi().showModalDialog(html, '🧪 Prueba: reporte SIRE directo (sin GitHub)');
+  SpreadsheetApp.getUi().showModalDialog(html, '⚡ Actualizar SIRE directo de SUNAT (sin GitHub)');
 }
 
 function menuSireDirectoBorrar() {
@@ -55,9 +55,9 @@ function SDIR_guardarCred(ruc, c) {
  * → {ok, pasos:[{t, s}], total, modo, filas, encontrado:[{...}], url, aviso} o {error, pasos}
  * pasos: cada etapa con sus segundos (para comparar con GitHub).
  */
-function SDIR_probar(ruc, periodo, tipo, buscar, t0Global) {
+function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
   if (!t0Global) SDIR_avance_('Iniciando…');
-  if (tipo === 'ambos') return SDIR_probarAmbos_(ruc, periodo, buscar);
+  if (tipo === 'ambos') return SDIR_probarAmbos_(ruc, periodo, buscar, guardar);
   var t0 = t0Global || Date.now(), tPaso = Date.now(), pasos = [];
   var paso = function (t) { var n = Date.now(); pasos.push({ t: t, s: Math.round((n - tPaso) / 100) / 10 }); tPaso = n; SDIR_avance_((tipo === 'venta' ? 'Ventas' : 'Compras') + ' · ' + t + ' ✓'); };
   try {
@@ -88,12 +88,12 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global) {
     if (archivos === 'pendiente') {
       paso('⏳ SUNAT todavía genera el reporte');
       return { ok: false, pendiente: true, ticket: ticket, pasos: pasos, total: Math.round((Date.now() - t0) / 1000),
-        aviso: 'SUNAT no terminó en ' + Math.round(SDIR_TOPE_MS_ / 60000) + ' min (Apps Script corta a los 6). Pulse ▶ Probar de nuevo en un rato: se retoma el mismo pedido.' };
+        aviso: 'SUNAT no terminó en ' + Math.round(SDIR_TOPE_MS_ / 60000) + ' min (Apps Script corta a los 6). Pulse ⚡ Actualizar de nuevo en un rato: se retoma el mismo pedido.' };
     }
     paso('⏱ SUNAT generó el reporte');
     if (!archivos.length) return { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: modo, filas: 0, aviso: 'SUNAT dice que no hay comprobantes en ' + periodo + '.' };
 
-    var carpeta = SDIR_carpeta_(), filas = 0, encontrados = [], zipMetodo = '', url = '', lista = [];
+    var carpeta = SDIR_carpeta_(), filas = 0, encontrados = [], zipMetodo = '', url = '', lista = [], txts = [];
     // A veces SUNAT da el reporte por terminado pero su archivo responde «error 500» una y otra vez: se pide UN reporte nuevo
     // (como el robot de GitHub, scripts/sire_client.py), que suele salir al instante.
     var bajados;
@@ -103,7 +103,7 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global) {
       ticket = SDIR_pedirORetomar_(function () { return pedir(modo); }); paso('🎫 Nuevo pedido a SUNAT (ticket ' + ticket + ')');
       archivos = SDIR_esperar_(token, ticket, periodo, t0);
       if (archivos === 'pendiente') return { ok: false, pendiente: true, ticket: ticket, pasos: pasos, total: Math.round((Date.now() - t0) / 1000),
-        aviso: 'SUNAT todavía genera el nuevo reporte. Pulse ▶ Probar de nuevo en un rato: se retoma el mismo pedido.' };
+        aviso: 'SUNAT todavía genera el nuevo reporte. Pulse ⚡ Actualizar de nuevo en un rato: se retoma el mismo pedido.' };
       paso('⏱ SUNAT generó el nuevo reporte');
       try { bajados = archivos.map(function (a) { return { a: a, b: SDIR_bajarArchivo_(token, a, libro) }; }); }
       catch (eB2) {
@@ -135,6 +135,7 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global) {
         var txt = p.getDataAsString('UTF-8');
         if (txt.indexOf('\uFFFD') >= 0) txt = p.getDataAsString('ISO-8859-1');
         if (txt.split(/\r?\n/)[0].indexOf('|') < 0) return;   // no es un registro del SIRE (texto separado por «|»)
+        txts.push(txt);
         var r = SDIR_leerTxt_(txt, buscar);
         filas += r.filas; encontrados = encontrados.concat(r.encontrados);
         url = carpeta.createFile(Utilities.newBlob(txt, 'text/plain', ruc + '_' + tipo + '_' + periodo + '_' + (nomP.split('/').pop() || 'reporte') + (/\.txt$/i.test(nomP) ? '' : '.txt'))).getUrl();
@@ -142,7 +143,13 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global) {
       carpeta.createFile(blob.setName(ruc + '_' + tipo + '_' + periodo + '_' + nombre));
     });
     paso('📄 Leído y guardado en Drive');
-    var res = { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: modo, filas: filas, encontrado: encontrados.slice(0, 10), url: url, zip: zipMetodo, archivos: lista };
+    var guardado = null;
+    if (guardar && filas > 0) {   // ⚡ actualiza el archivo «Compra/Venta AAAAMM» como lo hace la importación por GitHub
+      guardado = SDIR_guardar_(ruc, periodo, tipo, txts, modo, filas);
+      paso('💾 Hoja «' + guardado.nombre + '» actualizada (' + guardado.filas + ' filas' + (guardado.conservadas ? ', datos de facturas conservados en ' + guardado.conservadas : '') + ')');
+    }
+    var res = { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: modo, filas: filas, encontrado: encontrados.slice(0, 10), url: url, zip: zipMetodo, archivos: lista,
+      guardado: guardado };
     console.log('Prueba SIRE directa ' + ruc + ' ' + tipo + ' ' + periodo + ': ' + JSON.stringify({ total: res.total, modo: modo, filas: filas, zip: zipMetodo, pasos: pasos }));
     return res;
   } catch (e) {
@@ -153,11 +160,11 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global) {
 }
 
 /** Compras y luego ventas, en la misma ejecución (Apps Script corta a los 6 minutos: si no alcanza, se retoma). */
-function SDIR_probarAmbos_(ruc, periodo, buscar) {
+function SDIR_probarAmbos_(ruc, periodo, buscar, guardar) {
   var t0 = Date.now(), out = { ok: true, pasos: [], filas: 0, encontrado: [], partes: [] };
   var nom = { compra: 'Compras', venta: 'Ventas' };
   ['compra', 'venta'].some(function (t) {
-    var r = SDIR_probar(ruc, periodo, t, buscar, t0);
+    var r = SDIR_probar(ruc, periodo, t, buscar, t0, guardar);
     (r.pasos || []).forEach(function (p) { out.pasos.push({ t: nom[t] + ' · ' + p.t, s: p.s }); });
     if (r.error || r.pendiente) {   // se sigue con el otro registro: lo que sí salió no se pierde
       if (r.error) out.error = (out.error ? out.error + ' · ' : '') + nom[t] + ': ' + r.error;
@@ -170,6 +177,7 @@ function SDIR_probarAmbos_(ruc, periodo, buscar) {
     out.partes.push(nom[t] + ' ' + (r.filas || 0) + ' (' + (r.modo === 'oficial' ? 'presentado' : r.modo) + (r.vacioProbable ? ', registro vacío' : '') + ')');
     if (r.aviso) out.aviso = (out.aviso ? out.aviso + ' · ' : '') + nom[t] + ': ' + r.aviso;
     if (r.url) out.url = out.url || r.url;
+    if (r.guardado) out.guardados = (out.guardados || []).concat([r.guardado]);
     if (r.zip) out.zip = r.zip;
     out.archivos = (out.archivos || []).concat((r.archivos || []).map(function (a) { return nom[t] + ': ' + a; }));
     return false;
@@ -350,6 +358,78 @@ function SDIR_leerTxt_(txt, buscar) {
   return { filas: lin.length - 1, encontrados: enc };
 }
 
+/**
+ * ⚡ Guarda lo bajado directo de SUNAT en el archivo «Compra AAAAMM» / «Venta AAAAMM» de la empresa (pestaña Datos), igual
+ * que la importación por GitHub (Main.js ejecutarImportacion_). Las columnas que la hoja ya tenía y que NO vienen en el
+ * reporte (las que agrega la descarga de facturas: descripción, enlaces a PDF/XML…) se CONSERVAN por CAR SUNAT. Deja una
+ * nota con el origen (directo, fecha y hora, propuesta o presentado, sin facturas), encola la Liquidación IGV y el Panel.
+ */
+function SDIR_guardar_(ruc, periodo, tipo, txts, modo, n) {
+  var anio = Number(periodo.slice(0, 4)), mes = Number(periodo.slice(4, 6));
+  var nombreEmp = '';
+  try { nombreEmp = obtenerNombreEmpresaPorRuc_(ruc) || ''; } catch (e) {}
+  var carpeta = obtenerCarpetaPeriodo_(ruc, tipo, anio, mes, nombreEmp || ruc);
+  var nombre = (tipo === 'venta' ? 'Venta ' : 'Compra ') + periodo;
+  var ss = obtenerOCrearSpreadsheetEnCarpeta_(carpeta, nombre);
+  // el reporte (si SUNAT lo partió en varios TXT, un solo encabezado)
+  var lineas = [];
+  txts.forEach(function (t) {
+    var l = String(t || '').split(/\r?\n/).filter(function (x) { return x.trim(); });
+    if (!l.length) return;
+    lineas = lineas.length ? lineas.concat(l.slice(1)) : l;
+  });
+  if (lineas.length < 2) throw new Error('el reporte vino sin comprobantes: no se tocó la hoja');
+  var norm = function (h) { return normalizarTexto_(String(h || '')).replace(/\s+/g, ' ').trim(); };
+  var cabTxt = {};
+  lineas[0].split('|').forEach(function (h) { cabTxt[norm(h)] = 1; });
+  // lo que ya tenía la hoja y no viene en el reporte (datos de las facturas)
+  var extra = { heads: [], porCar: {} }, vieja = ss.getSheetByName('Datos');
+  if (vieja && vieja.getLastRow() >= 2) {
+    var rg = vieja.getDataRange(), vals = rg.getValues(), forms = rg.getFormulas(), cab = vals[0];
+    var iCar = cab.map(norm).indexOf('car sunat');
+    var cols = [];
+    cab.forEach(function (h, i) { var k = norm(h); if (k && !cabTxt[k] && !/^campo \d+$/.test(k)) cols.push(i); });
+    if (iCar >= 0 && cols.length) {
+      extra.heads = cols.map(function (i) { return cab[i]; });
+      for (var r = 1; r < vals.length; r++) {
+        var car = String(vals[r][iCar] || '').trim();
+        if (car) extra.porCar[car] = cols.map(function (i) { return forms[r][i] || vals[r][i]; });
+      }
+    }
+  }
+  var sheet = obtenerOCrearHoja_(ss, 'Datos');
+  escribirDatosEnHoja_(sheet, lineas.join('\n'), tipo);
+  var conservadas = 0;
+  if (extra.heads.length) {
+    var nc = sheet.getLastColumn(), filasN = sheet.getLastRow() - 1;
+    var iCar2 = sheet.getRange(1, 1, 1, nc).getValues()[0].map(norm).indexOf('car sunat');
+    if (iCar2 >= 0 && filasN > 0) {
+      var cars = sheet.getRange(2, iCar2 + 1, filasN, 1).getValues();
+      var m = cars.map(function (c) { var v = extra.porCar[String(c[0] || '').trim()]; if (v) conservadas++; return v || extra.heads.map(function () { return ''; }); });
+      sheet.getRange(1, nc + 1, 1, extra.heads.length).setValues([extra.heads]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#305496');
+      sheet.getRange(2, nc + 1, filasN, extra.heads.length).setValues(m);
+    }
+  }
+  try { limpiarHojasVacias_(ss); } catch (e) {}
+  var nota = '📡 Directo de SUNAT (sin GitHub) · ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm') + ' · ' +
+    (modo === 'oficial' ? 'presentado (oficial)' : 'propuesta (no presentado)') + ' · ' + n + ' comprobante(s) · solo reporte, sin facturas' +
+    (conservadas ? ' · se conservaron los datos de facturas que ya había (' + conservadas + ')' : '');
+  SIRE_marcarOrigen_(sheet, ruc, tipo, periodo, nota);
+  try { REG_anotar_('SIRE', 'sire directo · guardado', '', ruc + ' ' + tipo + ' ' + periodo + ' · ' + n + ' comprobante(s) · ' + modo); } catch (e) {}
+  try { encolarLiquidaciones_([ruc + '|' + anio]); } catch (e) { console.warn('Liquidación: ' + e.message); }
+  try { programarPanelSegundoPlano_(); } catch (e) {}
+  return { nombre: nombre, url: ss.getUrl(), filas: sheet.getLastRow() - 1, conservadas: conservadas };
+}
+
+/** 🏷 Origen de los datos de un «Compra/Venta AAAAMM»: nota en el encabezado y en el enlace del Panel (Dashboard.js). */
+function SIRE_marcarOrigen_(sheet, ruc, tipo, periodo, nota) {
+  try { sheet.getRange(1, 1).setNote(nota); } catch (e) {}
+  try { PropertiesService.getScriptProperties().setProperty('SIRE_ORIGEN|' + ruc + '|' + tipo + '|' + periodo, nota.slice(0, 500)); } catch (e) {}
+}
+function SIRE_origen_(ruc, tipo, periodo) {
+  try { return PropertiesService.getScriptProperties().getProperty('SIRE_ORIGEN|' + ruc + '|' + tipo + '|' + periodo) || ''; } catch (e) { return ''; }
+}
+
 function SDIR_carpeta_() {
   var it = DriveApp.getFoldersByName('SIRE · prueba directa (Apps Script)');
   return it.hasNext() ? it.next() : DriveApp.createFolder('SIRE · prueba directa (Apps Script)');
@@ -365,7 +445,8 @@ var SDIR_HTML_ = [
   '#cred{border:1px solid #FDE68A;background:#FFFBEB;border-radius:8px;padding:8px;margin-top:10px}.m{margin-top:10px}.e{color:#B91C1C}',
   'table{border-collapse:collapse;width:100%;margin-top:6px}td{border-bottom:1px solid #E2E8F0;padding:4px}td.n{text-align:right;white-space:nowrap}',
   '</style></head><body>',
-  '<div style="color:#475569">Baja el registro del SIRE <b>directo desde Google</b>, sin GitHub, para medir si es más rápido. <b>No cambia nada</b> en las liquidaciones: solo mide, cuenta y guarda el archivo en Drive («SIRE · prueba directa»).</div>',
+  '<div style="color:#475569">Baja el reporte del SIRE <b>directo de SUNAT</b> (sin GitHub, en segundos) y <b>actualiza</b> el archivo «Compra / Venta AAAAMM» de la empresa, la Liquidación IGV y el Panel. Es <b>solo el reporte</b> (sin PDF/XML de las facturas): lo que ya había de facturas se conserva. Cada archivo queda con una nota: de dónde vino, fecha y hora, y si es propuesta o presentado.</div>',
+  '<label style="display:flex;gap:6px;align-items:center;color:#334155;font-size:13px"><input type="checkbox" id="soloP" style="width:auto"> 🧪 Solo probar (no guardar en la hoja: solo mide y deja el TXT en Drive)</label>',
   '<div class="fila"><div><label>Empresa</label><select id="emp"></select><input id="rucM" placeholder="o escriba el RUC" style="margin-top:4px"></div>',
   '<div><label>Periodo (AAAAMM)</label><input id="per"></div></div>',
   '<div class="fila"><div><label>Registro</label><select id="tip"><option value="ambos">Compras y ventas</option><option value="compra">Solo compras</option><option value="venta">Solo ventas</option></select></div>',
@@ -373,7 +454,7 @@ var SDIR_HTML_ = [
   '<div id="cred" style="display:none"><b>🔑 Credenciales de esta empresa</b> <span style="color:#64748B;font-size:12px">(se guardan solo para usted; no se muestran ni se suben a ningún lado)</span>',
   '<div class="fila"><div><label>Usuario SOL</label><input id="cu" autocomplete="off"></div><div><label>Clave SOL</label><input id="cc" type="password" autocomplete="new-password"></div></div>',
   '<div class="fila"><div><label>client_id (API SUNAT)</label><input id="ci" autocomplete="off"></div><div><label>client_secret</label><input id="cs" type="password" autocomplete="new-password"></div></div></div>',
-  '<button id="bP" onclick="probar()">▶ Probar</button> <button class="g" onclick="verCred()">🔑 Cambiar credenciales</button> <button class="g" onclick="google.script.host.close()">Cerrar</button>',
+  '<button id="bP" onclick="probar()">⚡ Actualizar</button> <button class="g" onclick="verCred()">🔑 Cambiar credenciales</button> <button class="g" onclick="google.script.host.close()">Cerrar</button>',
   '<div id="out" class="m"></div>',
   '<script>',
   'var D=null,$=function(i){return document.getElementById(i)};',
@@ -385,7 +466,7 @@ var SDIR_HTML_ = [
   '$("emp").onchange=marcarCred;$("rucM").oninput=marcarCred;',
   'function probar(){var r=ruc();if(r.length!==11)return alert("Elija la empresa o escriba su RUC.");',
   ' var go=function(){$("bP").disabled=true;var t0=Date.now(),av="",n=0,tm=setInterval(function(){$("out").innerHTML="⏳ Hablando con SUNAT… "+Math.round((Date.now()-t0)/1000)+" s"+(av?"<div class=m style=color:#475569>"+esc(av)+"</div>":"");if(++n%2===0)google.script.run.withSuccessHandler(function(t){av=t}).SDIR_avance()},1000);',
-  '  google.script.run.withFailureHandler(function(e){clearInterval(tm);$("bP").disabled=false;$("out").innerHTML="<div class=e>❌ "+esc(e.message)+"</div>"}).withSuccessHandler(function(x){clearInterval(tm);$("bP").disabled=false;pintar(x)}).SDIR_probar(r,$("per").value,$("tip").value,$("bus").value)};',
+  '  google.script.run.withFailureHandler(function(e){clearInterval(tm);$("bP").disabled=false;$("out").innerHTML="<div class=e>❌ "+esc(e.message)+"</div>"}).withSuccessHandler(function(x){clearInterval(tm);$("bP").disabled=false;pintar(x)}).SDIR_probar(r,$("per").value,$("tip").value,$("bus").value,0,!$("soloP").checked)};',
   ' if($("cred").style.display==="block"){var c={u:$("cu").value,c:$("cc").value,id:$("ci").value,s:$("cs").value};if(!c.u||!c.c||!c.id||!c.s)return alert("Complete las 4 credenciales.");',
   '  google.script.run.withFailureHandler(function(e){alert(e.message)}).withSuccessHandler(function(){D.conCred.push(r);$("cc").value="";$("cs").value="";$("cred").style.display="none";go()}).SDIR_guardarCred(r,c);return}',
   ' go()}',
@@ -393,7 +474,8 @@ var SDIR_HTML_ = [
   ' if(x.error)h="<div class=e>❌ "+esc(x.error)+"</div>"+h;',
   ' if(x.aviso)h="<div>⚠️ "+esc(x.aviso)+"</div>"+h;',
   ' if(x.ok&&x.filas!=null)h="<div>✅ <b>"+x.filas+"</b> comprobante(s) · "+esc(x.modo)+(x.zip?" · ZIP: "+esc(x.zip):"")+(x.url?" · <a href=\\""+esc(x.url)+"\\" target=_blank>ver TXT en Drive</a>":"")+"</div>"+h;',
-  ' if(x.archivos&&x.archivos.length)h+="<div class=m>📦 En el ZIP: "+esc(x.archivos.join(" · "))+"</div>";',
+  ' var gs=x.guardados||(x.guardado?[x.guardado]:[]);if(gs.length)h="<div style=\\"background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:6px 8px;margin-bottom:6px\\">💾 Actualizado: "+gs.map(function(g){return"<a href=\\""+esc(g.url)+"\\" target=_blank>"+esc(g.nombre)+"</a> ("+g.filas+" filas"+(g.conservadas?", datos de facturas conservados en "+g.conservadas:"")+")"}).join(" · ")+"<br><span style=\\"color:#475569;font-size:12px\\">La Liquidación IGV y el Panel se actualizan solos en ~1 minuto.</span></div>"+h;else if(x.ok&&$("soloP").checked)h="<div style=\\"color:#475569\\">🧪 Solo prueba: no se guardó en la hoja.</div>"+h;',
+ ' if(x.archivos&&x.archivos.length)h+="<div class=m>📦 En el ZIP: "+esc(x.archivos.join(" · "))+"</div>";',
   ' if(x.ok&&$("bus").value.trim())h+=(x.encontrado&&x.encontrado.length?"<div class=m>🔎 Encontrado: "+x.encontrado.map(function(e){return esc(e.serie+"-"+e.numero+" · "+e.fecha+" · "+e.ruc+" "+e.nombre+" · "+e.moneda+" "+e.total)}).join("<br>")+"</div>":"<div class=m>🔎 <b>"+esc($("bus").value)+"</b> no está en lo que SUNAT entregó para ese periodo.</div>");',
   ' $("out").innerHTML=h}',
   '</script></body></html>'
