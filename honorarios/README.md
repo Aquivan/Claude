@@ -92,3 +92,8 @@ Categoría – Formulario 1609* (RUC + N° de orden, sin Clave SOL ni captcha), 
 **⚡ Automático al escribir:** al escribir o pegar un RUC o N° de orden en 🛡 Suspensiones, al minuto la hoja consulta SUNAT
 sola y rehace 💸 Cuentas por pagar (disparador «al editar» `HCP_alEditar`, que la hoja crea sola la primera vez que se usa
 un menú de 💸 / 🛡 / 🔎; se apaga con Config «Verificar suspensiones en SUNAT» = NO).
+
+**➕ Agregar a Suspensiones** (menú, ventana lateral `AgregarSuspension.html`): 🔍 buscar un emisor de la base de recibos por
+RUC o nombre (aunque no esté en la lista) y agregarlo con su N° de orden; 📷 subir fotos o PDF de constancias: se leen con el
+lector de texto (OCR) de Google Drive → RUC y N° de orden (se pueden corregir antes de agregar); el archivo queda en Drive
+(«Constancias suspensión 4ta») con enlace en Nota. Al agregar, la consulta a SUNAT se hace sola al minuto.
