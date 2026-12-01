@@ -238,7 +238,7 @@ function WA_finalizar_(de, it) {
   }
   var nombres = null;
   if (it && it.nombre) {
-    var aRenombrar = filas.filter(function (i) { return datos[i][7] !== 'nombre propio'; });
+    var aRenombrar = filas;   // 01/12/2026: el nombre que elige la persona va a TODOS (el comentario quedó en la descripción → ✍️ Anotación)
     var exts = aRenombrar.map(function (i) { var m = String(datos[i][4]).match(/\.[a-z0-9]{2,5}$/i); return m ? m[0] : '.jpg'; });
     var r = exts.length ? WA_entrega_({ modo: 'nombres', nombre: it.nombre, fecha: it.fecha, exts: exts, ordenante: it.ordenante || '' }) : { ok: true, nombres: [] };
     if (r && r.ok) { nombres = {}; aRenombrar.forEach(function (i, j) { nombres[i] = r.nombres[j]; }); }
@@ -250,7 +250,10 @@ function WA_finalizar_(de, it) {
       var f = DriveApp.getFileById(r0[9]);
       if (nuevo !== r0[4]) f.setName(nuevo);
       f.moveTo(DriveApp.getFolderById(WA_VOUCHERS_.entrada[r0[3]]));
-      if (cmp) f.setDescription('📦 comprimir (pedido)' + (cmp === 'blanco' ? ' ✂️' : '') + ' · WhatsApp');   // lo toma el robot de la hoja de Vouchers
+      if (cmp) {   // lo toma el robot de la hoja de Vouchers; se conserva la línea «💬 comentario»
+        var d0 = String(f.getDescription() || '').split('\n').filter(function (l) { return l.trim().indexOf('💬') === 0; }).join('\n');
+        f.setDescription('📦 comprimir (pedido)' + (cmp === 'blanco' ? ' ✂️' : '') + ' · WhatsApp' + (d0 ? '\n' + d0 : ''));
+      }
     } catch (e) { estado = 'Error'; res = 'No pude pasarlo a Entrada: ' + String(e.message).slice(0, 150); }
     datos[i][4] = nuevo; datos[i][6] = estado; datos[i][7] = res;
     hoja.getRange(i + 1, 5).setValue(nuevo);
