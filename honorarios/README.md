@@ -88,3 +88,7 @@ SUNAT» = SI): la hoja consulta directamente la página pública de SUNAT *Consu
 Categoría – Formulario 1609* (RUC + N° de orden, sin Clave SOL ni captcha), escribe Estado (✅ Autorizada / ❌ Rechazada /
 ⚠️ N° de orden no encontrado), Vigente desde, Verificado el, y guarda una copia en PDF de la respuesta en Drive (carpeta
 «Constancias suspensión 4ta», junto a la hoja), enlazada en «Constancia (PDF)». Las ya confirmadas no se vuelven a consultar.
+
+**⚡ Automático al escribir:** al escribir o pegar un RUC o N° de orden en 🛡 Suspensiones, al minuto la hoja consulta SUNAT
+sola y rehace 💸 Cuentas por pagar (disparador «al editar» `HCP_alEditar`, que la hoja crea sola la primera vez que se usa
+un menú de 💸 / 🛡 / 🔎; se apaga con Config «Verificar suspensiones en SUNAT» = NO).
