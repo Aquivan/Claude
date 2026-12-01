@@ -21,11 +21,12 @@
  * La hoja de Vouchers solo se lee: no se cambia nada en ella.
  */
 
-var HCO_HOJA = { CONC: '🤝 Conciliación', PAGAR: '💸 Por pagar', SIN: '❓ Pagos sin recibo', RET: '🧾 Retención por pago', DEC: '_Decisiones honorarios' };
+var HCO_HOJA = { CONC: '💸 Cuentas por pagar', PAGAR: '👥 Por pagar por emisor', SIN: '❓ Pagos sin recibo', RET: '🧾 Retención por pago',
+  DEC: '_Decisiones honorarios', SUSP: '🛡 Suspensiones', MAN: '✍️ Pagos en efectivo u otros' };
 var HCO_TOL_ = 0.5;          // diferencia aceptada en soles (redondeos del banco)
 var HCO_ANTES_ = 15, HCO_DESPUES_ = 180;   // días de búsqueda alrededor de la emisión
-var HCO_ENC_ = ['Empresa', 'Emisor', 'RUC emisor', 'Recibo', 'Emisión', 'Renta bruta', 'Retención 4ta', 'Neto a pagar', 'Pagado', 'Saldo',
-  'Estado', 'Cómo se cruzó', 'Voucher(s)', 'Fecha de pago', '✔ Confirmar', '✖ No es', 'Clave'];
+var HCO_ENC_ = ['Empresa', 'Emisor', 'RUC emisor', 'Recibo', 'Emisión', 'Renta bruta', 'Retención (recibo)', 'Neto a pagar', 'Pagado', 'Saldo',
+  'Estado', 'Días', 'Suspensión 4ta', 'Retención 8 %', 'Cómo se pagó', 'Pago(s)', 'Ver pago', 'Fecha de pago', '✔ Confirmar', '✖ No es', 'Clave'];
 
 /* ============================================================ menú */
 
@@ -69,7 +70,7 @@ function HCO_norm_(s) {
 
 /** Pagos de las pestañas Originales y Fotos (un mismo voucher en las dos se cuenta una vez). */
 function HCO_leerVouchers_(id, empresas) {
-  var ss = SpreadsheetApp.openById(id), out = [], vistos = {};
+  var ss = SpreadsheetApp.openById(id), out = [], vistos = {}, base = ss.getUrl().replace(/\/edit.*$/, '') + '/edit#gid=';
   var porNombre = {};
   Object.keys(empresas).forEach(function (ruc) { porNombre[HCO_norm_(empresas[ruc])] = ruc; });
   ss.getSheets().filter(function (h) { return /original|foto/i.test(h.getName()); })
@@ -99,7 +100,7 @@ function HCO_leerVouchers_(id, empresas) {
         vistos[clave] = true;
         var pagador = HCO_ruc_(val('idu', i)) || porNombre[HCO_norm_(val('empresa', i))] || HCO_ruc_(val('idc', i));
         if (pagador && !empresas[pagador]) pagador = '';
-        out.push({ id: h.getName() + '!' + (i + 2), fecha: f, monto: monto, moneda: /USD|DOL|\$/i.test(String(val('moneda', i))) ? 'USD' : 'PEN',
+        out.push({ id: h.getName() + '!' + (i + 2), url: base + h.getSheetId() + '&range=A' + (i + 2), fecha: f, monto: monto, moneda: /USD|DOL|\$/i.test(String(val('moneda', i))) ? 'USD' : 'PEN',
           op: op, banco: banco, pagador: pagador, idb: String(val('idb', i) || '').replace(/\D/g, ''), nombre: String(val('nombre', i) || ''),
           texto: String(val('refs', i) || '') + ' ' + String(val('desc', i) || '') });
       }
@@ -149,6 +150,8 @@ function HCO_conciliar_(ss) {
   var idV = HCO_idVouchers_(ss);
   if (!idV) return { texto: 'No encontré la hoja de Vouchers. Pegue su enlace en Config → "ID hoja de Vouchers".' };
   var vouchers = HCO_leerVouchers_(idV, datos.empresas);
+  var manuales = [];   // ✍️ pagos en efectivo u otros (CuentasPorPagar.js): cuentan igual que un voucher
+  try { manuales = HCP_leerManuales_(ss, datos.empresas); vouchers = vouchers.concat(manuales); } catch (e) { console.warn('Pagos manuales: ' + e.message); }
   var dec = HCO_leerDecisiones_(ss);
   var DIA = 86400000;
 
@@ -241,6 +244,7 @@ function HCO_conciliar_(ss) {
   });
 
   var hoy = new Date(), comparte = {};
+  var vence = Number(HCP_param_(ss, 'Días para vencido', '30', 'Un recibo sin pagar pasa a ⏰ Vencido después de estos días desde su emisión.')) || 30;
   recibos.forEach(function (rc) { rc.pagos.forEach(function (v) { comparte[v.id] = (comparte[v.id] || 0) + 1; }); });
   recibos.forEach(function (rc) {
     var pagado = rc.pagos.reduce(function (s, v) { return s + v.monto; }, 0);
@@ -250,13 +254,17 @@ function HCO_conciliar_(ss) {
     rc.pagado = HON_r2_(pagado);
     rc.saldo = HON_r2_(Math.max(0, rc.neto - rc.pagado));
     var dias = rc.fecha instanceof Date ? Math.floor((hoy - rc.fecha) / DIA) : '';
-    rc.estado = !rc.pagos.length ? '🔴 Por pagar' + (dias !== '' ? ' (' + dias + ' días)' : '') :
+    rc.dias = rc.saldo > HCO_TOL_ ? dias : '';
+    rc.estado = !rc.pagos.length ? (dias !== '' && dias > vence ? '⏰ Vencido' : '🔴 Por pagar') :
       rc.sinRetener ? '⚠️ Pagado SIN descontar la retención' : rc.parcial || rc.saldo > HCO_TOL_ ? '🟡 Pago parcial' :
       rc.sugerido ? '💡 Sugerido (por nombre): marque ✔ o ✖' : '✅ Pagado';
     rc.fechaPago = rc.pagos.length ? rc.pagos.reduce(function (m, v) { return v.fecha && (!m || v.fecha > m) ? v.fecha : m; }, null) : '';
   });
 
-  HCO_escribirConciliacion_(recibos);
+  // 🛡 suspensión de 4ta y retención del 8 % (CuentasPorPagar.js): si falla, la conciliación sale igual
+  var resumenSusp = '';
+  try { resumenSusp = HCP_aplicarSuspensiones_(ss, recibos, datos.empresas); } catch (e) { console.warn('Suspensiones: ' + e.message); resumenSusp = '⚠️ suspensiones: ' + e.message; }
+  HCO_escribirConciliacion_(recibos, HCP_resumen_(recibos, resumenSusp));
   HCO_escribirPorPagar_(recibos, datos.empresas);
   var sin = HCO_escribirSinRecibo_(vouchers, usados, recibos, datos.empresas);
   HCO_escribirRetencion_(recibos, datos.empresas);
@@ -264,8 +272,9 @@ function HCO_conciliar_(ss) {
   var cuenta = function (rx) { return recibos.filter(function (rc) { return rx.test(rc.estado); }).length; };
   return { texto: recibos.length + ' recibos cruzados con ' + vouchers.length + ' vouchers:\n' +
     '✅ ' + cuenta(/^✅/) + ' pagados · 💡 ' + cuenta(/^💡/) + ' sugeridos · 🟡 ' + cuenta(/^🟡/) + ' parciales · ⚠️ ' + cuenta(/^⚠️/) +
-    ' sin descontar retención · 🔴 ' + cuenta(/^🔴/) + ' por pagar.\n❓ ' + sin + ' pago(s) a personas sin recibo.\n\n' +
-    'Revise ' + HCO_HOJA.CONC + ' (marque ✔ o ✖ en los sugeridos y luego 💾 Guardar confirmaciones), ' + HCO_HOJA.PAGAR + ', ' +
+    ' sin descontar retención · 🔴 ' + cuenta(/^🔴/) + ' por pagar · ⏰ ' + cuenta(/^⏰/) + ' vencidos.\n' +
+    (manuales.length ? '✍️ ' + manuales.length + ' pago(s) en efectivo u otros incluidos.\n' : '') + (resumenSusp ? '🛡 ' + resumenSusp + '\n' : '') + '❓ ' + sin + ' pago(s) a personas sin recibo.\n\n' +
+    'Revise ' + HCO_HOJA.CONC + ' (marque ✔ o ✖ en los sugeridos y luego 💾 Guardar confirmaciones), ' + HCO_HOJA.SUSP + ', ' + HCO_HOJA.PAGAR + ', ' +
     HCO_HOJA.SIN + ' y ' + HCO_HOJA.RET + '.' };
 }
 
@@ -283,25 +292,45 @@ function HCO_subconjunto_(items, valor, meta) {
 /* ============================================================ pestañas */
 
 function HCO_txtVoucher_(v) {
+  if (v.manual) return ['✍️ ' + (v.banco || 'Pago manual'), v.moneda + ' ' + v.monto.toFixed(2), v.fecha instanceof Date ? Utilities.formatDate(v.fecha, 'America/Lima', 'dd/MM/yyyy') : '', v.nota].filter(Boolean).join(' · ');
   return [v.banco, v.op ? 'op ' + v.op : '', v.moneda + ' ' + v.monto.toFixed(2), v.id].filter(Boolean).join(' · ');
 }
 
-function HCO_escribirConciliacion_(recibos) {
-  var filas = recibos.map(function (rc) {
-    return [rc.r.empresa, rc.nombre, rc.emisor, rc.comp, rc.fecha, rc.bruta, rc.ret, rc.neto, rc.pagado, rc.saldo, rc.estado, rc.como,
-      rc.pagos.map(HCO_txtVoucher_).join('\n'), rc.fechaPago || '', false, false, rc.clave + '#' + rc.pagos.map(function (v) { return v.id; }).join(',')];
+function HCO_escribirConciliacion_(recibos, nota) {
+  var orden = { '⏰': 0, '🔴': 1, '⚠': 2, '🟡': 3, '💡': 4, '✅': 5 };
+  recibos = recibos.slice().sort(function (a, b) {
+    return (orden[a.estado.slice(0, 1)] != null ? orden[a.estado.slice(0, 1)] : 9) - (orden[b.estado.slice(0, 1)] != null ? orden[b.estado.slice(0, 1)] : 9) ||
+      String(a.r.empresa).localeCompare(String(b.r.empresa)) || ((a.fecha || 0) - (b.fecha || 0));
   });
-  var h = HON_escribirTabla_(HCO_HOJA.CONC, '🤝 Recibos por honorarios ↔ pagos (hoja de Vouchers)',
-    'Neto a pagar = renta bruta − retención de 4ta. ✔ = el voucher sugerido sí paga el recibo · ✖ = no es (se buscará otro). Luego menú 🤝 → 💾 Guardar confirmaciones.',
-    HCO_ENC_, filas, { 2: '@', 3: '@', 4: 'dd/mm/yyyy', 5: '#,##0.00', 6: '#,##0.00', 7: '#,##0.00', 8: '#,##0.00', 9: '#,##0.00', 13: 'dd/mm/yyyy' },
-    [190, 230, 100, 85, 85, 95, 90, 95, 95, 85, 230, 170, 330, 90, 75, 65, 60]);
+  var filas = recibos.map(function (rc) {
+    var v0 = rc.pagos[0];
+    var ver = v0 && v0.url ? (v0.manual ? '📎 Sustento' : '🖼 Voucher') + (rc.pagos.length > 1 ? ' (+' + (rc.pagos.length - 1) + ')' : '') : '';
+    return [rc.r.empresa, rc.nombre, rc.emisor, rc.comp, rc.fecha, rc.bruta, rc.ret, rc.neto, rc.pagado, rc.saldo, rc.estado, rc.dias === '' ? '' : rc.dias,
+      rc.susp || '', rc.retTxt || '', rc.como, rc.pagos.map(HCO_txtVoucher_).join('\n'), ver, rc.fechaPago || '', false, false,
+      rc.clave + '#' + rc.pagos.map(function (v) { return v.id; }).join(',')];
+  });
+  var h = HON_escribirTabla_(HCO_HOJA.CONC, '💸 Cuentas por pagar · recibos por honorarios', nota ||
+    'Neto a pagar = renta bruta − retención. ✔ = el pago sugerido sí es · ✖ = no es. Luego menú → 💾 Guardar confirmaciones.',
+    HCO_ENC_, filas, { 2: '@', 3: '@', 4: 'dd/mm/yyyy', 5: '#,##0.00', 6: '#,##0.00', 7: '#,##0.00', 8: '#,##0.00', 9: '#,##0.00', 11: '0', 17: 'dd/mm/yyyy' },
+    [180, 220, 100, 80, 85, 90, 90, 95, 90, 85, 190, 50, 190, 210, 160, 280, 95, 90, 75, 65, 60]);
+  h.getRange(2, 1).setWrap(false).setFontColor('#1f3b5c').setFontWeight('bold');
   if (filas.length) {
-    h.getRange(4, 15, filas.length, 2).insertCheckboxes();
-    h.getRange(4, 13, filas.length, 1).setWrap(true);
+    var col = function (n) { return HCO_ENC_.indexOf(n) + 1; };
+    h.getRange(4, col('✔ Confirmar'), filas.length, 2).insertCheckboxes();
+    h.getRange(4, col('Pago(s)'), filas.length, 1).setWrap(true);
+    // «Ver pago» con enlace (texto enriquecido: no depende del separador de fórmulas del idioma de la hoja)
+    h.getRange(4, col('Ver pago'), filas.length, 1).setRichTextValues(recibos.map(function (rc, i) {
+      var t = SpreadsheetApp.newRichTextValue().setText(filas[i][col('Ver pago') - 1] || '');
+      if (rc.pagos[0] && rc.pagos[0].url && filas[i][col('Ver pago') - 1]) t.setLinkUrl(rc.pagos[0].url);
+      return [t.build()];
+    }));
     h.getRange(4, 1, filas.length, HCO_ENC_.length).setBackgrounds(recibos.map(function (rc) {
-      var c = /^✅/.test(rc.estado) ? '#e8f5e9' : /^💡/.test(rc.estado) ? '#e3f2fd' : /^🟡/.test(rc.estado) ? '#fff8e1' : /^⚠️/.test(rc.estado) ? '#fff3e0' : '#fdecea';
+      var c = /^✅/.test(rc.estado) ? '#e8f5e9' : /^💡/.test(rc.estado) ? '#e3f2fd' : /^🟡/.test(rc.estado) ? '#fff8e1' : /^⚠️/.test(rc.estado) ? '#fff3e0' :
+        /^⏰/.test(rc.estado) ? '#f8d7da' : '#fdecea';
       return HCO_ENC_.map(function () { return c; });
     }));
+    // las alertas de retención en negrita naranja
+    h.getRange(4, col('Retención 8 %'), filas.length, 1).setFontColors(recibos.map(function (rc) { return [/^⚠️/.test(rc.retTxt || '') ? '#c2410c' : '#334155']; }));
   }
   h.hideColumns(HCO_ENC_.length);
   h.setFrozenColumns(2);
@@ -384,13 +413,14 @@ function HCO_guardarDecisiones_(ss) {
   var h = ss.getSheetByName(HCO_HOJA.CONC);
   if (!h || h.getLastRow() < 4) return 0;
   var v = h.getRange(4, 1, h.getLastRow() - 3, HCO_ENC_.length).getValues();
+  var iOk = HCO_ENC_.indexOf('✔ Confirmar'), iNo = HCO_ENC_.indexOf('✖ No es'), iClave = HCO_ENC_.indexOf('Clave');
   var dec = ss.getSheetByName(HCO_HOJA.DEC);
   if (!dec) { dec = ss.insertSheet(HCO_HOJA.DEC); dec.getRange(1, 1, 1, 3).setValues([['Recibo', 'Voucher(s) o ✖voucher', 'Fecha']]); dec.hideSheet(); }
   var nuevas = [];
   v.forEach(function (r) {
-    var p = String(r[16]).split('#'), clave = p[0], ids = p[1] || '';
-    if (r[14] === true && ids) nuevas.push([clave, ids, new Date()]);
-    else if (r[15] === true && ids) nuevas.push([clave, '✖' + ids, new Date()]);
+    var p = String(r[iClave]).split('#'), clave = p[0], ids = p[1] || '';
+    if (r[iOk] === true && ids) nuevas.push([clave, ids, new Date()]);
+    else if (r[iNo] === true && ids) nuevas.push([clave, '✖' + ids, new Date()]);
   });
   if (nuevas.length) dec.getRange(dec.getLastRow() + 1, 1, nuevas.length, 3).setValues(nuevas);
   return nuevas.length;
