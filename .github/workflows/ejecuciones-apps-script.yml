@@ -1,5 +1,6 @@
 # 🩺 Ejecuciones de Apps Script (las de la pantalla «Ejecuciones» de script.google.com), sin capturas:
-# usa la MISMA credencial de clasp que los despliegues (secret CLASPRC_JSON) y la API de Apps Script (processes.list).
+# usa el secret CLASPRC_PROCESOS (credencial de clasp con el permiso script.processes, aparte para no tocar la de los
+# despliegues); si no existe, la MISMA credencial de clasp que los despliegues (secret CLASPRC_JSON) y la API de Apps Script (processes.list).
 # Muestra solo proyecto, función, tipo, estado, hora y duración: nunca datos de clientes ni claves (el repo es público).
 # Solo se ejecuta a mano (Actions → Run workflow) o desde el asistente.
 
@@ -27,7 +28,8 @@ jobs:
     steps:
       - name: Listar ejecuciones
         env:
-          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          # credencial aparte con el permiso script.processes (si existe); si no, la de los despliegues
+          CLASPRC_JSON: ${{ secrets.CLASPRC_PROCESOS || secrets.CLASPRC_JSON }}
           HORAS: ${{ inputs.horas }}
           FILTRO: ${{ inputs.filtro }}
         run: |
