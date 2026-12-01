@@ -431,6 +431,7 @@ function HCP_buscarEmisores(q) {
 function HCP_leerConstancia(nombre, mime, base64) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nombre || 'constancia');
+  if (/\.(xlsx|xls|csv|ods)$/i.test(nombre || '') || /sheet|excel|csv|opendocument\.spreadsheet/i.test(mime || '')) return HCP_leerExcel_(blob, nombre, mime);
   var carpeta = HCP_carpetaConstancias_(ss);
   var foto = carpeta.createFile(blob.copyBlob().setName('📷 ' + (nombre || 'constancia')));
   // subir como Documento de Google con OCR (texto de la imagen / PDF), leerlo como texto y borrarlo
@@ -451,7 +452,53 @@ function HCP_leerConstancia(nombre, mime, base64) {
   if (!orden) { var nums = (plano.match(/\b\d{7,10}\b/g) || []).filter(function (x) { return x !== ruc && !/^20\d\d$/.test(x); }); orden = nums[0] || ''; }
   var nom = ((plano.match(/[Aa]pellidos y [Nn]ombres\s*:?\s*([A-ZÁÉÍÓÚÑ ]{5,80})/) || [])[1] || '').replace(/\s+[A-ZÁÉÍÓÚÑ]$/, '');
   var anio = (plano.match(/(?:A[ÑN]O|EJERCICIO)\D{0,10}(20\d\d)/i) || [])[1] || '';
-  return { ruc: ruc, nombre: nom.trim(), orden: orden, anio: anio, foto: foto.getUrl(), texto: plano.slice(0, 300) };
+  return { items: [{ ruc: ruc, nombre: nom.trim(), orden: orden, anio: anio, foto: foto.getUrl() }], texto: plano.slice(0, 300) };
+}
+
+/** 📊 Excel / CSV con la base de suspensiones: cada fila con un RUC (11 dígitos) y un N° de orden. Se convierte a hoja de
+ * Google solo para leerla (y se borra). Busca las columnas por su título (RUC / orden / operación / nombre); si no hay
+ * títulos claros, toma en cada fila el RUC y el primer otro número de 6 a 11 dígitos. */
+function HCP_leerExcel_(blob, nombre, mime) {
+  var tok = ScriptApp.getOAuthToken(), limite = '----hcx' + Date.now();
+  var meta = JSON.stringify({ name: 'excel-temporal', mimeType: 'application/vnd.google-apps.spreadsheet' });
+  var tipo = /\.csv$/i.test(nombre || '') ? 'text/csv' : (mime || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  var cuerpo = Utilities.newBlob('--' + limite + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + limite + '\r\nContent-Type: ' + tipo + '\r\n\r\n').getBytes()
+    .concat(blob.getBytes()).concat(Utilities.newBlob('\r\n--' + limite + '--').getBytes());
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'post',
+    contentType: 'multipart/related; boundary=' + limite, payload: cuerpo, headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('No se pudo abrir el Excel (HTTP ' + r.getResponseCode() + ')');
+  var id = JSON.parse(r.getContentText()).id, items = [], vistos = {};
+  try {
+    SpreadsheetApp.openById(id).getSheets().forEach(function (h) {
+      if (h.getLastRow() < 1) return;
+      var v = h.getDataRange().getDisplayValues(), iR = -1, iO = -1, iN = -1, desde = 0;
+      for (var f = 0; f < Math.min(v.length, 10) && iR < 0; f++) {
+        v[f].forEach(function (t, k) {
+          var n = HCO_norm_(t);
+          if (iR < 0 && /\bruc\b/.test(n)) iR = k;
+          else if (iO < 0 && /orden|operaci|suspens|constancia|n de form|1609/.test(n)) iO = k;
+          else if (iN < 0 && /nombre|razon|emisor|apellido|proveedor/.test(n)) iN = k;
+        });
+        if (iR >= 0) desde = f + 1;
+      }
+      for (var i = desde; i < v.length; i++) {
+        var fila = v[i], ruc = '', orden = '';
+        // el emisor es persona natural (RUC 10…): si la columna RUC trae el de la empresa (20…), se busca el 10… de la fila
+        var onces = fila.map(function (x) { return String(x).replace(/\D/g, ''); }).filter(function (x) { return x.length === 11; });
+        if (iR >= 0) ruc = String(fila[iR] || '').replace(/\D/g, '');
+        if (ruc.length !== 11 || !/^1/.test(ruc)) ruc = onces.filter(function (x) { return /^1/.test(x); })[0] || (ruc.length === 11 ? ruc : onces[0] || '');
+        if (ruc.length !== 11) continue;
+        if (iO >= 0) orden = String(fila[iO] || '').replace(/\D/g, '');
+        if (!orden) orden = fila.map(function (x) { return String(x).replace(/[\s.,]/g, ''); }).filter(function (x) { return /^\d{6,10}$/.test(x); })[0] || '';
+        var k = ruc + '|' + orden;
+        if (vistos[k]) continue;
+        vistos[k] = true;
+        items.push({ ruc: ruc, orden: orden, nombre: iN >= 0 ? String(fila[iN] || '').trim() : '', anio: '' });
+      }
+    });
+  } finally { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+  if (!items.length) throw new Error('No encontré filas con RUC (11 dígitos) en ' + nombre + '.');
+  return { items: items, texto: items.length + ' fila(s) leídas del Excel' };
 }
 
 /** Agrega (o completa) filas en 🛡: [{ruc, orden, foto}] y programa la consulta a SUNAT al minuto. */
