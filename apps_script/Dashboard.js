@@ -299,7 +299,7 @@ function generarPanelDeControl_(rucFiltro) {
     var mapaArchivosEmpresa = preEscanearArchivosEmpresaRapido_(carpetaEmpresa, anioActual);
 
     // --- FILAS DE LOS 12 MESES ---
-    var filasMeses = [];
+    var filasMeses = [], notasMeses = [];   // 🏷 nota con el origen de cada archivo (SireDirecto.js SIRE_origen_)
     var coloresFila = [];
     var filasIgv = [];
 
@@ -338,6 +338,7 @@ function generarPanelDeControl_(rucFiltro) {
       var fechaActualizacion = maxDate ? Utilities.formatDate(maxDate, 'America/Lima', 'dd/MM/yyyy HH:mm') : '';
 
       filasMeses.push([mesNombre, periodoStr, txtVenta, txtCompra, estadoGlobal, fechaActualizacion]);
+      notasMeses.push(['', '', infoVenta.existe ? SIRE_origen_(ruc, 'venta', periodoStr) : '', infoCompra.existe ? SIRE_origen_(ruc, 'compra', periodoStr) : '', '', '']);
       // Texto VISIBLE (sin la formula HYPERLINK) para medir el ancho
       [mesNombre, periodoStr,
         infoVenta.existe ? '📄  Venta ' + periodoStr : txtVenta,
@@ -360,6 +361,7 @@ function generarPanelDeControl_(rucFiltro) {
 
     var rangoDatos = sheet.getRange(filaActual, 2, 12, NUM_COLS);
     rangoDatos.setValues(filasMeses).setFontSize(9).setVerticalAlignment('middle').setHorizontalAlignment('center');
+    try { rangoDatos.setNotes(notasMeses.map(function (f) { return f.concat(new Array(Math.max(0, NUM_COLS - f.length)).fill('')).slice(0, NUM_COLS); })); } catch (eN) {}
 
     // Alineación izquierda para Ventas y Compras
     sheet.getRange(filaActual, 4, 12, 2).setHorizontalAlignment('left');
