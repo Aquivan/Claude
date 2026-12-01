@@ -23,6 +23,13 @@ var CMPV_TOKEN_ = 'VCH_GITHUB_TOKEN';
 var CMPV_MARCA_ = '📦 comprimiendo';
 var CMPV_PEDIDO_ = '📦 comprimir (pedido)';   // descripción que deja Telegram / WhatsApp / 📤 Subir cuando la persona pide «🗜 Reducir peso»
 
+/** Cambia la marca 📦 del archivo conservando las líneas «💬 comentario» (WhatsApp → ✍️ Anotación). */
+function CMPV_desc_(f, marca) {
+  var com = '';
+  try { com = String(f.getDescription() || '').split('\n').filter(function (l) { return l.trim().indexOf('💬') === 0; }).join('\n'); } catch (e) {}
+  f.setDescription(marca + (com ? '\n' + com : ''));
+}
+
 function CMPV_activo_() { return PropertiesService.getScriptProperties().getProperty('VCH_COMPRIMIR') !== '0'; }
 
 function CMPV_repo_() {
@@ -54,7 +61,7 @@ function CMPV_revisar_() {
       try {
         var fv = DriveApp.getFileById(L.id);
         if (L.movido) fv.moveTo(DriveApp.getFolderById(L.entrada));
-        fv.setDescription('📦 no se pudo comprimir (el robot no terminó a tiempo)');
+        CMPV_desc_(fv, '📦 no se pudo comprimir (el robot no terminó a tiempo)');
       } catch (e) {}
       if (typeof REG_anotar_ === 'function') REG_anotar_('Vouchers', 'comprimir PDF · no terminó', '', String(L.nombre || ''));
     });
@@ -74,13 +81,13 @@ function CMPV_revisar_() {
         var lote = Utilities.getUuid().replace(/-/g, '').slice(0, 16), mb = Math.round(f.getSize() / 1048576);
         p.setProperty(CMPV_PROP_ + lote, JSON.stringify({ id: f.getId(), nombre: f.getName(), entrada: idCarp, mb: mb, kb: Math.round(f.getSize() / 1024), mime: mime, pedido: pedido, blanco: pedido && d.indexOf('✂️') >= 0, t: Date.now() }));
         try {
-          f.setDescription(CMPV_MARCA_ + ' (lote ' + lote + ')');
+          CMPV_desc_(f, CMPV_MARCA_ + ' (lote ' + lote + ')');
           CMPV_gh_('/actions/workflows/' + CMPV_WF_ + '/dispatches', 'post', { ref: CMPV_repo_().rama, inputs: { lote: lote } });
           hechos.push(f.getName() + ' (' + mb + ' MB)');
           AV_(f.getName(), { etapa: 'comprimir', mb: mb });   // ⏳ avance en vivo (Avance.js)
         } catch (e) {
           p.deleteProperty(CMPV_PROP_ + lote);
-          try { f.setDescription('📦 no se pudo comprimir: ' + String(e.message).slice(0, 150)); } catch (e2) {}
+          try { CMPV_desc_(f, '📦 no se pudo comprimir: ' + String(e.message).slice(0, 150)); } catch (e2) {}
           if (typeof REG_anotar_ === 'function') REG_anotar_('Vouchers', 'comprimir PDF · ERROR', '', f.getName() + ' · ' + e.message);
         }
       }
@@ -134,7 +141,8 @@ function CMPV_web_(q) {
     }
     if (q.accion === 'cmp_datos') {
       // 🔑 permiso temporal (1 h) para bajar el PDF y subir las partes (el robot lo enmascara y no lo guarda)
-      return { ok: true, token: ScriptApp.getOAuthToken(), id: L.id, nombre: L.nombre, entrada: L.entrada, mb: L.mb, mime: L.mime || 'application/pdf', blanco: !!L.blanco, buscables: CMPV_carpetaBuscables_(L.entrada).getId() };   // 🔎 copia buscable aparte   // ✂️ blanco = también recortar los espacios en blanco
+      return { ok: true, token: ScriptApp.getOAuthToken(), id: L.id, nombre: L.nombre, entrada: L.entrada, mb: L.mb, mime: L.mime || 'application/pdf', blanco: !!L.blanco, buscables: CMPV_carpetaBuscables_(L.entrada).getId(),
+        coment: (function () { try { return String(DriveApp.getFileById(L.id).getDescription() || '').split('\n').filter(function (l) { return l.trim().indexOf('💬') === 0; }).join('\n'); } catch (e) { return ''; } })() };   // 💬 el comentario sigue en las partes   // 🔎 copia buscable aparte   // ✂️ blanco = también recortar los espacios en blanco
     }
     if (q.accion === 'cmp_avance') {   // ⏳ el robot va por la página x de N
       AV_(L.nombre, { etapa: 'comprimir', pag: Number(q.pag) || 0, total: Number(q.total) || 0 });
@@ -143,7 +151,7 @@ function CMPV_web_(q) {
     if (q.accion === 'cmp_mover') {   // antes de subir: el original sale de Entrada (así no hay dos con el mismo nombre)
       var f = DriveApp.getFileById(L.id);
       f.moveTo(CMPV_carpetaGrandes_(L.entrada));
-      f.setDescription('📦 original de un PDF comprimido (' + L.mb + ' MB) · ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm'));
+      CMPV_desc_(f, '📦 original de un PDF comprimido (' + L.mb + ' MB) · ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm'));
       L.movido = true; p.setProperty(k, JSON.stringify(L));
       return { ok: true };
     }
@@ -153,7 +161,7 @@ function CMPV_web_(q) {
       try {
         var f2 = DriveApp.getFileById(L.id);
         if (L.movido) f2.moveTo(DriveApp.getFolderById(L.entrada));   // vuelve a Entrada: sigue el proceso normal
-        f2.setDescription('📦 no se pudo comprimir: ' + String(q.error || '').slice(0, 150));
+        CMPV_desc_(f2, '📦 no se pudo comprimir: ' + String(q.error || '').slice(0, 150));
       } catch (e) {}
       if (typeof REG_anotar_ === 'function') REG_anotar_('Vouchers', 'comprimir PDF · ERROR', '', L.nombre + ' · ' + String(q.error || '').slice(0, 300));
       AV_(L.nombre, { etapa: 'sinCambio' });   // ⏳ sigue sin reducir (se lee igual)
@@ -161,7 +169,7 @@ function CMPV_web_(q) {
       return { ok: true };
     }
     if (String(q.sinCambio) === '1') {   // ya estaba liviano: queda el original tal cual
-      try { DriveApp.getFileById(L.id).setDescription('📦 no hacía falta comprimir (ya pesaba poco)'); } catch (e) {}
+      try { CMPV_desc_(DriveApp.getFileById(L.id), '📦 no hacía falta comprimir (ya pesaba poco)'); } catch (e) {}
       if (typeof REG_anotar_ === 'function') REG_anotar_('Vouchers', 'comprimir · no hacía falta', '', L.nombre + ' (' + (L.kb || 0) + ' KB)');
       AV_(L.nombre, { etapa: 'sinCambio' });
       try { programarReintentoAutomatico_(); } catch (e) {}

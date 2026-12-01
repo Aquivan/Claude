@@ -183,6 +183,11 @@ function WA_procesarMensaje_(m, nombre) {
     WA_anotar_(m, de, nombre, tipo, archivo, 0, 'Error', String(err.message || err).slice(0, 200), '');
     return;
   }
+  // 💬 El comentario de quien lo mandó se guarda en la descripción del archivo: la hoja de Vouchers lo pone en «✍️ Anotación»
+  // (01/12/2026: el nombre del archivo lo decide la persona; el comentario es un dato del voucher).
+  var com = caption.replace(/\b(original|foto)\b/ig, '').replace(/\s+/g, ' ').trim();
+  var base0 = String(media.filename || '').replace(/\.[a-z0-9]{2,5}$/i, '').trim();
+  if (com && com.toLowerCase() !== base0.toLowerCase()) { try { f.setDescription('💬 ' + com.slice(0, 300)); } catch (e) {} }
   WA_anotar_(m, de, nombre, tipo, archivo, Math.round(blob.getBytes().length / 1024), esperar ? 'Espera' : 'En cola', esperar && propio ? 'nombre propio' : '', f.getId());
 }
 

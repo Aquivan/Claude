@@ -233,6 +233,7 @@ async function REV_separar_(archivo, pdfDoc, nombre, carpetas) {
     const bytes = await limpio.save();
     const entrada = DriveApp.getFolderById(carpetas.entrada);
     const nuevo = entrada.createFile(Utilities.newBlob([...new Int8Array(bytes)], MimeType.PDF, nombre));
+    try { const dsc = archivo.getDescription(); if (dsc) nuevo.setDescription(dsc); } catch (eD) {}   // 💬 el comentario de WhatsApp sigue con el PDF limpio
     // el original ya quedó copiado en «✍️ Reversos»: se saca de Entrada (si no se puede, se deshace y se lee como antes)
     let fuera = false;
     try { archivo.setTrashed(true); fuera = true; } catch (eT) {
@@ -355,7 +356,8 @@ function REV_anotarFila_(hoja, fila, base64, mime) {
   const celda = hoja.getRange(fila, col), rt = celda.getRichTextValue(), antes = String(celda.getDisplayValue() || '');
   const link = rt ? rt.getLinkUrl() : null;
   const rev = antes.split(' · ').filter(function (x) { return /^Reverso/.test(x.trim()); });
-  const texto = nuevo.concat(rev).join(' · ');
+  const com = antes.split(' · ').filter(function (x) { return /^💬/.test(x.trim()); });   // 💬 comentario de quien lo mandó: se conserva
+  const texto = com.concat(nuevo, rev).join(' · ');
   if (texto === antes) return texto;
   if (!texto) { if (!rev.length && antes && /^(Frente|Etiqueta)/.test(antes)) celda.setValue(''); return ''; }
   if (link) celda.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl(link).build());
@@ -390,4 +392,32 @@ async function REV_menuAnotarSeleccion() {
   ui.alert('✍️ Leer anotaciones', '✅ Revisadas ' + hechas + ' fila(s): ' + con + ' con algo escrito o etiqueta (en «✍️ Anotación»).' +
     (errores ? '\n⚠️ ' + errores + ' no se pudieron leer (archivo no encontrado).' : '') +
     (hechas + errores < filas.length ? '\n⏱ Quedaron ' + (filas.length - hechas - errores) + ' sin revisar (después de la fila ' + hasta + '): selecciónelas y vuelva a usar esta opción.' : ''), ui.ButtonSet.OK);
+}
+
+/**
+ * 💬 Comentario con que llegó el archivo (WhatsApp: el texto que escribió quien lo mandó; queda en la descripción del
+ * archivo en Drive como «💬 …»). Va al inicio de «✍️ Anotación» de TODAS las filas de ese archivo (sin repetirlo y sin
+ * borrar lo que ya hay ni su enlace). Decisión del usuario, 01/12/2026: el nombre del archivo lo decide la persona; el
+ * comentario es un dato del voucher. La Empresa automática también lo lee.
+ */
+function VCH_comentario_(hoja, nombre, archivo) {
+  let dsc = '';
+  try { dsc = String(archivo.getDescription() || ''); } catch (e) { return 0; }
+  const com = dsc.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf('💬') === 0; })
+    .map(function (l) { return l.replace(/^💬\s*/, '').trim(); }).filter(String).join(' / ');
+  if (!com) return 0;
+  const col = REV_columna_(hoja), n = hoja.getLastRow();
+  if (col < 0 || n < 2) return 0;
+  const nombres = hoja.getRange(2, 11, n - 1, 1).getValues(), seg = '💬 ' + com;
+  let hechas = 0;
+  nombres.forEach(function (r, i) {
+    if (String(r[0]).trim() !== nombre) return;
+    const celda = hoja.getRange(i + 2, col), antes = String(celda.getDisplayValue() || '');
+    if (antes.indexOf(seg) >= 0) return;
+    const texto = antes ? seg + ' · ' + antes : seg, rt = celda.getRichTextValue(), link = rt ? rt.getLinkUrl() : null;
+    if (link) celda.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl(link).build());
+    else celda.setValue(texto);
+    hechas++;
+  });
+  return hechas;
 }
