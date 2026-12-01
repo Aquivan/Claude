@@ -48,6 +48,7 @@ PROYECTOS = [
         'HON_actualizacionAutomatica': {'inicio': True},
         'HON_importarTrasDescarga': {'inicio': True},
         'HON_continuarPdf': {'inicio': True},
+        'HCP_automatico': {'inicio': True},
     }),
     ('notificaciones/apps_script', 'Notificaciones', 'propia', {
         'NOT_actualizacionAutomatica': {'inicio': True},

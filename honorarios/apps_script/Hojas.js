@@ -301,6 +301,7 @@ function HON_importarAhora_() {
     HON_actualizarDatos_();
     HON_ordenarPdf_();
   });
+  HCP_programarAutomatico_();   // 💸 cuentas por pagar al minuto, en su propia ejecución (si está en SI)
 }
 
 function HON_continuarPdf__reg() {
