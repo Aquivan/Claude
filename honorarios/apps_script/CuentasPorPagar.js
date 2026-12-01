@@ -356,6 +356,37 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
       Utilities.sleep(800);   // sin apurar a SUNAT
     } catch (e) { res.otro++; h.getRange(i + 4, c('Fuente')).setValue('⚠️ ' + String(e.message).slice(0, 80)); }
   }
+  // 🔀 N° de orden cruzados (p. ej. una captura leída con las filas corridas): cada «no encontrado» se prueba con los
+  // números de las OTRAS filas «no encontrado»; si SUNAT autoriza alguno, se corrige la fila (y queda en la Nota).
+  try {
+    var malas = [];
+    var v2 = h.getRange(4, 1, n, enc.length).getValues();
+    v2.forEach(function (r, i) {
+      var o = String(r[c('N° de orden (Form. 1609)') - 1] || '').replace(/\D/g, ''), rr = String(r[c('RUC emisor') - 1] || '').replace(/\D/g, '');
+      if (o && rr.length === 11 && /no encontrado/i.test(String(r[c('Estado') - 1]))) malas.push({ fila: i + 4, ruc: rr, orden: o, nota: String(r[c('Nota') - 1] || '') });
+    });
+    if (malas.length > 1 && malas.length <= 15) {
+      malas.forEach(function (m) {
+        if (Date.now() - t0 > (limiteMs || 240000)) return;
+        for (var j = 0; j < malas.length; j++) {
+          var o2 = malas[j].orden;
+          if (o2 === m.orden || m.corregido) continue;
+          var r3 = HCP_consultarSunat_(m.ruc, o2);
+          if (/^✅/.test(r3.estado)) {
+            h.getRange(m.fila, c('N° de orden (Form. 1609)')).setNumberFormat('@').setValue(o2);
+            h.getRange(m.fila, c('Estado')).setValue(r3.estado);
+            if (r3.desde instanceof Date) h.getRange(m.fila, c('Vigente desde')).setValue(r3.desde);
+            h.getRange(m.fila, c('Verificado el')).setValue('');   // vacío: la próxima pasada la consulta otra vez y guarda su PDF
+            h.getRange(m.fila, c('Nota')).setValue((m.nota ? m.nota + ' · ' : '') + '🔀 corregido: tenía el N° ' + m.orden + ' (era de otra fila)');
+            h.getRange(m.fila, c('Fuente')).setValue('🤖 Consulta SUNAT').setNote(r3.texto);
+            m.corregido = true; res.ok++; res.no--;
+            break;
+          }
+          Utilities.sleep(500);
+        }
+      });
+    }
+  } catch (e) { console.warn('Cruce de N° de orden: ' + e.message); }
   try { REG_anotar_('Honorarios', 'suspensiones verificadas', Math.round((Date.now() - t0) / 1000), hechas + ' consultadas · ' + res.ok + ' autorizadas · ' + res.rech + ' rechazadas · ' + res.no + ' no encontradas'); } catch (e) {}
   return { hechas: hechas, pendientes: pend, texto: hechas + ' consultada(s) en SUNAT: ✅ ' + res.ok + ' autorizada(s) · ❌ ' + res.rech + ' rechazada(s) · ⚠️ ' + res.no +
     ' N° de orden no encontrado(s)' + (res.otro ? ' · ⏳ ' + res.otro + ' para revisar' : '') + (pend ? '\n⏭ Faltan ' + pend + ': vuelva a usar el menú.' : '') };
@@ -487,12 +518,12 @@ function HCP_leerConstancia(nombre, mime, base64) {
         items.push({ ruc: rr, orden: o, nombre: ((lin.replace(rr, '').match(/[A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,})+/) || [])[0] || ''), anio: '', foto: foto.getUrl() });
       });
     });
+    // ⚠️ Si el lector de texto separó las columnas (RUC en un bloque y números en otro), NO se emparejan en orden: el
+    // 01/12/2026 eso corrió los números una fila. Quedan los RUC sin N° para completar a mano (o subir el Excel).
     var conOrden = items.filter(function (x) { return x.orden; }).length;
-    if (conOrden < rucsTodos.length / 2) {   // columnas leídas por separado: emparejar en orden
-      var ordenes = (plano.replace(/\b1[05]\d{9}\b/g, ' ').match(/\b\d{7,10}\b/g) || []);
-      if (ordenes.length >= rucsTodos.length) {
-        items = rucsTodos.map(function (rr, k) { return { ruc: rr, orden: ordenes[k] || '', nombre: '', anio: '', foto: foto.getUrl() }; });
-      }
+    if (conOrden < rucsTodos.length / 2) {
+      items = rucsTodos.filter(function (rr, k, a) { return a.indexOf(rr) === k; }).map(function (rr) { return { ruc: rr, orden: '', nombre: '', anio: '', foto: foto.getUrl() }; });
+      return { items: items, texto: items.length + ' RUC leídos, pero no pude unir cada RUC con su número: complételos o suba el Excel (es más exacto)' };
     }
     if (items.length > 1) return { items: items, texto: items.length + ' fila(s) leídas de la captura' };
   }
