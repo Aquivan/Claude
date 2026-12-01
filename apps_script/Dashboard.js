@@ -11,7 +11,7 @@ function menuActualizarPanelDeControl() {
 
   try {
     asegurarActivadorPanel_();
-    var info = generarPanelDeControl_(rucFiltro || undefined) || {};
+    var info = generarPanelDeControl_(undefined, rucFiltro || undefined) || {};   // RUC = solo su bloque · vacío = todo el panel
     ui.alert('Panel de Control actualizado ✓',
       'El Panel de Control se ha actualizado con el estado mas reciente de Drive.' +
       (info.ajustesPasados ? '\n\n✋ ' + info.ajustesPasados + ' ajuste(s) a mano guardado(s) en la liquidación.' : '') +
@@ -42,8 +42,8 @@ function preguntarEmpresaFiltroDashboard_() {
   var resp = ui.prompt(
     '📊 Actualizar Panel de Control',
     'Empresas configuradas:\n' + lista + '\n\n' +
-    'Escribe el RUC para mostrar SOLO esa empresa en el panel,\n' +
-    'o deja en BLANCO para mostrar TODAS:',
+    'Escriba el RUC para actualizar SOLO el bloque de esa empresa (rápido),\n' +
+    'o deje en BLANCO para rehacer TODO el panel (todas las empresas):',
     ui.ButtonSet.OK_CANCEL);
 
   if (resp.getSelectedButton() !== ui.Button.OK) return null;
@@ -54,20 +54,8 @@ function preguntarEmpresaFiltroDashboard_() {
  * Escanea Drive ultra-rapido para construir la caratula interactiva.
  * rucFiltro: opcional, para filtrar solo una empresa.
  */
-function generarPanelDeControl_(rucFiltro) {
+function generarPanelDeControl_(rucFiltro, soloRuc) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = obtenerOCrearHoja_(ss, 'Panel de Control');
-
-  ss.setActiveSheet(sheet);
-  ss.moveActiveSheet(1);
-
-  var ajustesPrevios = leerAjustesPanel_(sheet);   // montos escritos a mano en el resumen IGV (quedan en rojo)
-  sheet.clear();
-  sheet.clearFormats();
-  sheet.clearNotes();
-  sheet.clearConditionalFormatRules();
-  sheet.setHiddenGridlines(false);
-
   var cfg = null;
   var empresas = [];
   try {
@@ -77,6 +65,39 @@ function generarPanelDeControl_(rucFiltro) {
       empresas = empresas.filter(function(e) { return e.ruc === rucFiltro; });
     }
   } catch (e) {}
+
+  // ⚡ Solo el bloque de UNA empresa (01/12/2026): no se borra el resto del panel (cada bloque son 16 filas fijas desde la 8).
+  // Si el panel no tiene ese bloque donde corresponde (otro orden, nunca se armó…), se rehace completo como siempre.
+  var idxBase = 0, filaBloque = 0;
+  if (soloRuc) {
+    var hojaP = ss.getSheetByName('Panel de Control');
+    idxBase = empresas.map(function (e) { return String(e.ruc); }).indexOf(String(soloRuc));
+    filaBloque = 8 + 16 * idxBase;
+    if (!hojaP || idxBase < 0 || String(hojaP.getRange(filaBloque, 2).getDisplayValue()).indexOf(String(soloRuc)) < 0) return generarPanelDeControl_(rucFiltro);
+    empresas = [empresas[idxBase]];
+  }
+  var sheet = soloRuc ? ss.getSheetByName('Panel de Control') : obtenerOCrearHoja_(ss, 'Panel de Control');
+
+  if (!soloRuc) {
+    ss.setActiveSheet(sheet);
+    ss.moveActiveSheet(1);
+  }
+
+  var ajustesPrevios = leerAjustesPanel_(sheet);   // montos escritos a mano en el resumen IGV (quedan en rojo)
+  if (soloRuc) {
+    // se limpia SOLO ese bloque (contenido, formato, notas, celdas combinadas y sus colores condicionales)
+    var bloque = sheet.getRange(filaBloque, 1, 16, sheet.getMaxColumns());
+    bloque.breakApart(); bloque.clear(); bloque.clearNote();
+    sheet.setConditionalFormatRules(sheet.getConditionalFormatRules().filter(function (r) {
+      return !r.getRanges().some(function (g) { return g.getRow() >= filaBloque && g.getRow() < filaBloque + 16; });
+    }));
+  } else {
+    sheet.clear();
+    sheet.clearFormats();
+    sheet.clearNotes();
+    sheet.clearConditionalFormatRules();
+    sheet.setHiddenGridlines(false);
+  }
 
   // Largo (en caracteres) del monto mas largo de cada columna H..O, para
   // ajustar el ancho de esas columnas al contenido al final.
@@ -96,6 +117,7 @@ function generarPanelDeControl_(rucFiltro) {
   var urlRaiz = raiz ? raiz.getUrl() : '';
   var anioActual = new Date().getFullYear();
 
+  if (!soloRuc) {   // banner y botonera: solo al rehacer todo
   // -------------------------------------------------------------
   // 1. BANNER INSTITUCIONAL (Header)
   // -------------------------------------------------------------
@@ -158,10 +180,17 @@ function generarPanelDeControl_(rucFiltro) {
 
   sheet.setRowHeight(7, 14);
 
+  } else {   // el subtítulo dice cuándo se actualizó cada cosa
+    try {
+      var sub = sheet.getRange(3, 2);
+      sub.setValue(String(sub.getDisplayValue()).replace(/\s*·\s*⚡ .*$/, '') + '    ·    ⚡ ' + soloRuc + ' actualizada: ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm'));
+    } catch (eS) {}
+  }
+
   // -------------------------------------------------------------
   // 3. TABLA DE EMPRESAS Y PERIODOS
   // -------------------------------------------------------------
-  var filaActual = 8;
+  var filaActual = soloRuc ? filaBloque : 8;
 
   if (empresas.length === 0) {
     sheet.getRange(filaActual, 2, 1, 6).merge()
@@ -234,7 +263,7 @@ function generarPanelDeControl_(rucFiltro) {
     var VERDE_BTN = urlLiq ? '#047857' : '#6B7280';
 
     // 1. Nombre empresa (col B-E, 4 columnas: B, C, D, E)
-    var textoNombre = (activo ? '▶ ' : '■ ') + (indexEmpresa + 1) + '. ' + ruc + ' — ' + nombre;
+    var textoNombre = (activo ? '▶ ' : '■ ') + (idxBase + indexEmpresa + 1) + '. ' + ruc + ' — ' + nombre;
     medidas.nombreEmpresa = Math.max(medidas.nombreEmpresa, textoNombre.length);
     sheet.getRange(filaActual, 2, 1, 4).merge()
       .setValue(textoNombre)
@@ -426,7 +455,7 @@ function generarPanelDeControl_(rucFiltro) {
   });
 
   reintentarPermisosImportrange_(ss, sheet, sinPermiso);
-  ajustarColumnasDashboard_(sheet, largoMaxIgv, medidas);
+  if (!soloRuc) ajustarColumnasDashboard_(sheet, largoMaxIgv, medidas);   // en parcial se dejan los anchos de siempre
   limpiarHojasVacias_(ss);
   return { ajustesPasados: ajustesPasados };
 }

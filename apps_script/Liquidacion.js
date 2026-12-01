@@ -250,7 +250,8 @@ function continuarColaLiquidaciones__reg() {
     registrarEnBitacora_('Liquidaciones IGV ' + cola.anio + ' de todas las empresas: ' + cola.listas.length +
       ' actualizadas (' + cola.listas.join(', ') + ').' + (cola.errores.length ? ' Con error: ' + cola.errores.join(' | ') : ''));
     // El panel muestra enseguida los montos de las liquidaciones recien hechas (si queda tiempo en esta ejecucion)
-    programarPanelSegundoPlano_();
+    var rucsL = []; (cola.listas || []).concat(cola.rucs || []).forEach(function (x) { var m = String(x).match(/\d{11}/); if (m && rucsL.indexOf(m[0]) < 0) rucsL.push(m[0]); });
+    programarPanelSegundoPlano_(rucsL.length && rucsL.length < 4 ? rucsL : null);   // ⚡ pocas empresas: solo sus bloques
   }
 }
 
