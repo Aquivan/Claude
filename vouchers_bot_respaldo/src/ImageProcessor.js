@@ -1,5 +1,5 @@
 // ============================================================
-// PROCESAMIENTO DE IMAGENES
+// PROCESAMIENTO DE IMAGENES  (copia en vouchers_bot_cambios: 🔁 repetidos sin fila, Repetidos.js — 26/11/2026)
 // ------------------------------------------------------------
 // remitente es opcional: '' (o ausente) para archivos que llegaron por la
 // carpeta de Drive; una cadena tipo "@usuario (id 123456)" cuando el
@@ -31,31 +31,36 @@ function procesarArchivoImagen(archivo, ctx, remitente, carpetas) {
     return resumenes;
   }
 
-  let alguno = false;
+  let alguno = false, repetidos = 0;
+  const filasFoto = [];   // ✍️ para «Anotación»
 
   for (let idx = 0; idx < vouchers.length; idx++) {
     const v      = vouchers[idx];
     const montoV = parsearMonto(v.monto);
 
     if (esDuplicadoCtx(ctx, v.nOperacion, v.banco, montoV)) {
-      escribirFilaVoucher(ctx, {
-        fecha: v.fecha, nOperacion: '[DUPLICADO]', banco: v.banco, moneda: v.moneda,
-        monto: montoV, proveedor: v.proveedor, idCliente: v.idCliente,
-        cliente: v.cliente, descripcion: v.descripcion
-      }, nombre, idx + 1, 'Duplicado exacto', remitente);
-      flushSeguro_();
-      resumenes.push({ banco: v.banco, moneda: v.moneda, monto: montoV, nOperacion: v.nOperacion, duplicado: true });
+      // 🔁 Repetido (Repetidos.js): NO se crea fila; se anota en la fila del voucher original (Canal + nota).
+      const fOrig = REP_original_(ctx, v, montoV);
+      REP_anotar_(ctx, fOrig, nombre, idx + 1, remitente);
+      repetidos++;
+      resumenes.push({ banco: v.banco, moneda: v.moneda, monto: montoV, nOperacion: v.nOperacion, duplicado: true, filaOriginal: fOrig });
       continue;
     }
 
+    const casi = REP_casi_(ctx, v, montoV);   // ⚠️ mismo voucher con un dígito mal leído?
     const fila = escribirFilaVoucher(ctx, v, nombre, idx + 1, null, remitente);
-    registrarEnIndice(ctx, v.nOperacion, v.banco, montoV);
+    registrarEnIndice(ctx, v.nOperacion, v.banco, montoV, fila, v.fecha);
+    if (casi) REP_marcarCasi_(ctx, fila, casi);
     insertarImagenBase64(ctx.hoja, fila, 10, base64, mime, nombre);
+    filasFoto.push(fila);
     flushSeguro_();   // UN solo flush por voucher
     alguno = true;
     resumenes.push({ banco: v.banco, moneda: v.moneda, monto: montoV, nOperacion: v.nOperacion, duplicado: false });
   }
 
-  moverArchivo(archivo, carpetas.entrada, alguno ? carpetas.procesados : CFG.CARPETA_DESCARTADOS_ID);
+  REP_aplicar_(ctx);
+  REV_anotarFoto_(ctx, base64, mime, filasFoto);   // ✍️ lo escrito a mano / etiquetas de la foto
+  if (!alguno && repetidos) REP_moverArchivo_(archivo, carpetas);   // 🔁 la foto entera era repetida
+  else moverArchivo(archivo, carpetas.entrada, alguno ? carpetas.procesados : CFG.CARPETA_DESCARTADOS_ID);
   return resumenes;
 }

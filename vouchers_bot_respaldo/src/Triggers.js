@@ -54,13 +54,12 @@ function eliminarTriggerReparacion() {
 // ============================================================
 
 function programarReintentoAutomatico_() {
-  const yaProgramado = ScriptApp.getProjectTriggers().some(function (t) {
-    return t.getHandlerFunction() === 'reintentoAutomaticoPendientes';
+  // ⚠️ Google NO borra solo un disparador de una vez después de ejecutarse: el de un reintento anterior quedaba
+  // en la lista y este «ya hay uno programado» impedía programar otro, así que un PDF largo seguía recién en la
+  // vuelta de 10 min (5 min perdidos por tanda). Ahora se reemplaza siempre por uno nuevo (nunca hay más de uno).
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'reintentoAutomaticoPendientes') ScriptApp.deleteTrigger(t);
   });
-  if (yaProgramado) {
-    Logger.log('Ya hay un reintento automatico programado, no se duplica.');
-    return;
-  }
   ScriptApp.newTrigger('reintentoAutomaticoPendientes')
     .timeBased()
     .after(60 * 1000) // 1 minuto. Es un trigger de UNA sola vez.
@@ -70,6 +69,12 @@ function programarReintentoAutomatico_() {
 
 // Punto de entrada del trigger de una sola vez.
 async function reintentoAutomaticoPendientes() {
+  // Este disparador ya se usó: se borra (Google lo deja en la lista aunque no vuelva a correr).
+  try {
+    ScriptApp.getProjectTriggers().forEach(function (t) {
+      if (t.getHandlerFunction() === 'reintentoAutomaticoPendientes') ScriptApp.deleteTrigger(t);
+    });
+  } catch (e) { Logger.log('Reintento: no se pudo borrar el disparador usado: ' + e.message); }
   const chatId    = obtenerChatEsperando_();
   const resultado = await procesarVouchersConResultado_();
   await manejarResultadoLote_(chatId, resultado, true);
