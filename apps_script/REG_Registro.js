@@ -43,7 +43,7 @@ function REG_anotar_(sistema, evento, segundos, detalle) {
 // el código que pregunta «¿ya hay uno programado?» creería que sí y el proceso no volvería a programarse (pasó en
 // Vouchers: un PDF largo esperaba la vuelta de 10 min en vez de seguir al minuto). Si Google ya lo borró, no pasa nada.
 // Ninguno de estos procesos tiene además un disparador que se repite (lo revisa scripts/registro_tecnico.py).
-var REG_UNA_VEZ_ = ["LVER_continuar", "actualizarPanelSegundoPlano", "continuarColaLiquidaciones", "procesarColaWebhook", "reintentarSirePendientes", "repararEnlacesSegundoPlano", "seguimientoAutomatico"];
+var REG_UNA_VEZ_ = ["LVER_continuar", "LVER_diferida", "actualizarPanelSegundoPlano", "continuarColaLiquidaciones", "procesarColaWebhook", "reintentarSirePendientes", "repararEnlacesSegundoPlano", "seguimientoAutomatico"];
 
 function REG_disparadorUsado_(e) {
   try {
@@ -96,5 +96,6 @@ function continuarColaLiquidaciones() { return REG_envolver_('continuarColaLiqui
 function reintentarSirePendientes() { return REG_envolver_('reintentarSirePendientes', reintentarSirePendientes__reg, arguments, {}); }
 function procesarColaWebhook() { return REG_envolver_('procesarColaWebhook', procesarColaWebhook__reg, arguments, { soloLento: 30 }); }
 function LVER_continuar() { return REG_envolver_('LVER_continuar', LVER_continuar__reg, arguments, { soloLento: 600 }); }
+function LVER_diferida() { return REG_envolver_('LVER_diferida', LVER_diferida__reg, arguments, { soloLento: 600 }); }
 function actualizarPanelSegundoPlano() { return REG_envolver_('actualizarPanelSegundoPlano', actualizarPanelSegundoPlano__reg, arguments, { soloLento: 600 }); }
 function repararEnlacesSegundoPlano() { return REG_envolver_('repararEnlacesSegundoPlano', repararEnlacesSegundoPlano__reg, arguments, { soloLento: 600 }); }
