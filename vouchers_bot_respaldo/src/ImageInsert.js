@@ -7,7 +7,22 @@
 // faltantes" puede reintentar con mas paciencia.
 // ============================================================
 
+// ⏱ Cuánto se va en poner imágenes (TIEMPOS_.imagen, Gemini.js). IMG_NIVEL_ evita contar dos veces cuando
+// insertarImagenBase64 llama a insertarImagenDesdeBlob.
+var IMG_NIVEL_ = 0;
+function IMG_medir_(fn) {
+  const t0 = Date.now();
+  IMG_NIVEL_++;
+  try { return fn(); } finally {
+    IMG_NIVEL_--;
+    if (!IMG_NIVEL_ && typeof TIEMPOS_ !== 'undefined') { TIEMPOS_.imagen += Date.now() - t0; TIEMPOS_.imagenes++; }
+  }
+}
+
 function insertarImagenDesdeBlob(hoja, fila, columna, blob, referencia, modoReparacion) {
+  return IMG_medir_(function () { return insertarImagenDesdeBlob_(hoja, fila, columna, blob, referencia, modoReparacion); });
+}
+function insertarImagenDesdeBlob_(hoja, fila, columna, blob, referencia, modoReparacion) {
   const token = ScriptApp.getOAuthToken();
   const maxIntentos = modoReparacion ? 4 : 2;
 
@@ -97,6 +112,9 @@ function _insertarBase64EnCelda(hoja, fila, columna, base64Img, mimeType, refere
 // Para imagenes sueltas (png/jpg). Si la imagen es muy pesada, se salta el
 // intento directo y va por Drive, que ademas la reduce de tamano.
 function insertarImagenBase64(hoja, fila, columna, base64, mimeType, nombre) {
+  return IMG_medir_(function () { return insertarImagenBase64_(hoja, fila, columna, base64, mimeType, nombre); });
+}
+function insertarImagenBase64_(hoja, fila, columna, base64, mimeType, nombre) {
   const PESADA = 1500000; // ~1.5 MB en base64
 
   if (base64 && base64.length >= 500 && base64.length < PESADA) {
@@ -111,4 +129,16 @@ function insertarImagenBase64(hoja, fila, columna, base64, mimeType, nombre) {
     Logger.log('  Todos los metodos fallaron para ' + nombre + ': ' + e2.message);
     hoja.getRange(fila, columna).setValue('[imagen no disponible]');
   }
+}
+
+
+// ⏱ Imágenes que quedaron sin poner por falta de tiempo: «Reparar imágenes faltantes» (Repair.js) las pone en 2 min,
+// en su propia ejecución. Disparador aparte (IMG_repararPronto) para no tocar el de cada 30 min si está activado.
+function IMG_repararPronto_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'IMG_repararPronto') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('IMG_repararPronto').timeBased().after(2 * 60 * 1000).create();
+}
+async function IMG_repararPronto() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'IMG_repararPronto') ScriptApp.deleteTrigger(t); });
+  await repararImagenesFaltantes();
 }

@@ -35,6 +35,9 @@ function doGet(e) {
   // 🌐 Portal web de Vouchers (proyecto aparte): solo lo que necesita la IA de esta hoja. JSON, con su propia clave.
   if (params.portal) return respuestaJson_(PVP_get_(params));
 
+  // 📦 Robot de GitHub que comprime PDF pesados (CompresionVouchers.js): solo una corrida de vouchers-comprimir.yml que esté corriendo.
+  if (params.canal === 'gh') return respuestaJson_(CMPV_web_(params));
+
   // Instalacion de un solo uso: prepara la hoja (renombra la pestana,
   // crea cabeceras) y genera el token de diagnostico. Solo funciona la
   // PRIMERA vez -- una vez usada, se autodestruye y nunca vuelve a
@@ -384,10 +387,10 @@ function diagnosticoCompleto_() {
         pestana: hoja.getName(),
         filasConDatos: Math.max(ultimaFila - 1, 0),
         columnas: hoja.getLastColumn(),
-        tieneColumnaTelegram: cabeceras.indexOf('Enviado por Telegram') !== -1
+        tieneColumnaTelegram: cabeceras.indexOf('Enviado por Telegram') !== -1 || cabeceras.indexOf('Canal') !== -1
       };
       if (!r.hoja[nombrePestana].tieneColumnaTelegram) {
-        r.problemas.push('Falta la cabecera "Enviado por Telegram" en la pestana "' + nombrePestana + '".');
+        r.problemas.push('Falta la cabecera "Canal" (antes «Enviado por Telegram») en la pestana "' + nombrePestana + '".');
       }
     } catch (err) {
       r.hoja[nombrePestana] = { ok: false, error: err.message };
@@ -661,7 +664,9 @@ function ejecutarProcesamiento_() {
     duracionSegundos: Math.round((Date.now() - inicio) / 1000),
     // ⏱ en qué se fue el tiempo (segundos): leer con IA, escribir en la hoja, el resto (abrir archivos, imagen, duplicados…)
     tiempos: { total: Math.round((Date.now() - inicio) / 100) / 10, ia: Math.round(TIEMPOS_.ia / 100) / 10,
-      escribir: Math.round(TIEMPOS_.escribir / 100) / 10, lecturas: TIEMPOS_.lecturas, lector: TIEMPOS_.lector }
+      escribir: Math.round(TIEMPOS_.escribir / 100) / 10, lecturas: TIEMPOS_.lecturas, lector: TIEMPOS_.lector,
+      imagen: Math.round(TIEMPOS_.imagen / 100) / 10, pdf: Math.round(TIEMPOS_.pdf / 100) / 10, indices: Math.round(TIEMPOS_.indices / 100) / 10,
+      geminiSaturado: Math.round(TIEMPOS_.gemFallo / 100) / 10 }
   };
 }
 
