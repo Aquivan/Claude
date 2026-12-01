@@ -35,7 +35,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, sys, urllib.request, urllib.parse, datetime
-          raw = os.environ.get('CLASPRC_JSON') or ''
+          raw = (os.environ.get('CLASPRC_JSON') or '').lstrip('\ufeff').strip()   # sin la marca BOM que agrega Windows
           if not raw: print('::error::Falta el secret CLASPRC_JSON'); sys.exit(1)
           c = json.loads(raw)
           # clasp 3: {"tokens":{"default":{client_id, client_secret, refresh_token}}} · clasp 2: {"token":{refresh_token}, "oauth2ClientSettings":{clientId, clientSecret}}
