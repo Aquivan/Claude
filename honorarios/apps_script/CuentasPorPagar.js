@@ -98,7 +98,7 @@ function HCP_leerSuspensiones_(ss) {
     var x = { ruc: ruc, anio: anio, orden: String(r[c('N° de orden (Form. 1609)')] || '').trim(), estado: String(r[c('Estado')] || '').trim(),
       desde: HCP_fecha_(r[c('Vigente desde')]), constancia: iC >= 0 ? ((rt[i][iC] && rt[i][iC].getLinkUrl()) || String(r[iC] || '').trim()) : '',
       verificado: c('Verificado el') >= 0 ? r[c('Verificado el')] : '', fuente: c('Fuente') >= 0 ? String(r[c('Fuente')] || '') : '',
-      nota: String(r[c('Nota')] || ''), nombre: String(r[c('Emisor')] || '') };
+      nota: String(r[c('Nota')] || ''), notaUrl: c('Nota') >= 0 && rt[i][c('Nota')] ? (rt[i][c('Nota')].getLinkUrl() || '') : '', nombre: String(r[c('Emisor')] || '') };
     mapa[ruc + '|' + anio] = x;
     filas.push(x);
   });
@@ -184,6 +184,8 @@ function HCP_escribirSuspensiones_(ss, filas) {
       if (/^https?:/.test(x.constancia)) t.setLinkUrl(x.constancia);
       return [t.build()];
     }));
+    var cNota = HCP_ENC_SUSP_.indexOf('Nota') + 1;   // la nota puede ser un enlace (📷 foto de la constancia subida)
+    filas.forEach(function (x, i) { if (x.notaUrl) h.getRange(4 + i, cNota).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(datos[i][cNota - 1] || '📷 constancia subida').setLinkUrl(x.notaUrl).build()); });
     h.getRange(4, 1, datos.length, n).setBackgrounds(filas.map(function (x) {
       var c = /^✅/.test(x.estado) ? '#e8f5e9' : /^❌/.test(x.estado) ? '#fdecea' : /^⏳/.test(x.estado) ? '#e3f2fd' : '#fff3e0';
       return HCP_ENC_SUSP_.map(function () { return c; });
@@ -387,4 +389,99 @@ function HCP_verificarSolo__reg() {
     if (r.pendientes) ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create();   // faltan: otra vuelta
     if (r.hechas) HCO_conciliar_(ss);
   });
+}
+
+/* ============================================================ ➕ ventana «Agregar a Suspensiones» */
+// Dos formas de agregar filas a 🛡 sin escribir a mano:
+//   🔍 buscar un emisor de la base de recibos (por RUC o nombre), aunque no esté en la lista (recibos ≤ S/ 1,500, otro año…)
+//   📷 subir fotos / PDF de constancias: se leen con el lector de texto de Google Drive (OCR) → RUC y N° de orden.
+// Al agregar, se programa la consulta a SUNAT al minuto (igual que al escribir a mano).
+
+function HCP_menuAgregar() {
+  HCP_asegurarDisparador_();
+  SpreadsheetApp.getUi().showSidebar(HtmlService.createHtmlOutputFromFile('AgregarSuspension').setTitle('🛡 Agregar a Suspensiones'));
+}
+
+/** Emisores de la pestaña Recibos que coinciden con q (RUC o parte del nombre). */
+function HCP_buscarEmisores(q) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), h = ss.getSheetByName(HON_HOJA.RECIBOS);
+  if (!h || h.getLastRow() < 4) return [];
+  var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(String);
+  var iR = enc.indexOf('RUC emisor'), iN = enc.findIndex(function (t) { return /^Emisor/.test(t); }), iB = enc.indexOf('Renta bruta'), iF = enc.indexOf('Fecha emisión');
+  var v = h.getRange(4, 1, h.getLastRow() - 3, enc.length).getValues(), g = {};
+  v.forEach(function (r) {
+    var ruc = String(r[iR] || '').replace(/\D/g, ''); if (ruc.length !== 11) return;
+    var x = g[ruc] = g[ruc] || { ruc: ruc, nombre: String(r[iN] || ''), n: 0, bruta: 0, ult: '' };
+    x.n++; x.bruta += HCP_num_(r[iB]);
+    if (r[iF] instanceof Date && (!x.ult || r[iF] > x.ult)) x.ult = r[iF];
+  });
+  var ya = HCP_leerSuspensiones_(ss).mapa, anio = new Date().getFullYear();
+  var t = HCO_norm_(q), digitos = String(q || '').replace(/\D/g, '');
+  return Object.keys(g).map(function (k) { return g[k]; }).filter(function (x) {
+    if (!t) return true;
+    return (digitos.length >= 3 && x.ruc.indexOf(digitos) >= 0) || HCO_norm_(x.nombre).indexOf(t) >= 0;
+  }).sort(function (a, b) { return b.bruta - a.bruta; }).slice(0, 40).map(function (x) {
+    var s = ya[x.ruc + '|' + anio];
+    return { ruc: x.ruc, nombre: x.nombre, n: x.n, bruta: Math.round(x.bruta * 100) / 100, ult: x.ult ? Utilities.formatDate(x.ult, 'America/Lima', 'dd/MM/yyyy') : '',
+      enLista: !!s, orden: s ? s.orden : '', estado: s ? s.estado : '' };
+  });
+}
+
+/** 📷 Lee una foto o PDF de constancia con el OCR de Google Drive. → { ruc, nombre, orden, anio, foto (url), texto } */
+function HCP_leerConstancia(nombre, mime, base64) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nombre || 'constancia');
+  var carpeta = HCP_carpetaConstancias_(ss);
+  var foto = carpeta.createFile(blob.copyBlob().setName('📷 ' + (nombre || 'constancia')));
+  // subir como Documento de Google con OCR (texto de la imagen / PDF), leerlo como texto y borrarlo
+  var limite = '----hcp' + Date.now(), meta = JSON.stringify({ name: 'ocr-temporal', mimeType: 'application/vnd.google-apps.document' });
+  var cuerpo = Utilities.newBlob('--' + limite + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + limite + '\r\nContent-Type: ' + mime + '\r\n\r\n').getBytes()
+    .concat(blob.getBytes()).concat(Utilities.newBlob('\r\n--' + limite + '--').getBytes());
+  var tok = ScriptApp.getOAuthToken();
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=es', { method: 'post',
+    contentType: 'multipart/related; boundary=' + limite, payload: cuerpo, headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('No se pudo leer el archivo (Drive OCR HTTP ' + r.getResponseCode() + ')');
+  var id = JSON.parse(r.getContentText()).id, texto = '';
+  try {
+    texto = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=text/plain', { headers: { Authorization: 'Bearer ' + tok } }).getContentText();
+  } finally { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+  var plano = texto.replace(/\s+/g, ' ');
+  var ruc = (plano.match(/\b(1[05]\d{9})\b/) || [])[1] || (plano.match(/\b(\d{11})\b/) || [])[1] || '';
+  var orden = (plano.match(/(?:operaci|orden)\S*\s*(?:N[°ºo.]*\s*)?:?\s*(\d{6,11})/i) || [])[1] || '';
+  if (!orden) { var nums = (plano.match(/\b\d{7,10}\b/g) || []).filter(function (x) { return x !== ruc && !/^20\d\d$/.test(x); }); orden = nums[0] || ''; }
+  var nom = ((plano.match(/[Aa]pellidos y [Nn]ombres\s*:?\s*([A-ZÁÉÍÓÚÑ ]{5,80})/) || [])[1] || '').replace(/\s+[A-ZÁÉÍÓÚÑ]$/, '');
+  var anio = (plano.match(/(?:A[ÑN]O|EJERCICIO)\D{0,10}(20\d\d)/i) || [])[1] || '';
+  return { ruc: ruc, nombre: nom.trim(), orden: orden, anio: anio, foto: foto.getUrl(), texto: plano.slice(0, 300) };
+}
+
+/** Agrega (o completa) filas en 🛡: [{ruc, orden, foto}] y programa la consulta a SUNAT al minuto. */
+function HCP_agregarSuspensiones(lista) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), h = ss.getSheetByName(HCO_HOJA.SUSP);
+  if (!h) { HCO_conciliar_(ss); h = ss.getSheetByName(HCO_HOJA.SUSP); }
+  var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(function (x) { return String(x).replace(/^✏️\s*/, ''); });
+  var cR = enc.indexOf('RUC emisor') + 1, cO = enc.indexOf('N° de orden (Form. 1609)') + 1, cN = enc.indexOf('Nota') + 1, cE = enc.indexOf('Emisor') + 1;
+  var n = Math.max(h.getLastRow() - 3, 0), v = n ? h.getRange(4, 1, n, enc.length).getValues() : [];
+  var hechos = 0, nuevos = 0;
+  (lista || []).forEach(function (x) {
+    var ruc = String(x.ruc || '').replace(/\D/g, ''), orden = String(x.orden || '').replace(/\D/g, '');
+    if (ruc.length !== 11) return;
+    var fila = -1;
+    for (var i = 0; i < v.length; i++) if (String(v[i][cR - 1]).replace(/\D/g, '') === ruc) { fila = i + 4; break; }
+    if (fila < 0) {   // primera fila sin RUC (las amarillas de abajo)
+      for (var j = 0; j < v.length; j++) if (!String(v[j][cR - 1]).trim()) { fila = j + 4; break; }
+      if (fila < 0) fila = 4 + v.length;
+      if (fila - 4 < v.length) v[fila - 4][cR - 1] = ruc; else v.push(enc.map(function (_, k) { return k === cR - 1 ? ruc : ''; }));
+      h.getRange(fila, cR).setNumberFormat('@').setValue(ruc);
+      if (x.nombre) h.getRange(fila, cE).setValue(x.nombre);
+      nuevos++;
+    }
+    if (orden) h.getRange(fila, cO).setNumberFormat('@').setValue(orden);
+    if (x.foto) h.getRange(fila, cN).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('📷 constancia subida').setLinkUrl(x.foto).build());
+    hechos++;
+  });
+  if (hechos && !/^NO/i.test(HCP_param_(ss, 'Verificar suspensiones en SUNAT', 'SI', ''))) {
+    var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'HCP_verificarSolo'; });
+    if (!ya) ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create();
+  }
+  return hechos + ' fila(s) en ' + HCO_HOJA.SUSP + ' (' + nuevos + ' nueva(s)). En 1 minuto se consultan en SUNAT y se actualiza 💸 Cuentas por pagar.';
 }
