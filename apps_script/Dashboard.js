@@ -241,17 +241,12 @@ function generarPanelDeControl_(rucFiltro, soloRuc) {
       try { registrarEnBitacora_('Panel SIRE: no se pudo pasar un ajuste a la liquidación de ' + ruc + ': ' + eA.message); } catch (x) {}
     }
     var resumenIgv = leerResumenIgvLiquidacion_(archivoLiq);
-    // Liquidacion a medio generar (p. ej. Google corto la ejecucion y quedo solo con titulos): se rehace aqui
-    // mismo si queda tiempo; si no, el bloque lo dice claro (en vez de quedar vacio sin explicacion).
+    // Liquidacion a medio generar (p. ej. Google corto la ejecucion y quedo solo con titulos): se manda a rehacer
+    // aparte y el bloque lo dice claro (en vez de quedar vacio sin explicacion).
     if (archivoLiq && resumenIgv.incompleta) {
-      if (Date.now() - INICIO_EJECUCION_ < 3 * 60 * 1000) {
-        try {
-          construirLiquidacion_(ruc, anioActual);
-          resumenIgv = leerResumenIgvLiquidacion_(archivoLiq);
-        } catch (eL) { Logger.log('Rehacer liquidacion ' + ruc + ': ' + eL.message); }
-      } else {
-        encolarLiquidaciones_([ruc + '|' + anioActual]);
-      }
+      // Siempre en otra ejecución (la cola de liquidaciones, al minuto): rehacerla aquí mismo podía tardar más de 5 min y
+      // Google cortaba el panel entero a los 6 (pasó el 01/12/2026 09:44). Al terminar, la cola refresca este bloque.
+      encolarLiquidaciones_([ruc + '|' + anioActual]);
       if (resumenIgv.incompleta) resumenIgv.error = 'liquidación incompleta: se está rehaciendo, actualice el panel en unos minutos';
     }
     var liqConDatos = resumenIgv.error ? null : archivoLiq;   // las formulas solo se conectan a una liquidacion sana
@@ -516,6 +511,11 @@ function leerResumenIgvLiquidacion_(archivoLiq) {
       res.incompleta = true;   // formato antiguo o a medias: se rehace
       return res;
     }
+    // Fórmulas rotas (#REF!/#VALUE! en el crédito fiscal): la liquidación quedó a medias (p. ej. Google cortó el proceso
+    // después de rehacer «Detalle Compras»; pasó el 01/12/2026 con BKF y el panel mostraba vacías las columnas moradas).
+    // Se manda a rehacer sola, igual que una liquidación vacía.
+    var rotas = datos.slice(1).some(function (r) { return /^#(REF|VALUE|N\/A|ERROR|NAME)/.test(String(r[iCred])); });
+    if (rotas) { res.error = 'liquidación con fórmulas rotas'; res.incompleta = true; return res; }
     // Pago a cuenta de renta: opcional (si no existiera, la columna IR queda vacia)
     var iRenta = col('pagoACuentaRenta');
     // Compensaciones (opcionales): saldo a favor anterior y retenciones/percepciones
