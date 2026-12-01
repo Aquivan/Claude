@@ -686,7 +686,10 @@ function construirLiquidacion_(ruc, anio) {
   escribirTablero_(ss, anio);
   LIQ_paso_(ruc, anio, 'verificar comprobantes');
   // ✔️ N/C, detracción pagada, SSCO y validez SUNAT de cada comprobante + estado SIRE por mes (LiquidacionVerificar.js)
-  try { LVER_aplicar_(ss, ruc, anio); } catch (eV2) { Logger.log('Verificación: ' + eV2.message); }
+  // Si esta ejecución ya gastó mucho tiempo (Google corta a los 6 min), la verificación va en otra ejecución aparte
+  // (al minuto): la liquidación queda lista igual y no aparece «Excedió el tiempo máximo de ejecución».
+  if (Date.now() - INICIO_EJECUCION_ > LVER_PRESUPUESTO_MS_) LVER_diferir_(ss.getId(), ruc, anio);
+  else try { LVER_aplicar_(ss, ruc, anio); } catch (eV2) { Logger.log('Verificación: ' + eV2.message); }
   limpiarHojasVacias_(ss);
   LIQ_paso_();   // terminó
   return ss.getUrl();
