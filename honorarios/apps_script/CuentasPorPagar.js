@@ -283,9 +283,13 @@ function HCP_consultarSunat_(ruc, orden) {
   html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
   var texto = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   var T = texto.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  var fechas = texto.match(/\d{2}\/\d{2}\/\d{4}/g) || [];
-  var desde = fechas.length ? HCO_fechaTxt_(fechas[0]) : '';
-  var ej = (T.match(/EJERCICIO\D{0,20}(20\d\d)/) || [])[1] || (desde ? String(desde.getFullYear()) : '');
+  // Respuesta real (01/12/2026): «AÑO 2026 · RUC · Apellidos y Nombres · Fecha de presentación: dd/mm/aaaa · Número de
+  // operación · RENTA - 4ta CATEGORIA: AUTORIZADO · Medio de Presentación: Internet». La constancia por internet rige desde
+  // el día SIGUIENTE a la presentación.
+  var fp = (texto.match(/presentaci\S*\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1] || (texto.match(/\d{2}\/\d{2}\/\d{4}/) || [])[0];
+  var desde = fp ? HCO_fechaTxt_(fp) : '';
+  if (desde instanceof Date) desde = new Date(desde.getTime() + 86400000);
+  var ej = (T.match(/(?:ANO|EJERCICIO)\W{0,30}(20\d\d)/) || [])[1] || (desde ? String(desde.getFullYear()) : '');
   var estado = /NO EXISTE INFORMACION/.test(T) ? '⚠️ N° de orden no encontrado en SUNAT' :
     /RECHAZ|IMPROCED|DENEG|NO PROCEDE|ANULAD/.test(T) ? '❌ Rechazada' :
     /APROBAD|AUTORIZAD|PROCEDENTE|ACEPTAD|OTORGAD|VIGENTE/.test(T) ? '✅ Autorizada' : '⏳ Por verificar (ver respuesta de SUNAT)';
