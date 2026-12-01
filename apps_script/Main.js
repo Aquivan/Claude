@@ -406,14 +406,23 @@ function ejecutarImportacion_(periodos, mostrarResultado, rucFiltro) {
   if (ui && Date.now() - INICIO_EJECUCION_ < 2.5 * 60 * 1000) {
     try { generarPanelDeControl_(); } catch (e) { Logger.log('No se pudo refrescar el panel de control: ' + e.message); }
   } else {
-    programarPanelSegundoPlano_();
+    programarPanelSegundoPlano_(rucFiltro ? String(rucFiltro).split(',') : null);
   }
 
   if (ui) ui.alert('Importacion terminada', mensaje, ui.ButtonSet.OK);
 }
 
 /** Programa (una sola vez) la actualizacion del Panel de Control en segundo plano, 1 minuto despues. */
-function programarPanelSegundoPlano_() {
+function programarPanelSegundoPlano_(rucs) {
+  // ⚡ rucs = solo esos bloques del panel (más rápido y sin dejar el panel en blanco); sin rucs = todo el panel
+  try {
+    var pp = PropertiesService.getScriptProperties();
+    if (rucs && rucs.length) {
+      var ant = []; try { ant = JSON.parse(pp.getProperty('PANEL_RUCS') || '[]'); } catch (e) {}
+      rucs.forEach(function (r) { if (ant.indexOf(String(r)) < 0) ant.push(String(r)); });
+      pp.setProperty('PANEL_RUCS', JSON.stringify(ant));
+    } else pp.setProperty('PANEL_TODO', '1');
+  } catch (e) {}
   try {
     var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'actualizarPanelSegundoPlano'; });
     if (!ya) ScriptApp.newTrigger('actualizarPanelSegundoPlano').timeBased().after(60 * 1000).create();
@@ -425,7 +434,13 @@ function actualizarPanelSegundoPlano__reg() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'actualizarPanelSegundoPlano') ScriptApp.deleteTrigger(t);
   });
-  try { generarPanelDeControl_(); }
+  var pp = PropertiesService.getScriptProperties(), todo = pp.getProperty('PANEL_TODO') === '1', rucs = [];
+  try { rucs = JSON.parse(pp.getProperty('PANEL_RUCS') || '[]'); } catch (e) {}
+  pp.deleteProperty('PANEL_TODO'); pp.deleteProperty('PANEL_RUCS');
+  try {
+    if (todo || !rucs.length) generarPanelDeControl_();
+    else rucs.forEach(function (r) { generarPanelDeControl_(undefined, r); });   // ⚡ solo esas empresas
+  }
   catch (e) { registrarEnBitacora_('Panel de Control (segundo plano): ' + e.message); }
   // 🔗 una sola vez: enlaces PDF/XML que quedaron como texto (Liquidacion.js)
   if (!PropertiesService.getScriptProperties().getProperty('ENLACES_REPARADOS_FIN')) {
