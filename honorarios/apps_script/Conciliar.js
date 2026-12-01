@@ -25,7 +25,7 @@ var HCO_HOJA = { CONC: '💸 Cuentas por pagar', PAGAR: '👥 Por pagar por emis
   DEC: '_Decisiones honorarios', SUSP: '🛡 Suspensiones', MAN: '✍️ Pagos en efectivo u otros' };
 var HCO_TOL_ = 0.5;          // diferencia aceptada en soles (redondeos del banco)
 var HCO_ANTES_ = 15, HCO_DESPUES_ = 180;   // días de búsqueda alrededor de la emisión
-var HCO_ENC_ = ['Empresa', 'Emisor', 'RUC emisor', 'Recibo', 'Emisión', 'Renta bruta', 'Retención (recibo)', 'Neto a pagar', 'Pagado', 'Saldo',
+var HCO_ENC_ = ['Empresa', 'Periodo', 'Emisor', 'RUC emisor', 'Recibo', 'Emisión', 'Renta bruta', 'Retención (recibo)', 'Neto a pagar', 'Pagado', 'Saldo',
   'Estado', 'Días', 'Suspensión 4ta', 'Retención 8 %', 'Cómo se pagó', 'Pago(s)', 'Ver pago', 'Fecha de pago', '✔ Confirmar', '✖ No es', 'Clave'];
 
 /* ============================================================ menú */
@@ -306,14 +306,15 @@ function HCO_escribirConciliacion_(recibos, nota) {
   var filas = recibos.map(function (rc) {
     var v0 = rc.pagos[0];
     var ver = v0 && v0.url ? (v0.manual ? '📎 Sustento' : '🖼 Voucher') + (rc.pagos.length > 1 ? ' (+' + (rc.pagos.length - 1) + ')' : '') : '';
-    return [rc.r.empresa, rc.nombre, rc.emisor, rc.comp, rc.fecha, rc.bruta, rc.ret, rc.neto, rc.pagado, rc.saldo, rc.estado, rc.dias === '' ? '' : rc.dias,
+    var per = rc.r.periodo ? HON_periodoTexto_(rc.r.periodo) : (rc.fecha instanceof Date ? Utilities.formatDate(rc.fecha, 'America/Lima', 'yyyy-MM') : '');
+    return [rc.r.empresa, per, rc.nombre, rc.emisor, rc.comp, rc.fecha, rc.bruta, rc.ret, rc.neto, rc.pagado, rc.saldo, rc.estado, rc.dias === '' ? '' : rc.dias,
       rc.susp || '', rc.retTxt || '', rc.como, rc.pagos.map(HCO_txtVoucher_).join('\n'), ver, rc.fechaPago || '', false, false,
       rc.clave + '#' + rc.pagos.map(function (v) { return v.id; }).join(',')];
   });
   var h = HON_escribirTabla_(HCO_HOJA.CONC, '💸 Cuentas por pagar · recibos por honorarios', nota ||
     'Neto a pagar = renta bruta − retención. ✔ = el pago sugerido sí es · ✖ = no es. Luego menú → 💾 Guardar confirmaciones.',
-    HCO_ENC_, filas, { 2: '@', 3: '@', 4: 'dd/mm/yyyy', 5: '#,##0.00', 6: '#,##0.00', 7: '#,##0.00', 8: '#,##0.00', 9: '#,##0.00', 11: '0', 17: 'dd/mm/yyyy' },
-    [180, 220, 100, 80, 85, 90, 90, 95, 90, 85, 190, 50, 190, 210, 160, 280, 95, 90, 75, 65, 60]);
+    HCO_ENC_, filas, { 1: '@', 3: '@', 4: '@', 5: 'dd/mm/yyyy', 6: '#,##0.00', 7: '#,##0.00', 8: '#,##0.00', 9: '#,##0.00', 10: '#,##0.00', 12: '0', 18: 'dd/mm/yyyy' },
+    [180, 70, 220, 100, 80, 85, 90, 90, 95, 90, 85, 190, 50, 190, 210, 160, 280, 95, 90, 75, 65, 60]);
   h.getRange(2, 1).setWrap(false).setFontColor('#1f3b5c').setFontWeight('bold');
   if (filas.length) {
     var col = function (n) { return HCO_ENC_.indexOf(n) + 1; };
@@ -334,7 +335,7 @@ function HCO_escribirConciliacion_(recibos, nota) {
     h.getRange(4, col('Retención 8 %'), filas.length, 1).setFontColors(recibos.map(function (rc) { return [/^⚠️/.test(rc.retTxt || '') ? '#c2410c' : '#334155']; }));
   }
   h.hideColumns(HCO_ENC_.length);
-  h.setFrozenColumns(2);
+  h.setFrozenColumns(3);
 }
 
 function HCO_escribirPorPagar_(recibos, empresas) {
