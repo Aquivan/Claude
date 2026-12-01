@@ -86,7 +86,7 @@ function HCP_leerManuales_(ss, empresas) {
 function HCP_leerSuspensiones_(ss) {
   var h = ss.getSheetByName(HCO_HOJA.SUSP), mapa = {}, filas = [];
   if (!h || h.getLastRow() < 4) return { mapa: mapa, filas: filas };
-  var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(String);
+  var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(function (x) { return String(x).replace(/^✏️\s*/, ''); });
   var n = h.getLastRow() - 3, rg = h.getRange(4, 1, n, enc.length), v = rg.getValues(), rt = rg.getRichTextValues();
   var c = function (t) { return enc.indexOf(t); };
   v.forEach(function (r, i) {
@@ -188,9 +188,14 @@ function HCP_escribirSuspensiones_(ss, filas) {
       return HCP_ENC_SUSP_.map(function () { return c; });
     }));
   }
-  // columnas que escribe el usuario: amarillas (también las filas vacías de abajo, para pegar)
-  HCP_EDITABLES_SUSP_.forEach(function (t) { h.getRange(4 + datos.length, HCP_ENC_SUSP_.indexOf(t) + 1, filasVacias, 1).setBackground('#fff8e1'); });
-  h.getRange(4 + datos.length, 1, filasVacias, 1).setBackground('#fff8e1');
+  // ✏️ columnas que escribe el usuario: encabezado ámbar con ✏️ y celdas amarillas en TODAS las filas (también las vacías
+  // de abajo, para pegar); el color del estado queda solo en las columnas que llena la hoja
+  HCP_EDITABLES_SUSP_.concat(['RUC emisor']).forEach(function (t) {
+    var col = HCP_ENC_SUSP_.indexOf(t) + 1;
+    h.getRange(3, col).setBackground('#b45309').setValue('✏️ ' + t);
+    h.getRange(4, col, datos.length + filasVacias, 1).setBackground('#fff59d');
+  });
+  h.getRange(2, 1).setValue('✏️ Columnas AMARILLAS (encabezado naranja) = las escribe usted: pegue el RUC y el N° de orden del Formulario 1609 (las filas vacías de abajo sirven para agregar personas). Las demás se llenan solas. Luego menú 🧑‍💼 Honorarios → 🔎 Verificar suspensiones en SUNAT. La constancia vale solo para su año.');
   h.getRange(4, 5, datos.length + filasVacias, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(HCP_ESTADOS_, true).setAllowInvalid(true).build());
   h.getRange(3, 1, datos.length + 1, n).createFilter();
   [110, 240, 150, 75, 160, 100, 120, 125, 120, 95, 130, 320].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
@@ -297,7 +302,7 @@ function HCP_carpetaConstancias_(ss) {
 function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
   var h = ss.getSheetByName(HCO_HOJA.SUSP);
   if (!h || h.getLastRow() < 4) return { hechas: 0, pendientes: 0, texto: 'No hay filas en ' + HCO_HOJA.SUSP + '.' };
-  var t0 = Date.now(), enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(String), c = function (t) { return enc.indexOf(t) + 1; };
+  var t0 = Date.now(), enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(function (x) { return String(x).replace(/^✏️\s*/, ''); }), c = function (t) { return enc.indexOf(t) + 1; };
   var n = h.getLastRow() - 3, v = h.getRange(4, 1, n, enc.length).getValues();
   var carpeta = null, hechas = 0, pend = 0, res = { ok: 0, rech: 0, no: 0, otro: 0 };
   for (var i = 0; i < n; i++) {
