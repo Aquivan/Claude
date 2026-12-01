@@ -14,7 +14,7 @@
   #msg{margin-top:8px;padding:7px;border-radius:6px;background:#ecfdf5;display:none}
 </style></head>
 <body>
-<div class="tabs"><button id="t1" onclick="tab(1)">🔍 Buscar emisor</button><button id="t2" class="sec" onclick="tab(2)">📷 Fotos / PDF</button></div>
+<div class="tabs"><button id="t1" onclick="tab(1)">🔍 Buscar emisor</button><button id="t2" class="sec" onclick="tab(2)">📷 Captura / Fotos / Excel</button></div>
 
 <div id="p1">
   <input type="text" id="q" placeholder="RUC o nombre (ej. 1078… o QUISPE)" oninput="buscarPronto()">
@@ -23,7 +23,9 @@
 </div>
 
 <div id="p2" style="display:none">
-  <div class="drop">📷 Elija fotos, PDF o su Excel de constancias<br><input type="file" id="arch" multiple accept="image/*,application/pdf,.xlsx,.xls,.csv,.ods" onchange="subir()"></div>
+  <div class="drop" id="pegar" tabindex="0" style="background:#eef6ff;border-color:#3b82f6;margin-bottom:8px;outline:none">📋 <b>Pegar una captura aquí</b><br>
+    <span class="muted">Haga la captura (tecla Impr Pant, o Windows + Shift + S), haga clic en este cuadro y pulse <b>Ctrl + V</b></span></div>
+  <div class="drop">📷 O elija fotos, PDF o su Excel de constancias<br><input type="file" id="arch" multiple accept="image/*,application/pdf,.xlsx,.xls,.csv,.ods" onchange="subir()"></div>
   <div class="muted">La hoja lee el RUC y el N° de orden de cada archivo (en un Excel, de todas sus filas). Revíselos (puede corregirlos) y pulse ➕ Agregar.</div>
   <div id="leidos"></div>
   <button id="agregarTodo" style="display:none;margin-top:6px;width:100%" onclick="agregarLeidos()">➕ Agregar todos a 🛡 Suspensiones</button>
@@ -46,21 +48,25 @@ function pintar(l){var r=document.getElementById('res');if(!l.length){r.innerHTM
   window._l=l;}
 function agregar(i,ruc){var o=document.getElementById('o'+i).value;var x=window._l[i];
   google.script.run.withSuccessHandler(function(t){msg('✅ '+t);buscar();}).withFailureHandler(function(e){msg('❌ '+e.message,1)}).HCP_agregarSuspensiones([{ruc:ruc,orden:o,nombre:x.nombre}]);}
-function subir(){var fs=document.getElementById('arch').files;if(!fs.length)return;leidos=[];document.getElementById('leidos').innerHTML='';
-  Array.prototype.forEach.call(fs,function(f){var d=document.createElement('div');d.className='item';d.innerHTML='⏳ Leyendo '+esc(f.name)+'…';document.getElementById('leidos').appendChild(d);
+function subir(){var fs=document.getElementById('arch').files;Array.prototype.forEach.call(fs,function(f){leer(f,f.name);});}
+var nCap=0;
+document.addEventListener('paste',function(ev){var items=(ev.clipboardData||{}).items||[];var hubo=false;
+  Array.prototype.forEach.call(items,function(it){if(it.kind==='file'){var f=it.getAsFile();if(f){hubo=true;nCap++;leer(f,'captura '+nCap+' '+new Date().toLocaleTimeString()+'.png');}}});
+  if(!hubo)msg('No hay una imagen copiada. Haga la captura y vuelva a pulsar Ctrl + V aquí.',1);else ev.preventDefault();});
+function leer(f,nombre){tab(2);var d=document.createElement('div');d.className='item';d.innerHTML='⏳ Leyendo '+esc(nombre)+'…';document.getElementById('leidos').appendChild(d);
     var rd=new FileReader();rd.onload=function(){var b64=String(rd.result).split(',')[1];
       google.script.run.withSuccessHandler(function(x){
-        var html='<b>'+esc(f.name)+'</b> <span class="muted">'+esc(x.texto||'')+'</span>';
+        var html='<b>'+esc(nombre)+'</b> <span class="muted">'+esc(/fila/.test(x.texto||'')?x.texto:'')+'</span>';
         x.items.forEach(function(it){var k=leidos.length;it.foto=it.foto||'';leidos.push(it);
           html+='<div class="row"><input type="text" id="r'+k+'" value="'+esc(it.ruc)+'" placeholder="RUC"><input type="text" id="n'+k+'" value="'+esc(it.orden)+'" placeholder="N° de orden"></div>'+
             (it.nombre?'<div class="muted">'+esc(it.nombre)+'</div>':'')+((!it.ruc||!it.orden)?'<div class="warn">Falta un dato: complételo a mano.</div>':'');});
         if(x.items[0]&&x.items[0].foto)html+='<div class="muted"><a href="'+esc(x.items[0].foto)+'" target="_blank">ver archivo</a></div>';
         d.innerHTML=html;document.getElementById('agregarTodo').style.display='block';})
-      .withFailureHandler(function(e){d.innerHTML='❌ '+esc(f.name)+': '+esc(e.message);}).HCP_leerConstancia(f.name,f.type||'',b64);};
-    rd.readAsDataURL(f);});}
+      .withFailureHandler(function(e){d.innerHTML='❌ '+esc(nombre)+': '+esc(e.message);}).HCP_leerConstancia(nombre,f.type||'image/png',b64);};
+    rd.readAsDataURL(f);}
 function agregarLeidos(){var l=[];leidos.forEach(function(x,k){if(!x)return;l.push({ruc:document.getElementById('r'+k).value,orden:document.getElementById('n'+k).value,foto:x.foto,nombre:x.nombre});});
   document.getElementById('agregarTodo').disabled=true;
-  google.script.run.withSuccessHandler(function(t){msg('✅ '+t);document.getElementById('agregarTodo').disabled=false;}).withFailureHandler(function(e){msg('❌ '+e.message,1);document.getElementById('agregarTodo').disabled=false;}).HCP_agregarSuspensiones(l);}
+  google.script.run.withSuccessHandler(function(t){msg('✅ '+t);document.getElementById('agregarTodo').disabled=false;leidos=[];document.getElementById('leidos').innerHTML='';document.getElementById('agregarTodo').style.display='none';}).withFailureHandler(function(e){msg('❌ '+e.message,1);document.getElementById('agregarTodo').disabled=false;}).HCP_agregarSuspensiones(l);}
 buscar();
 </script>
 </body></html>
