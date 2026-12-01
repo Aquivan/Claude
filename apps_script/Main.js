@@ -355,6 +355,9 @@ function ejecutarImportacion_(periodos, mostrarResultado, rucFiltro) {
           agregarLinksR2SiCorresponde_(cfg, sheet, empresa, tipo, periodoStr);
           guardarZipsHistoricosSiCorresponde_(cfg, carpeta, empresa.ruc, tipo, periodoStr);
           limpiarHojasVacias_(ss);
+          // 🏷 origen de los datos (nota en el encabezado y en el enlace del Panel; el directo deja «📡 Directo de SUNAT…»)
+          SIRE_marcarOrigen_(sheet, empresa.ruc, tipo, periodoStr, '🐙 Importado de GitHub (robot) · ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm') +
+            ' · ' + (sheet.getLastRow() - 1) + ' comprobante(s)');
           resumen.push(etiqueta + ': ' + (yaExistia ? 'actualizado' : 'creado') +
             ' (' + (sheet.getLastRow() - 1) + ' filas) -> ' + ss.getUrl());
 
