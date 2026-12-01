@@ -45,6 +45,7 @@ function onOpen() {
     .addItem('💸 Actualizar cuentas por pagar (cruce con Vouchers y suspensiones)', 'HCO_menuConciliar')
     .addItem('💾 Guardar confirmaciones (✔ / ✖) de cuentas por pagar', 'HCO_menuGuardar')
     .addItem('🛡 Suspensiones de 4ta: lista y N° de orden', 'HCP_menuSuspensiones')
+    .addItem('➕ Agregar a Suspensiones (buscar emisor o subir fotos / PDF)', 'HCP_menuAgregar')
     .addItem('🔎 Verificar suspensiones en SUNAT (y guardar constancia)', 'HCP_menuVerificar')
     .addItem('✍️ Pagos en efectivo u otros (fuera de Vouchers)', 'HCP_menuManuales')
     .addSeparator()
