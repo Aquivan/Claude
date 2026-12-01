@@ -1,0 +1,240 @@
+/**
+ * Honorarios · Grupo — CuentasPorPagar.js (funciones HCP_)
+ * 💸 Cuentas por pagar de recibos por honorarios: lo que agrega a la conciliación de Conciliar.js.
+ *
+ *   🛡 Suspensiones                 una fila por emisor y ejercicio: N° de orden del Formulario 1609 (lo escribe o pega
+ *                                   el usuario, p. ej. desde su Excel), estado (✅ Autorizada / ❌ Rechazada / ⏳ Por
+ *                                   verificar / ⚠️ Falta constancia), vigente desde y enlace a la constancia. La hoja agrega
+ *                                   sola a cada emisor con recibos mayores a S/ 1,500. La constancia vale SOLO para su año.
+ *   ✍️ Pagos en efectivo u otros    pagos que no están en la hoja de Vouchers (efectivo, cheque…), con enlace al sustento:
+ *                                   cuentan igual que un voucher en la conciliación.
+ *   En 💸 Cuentas por pagar (Conciliar.js) cada recibo muestra: suspensión vigente o no, si correspondía retener el 8 %
+ *   y si se hizo bien, y ⏰ vencido pasados N días (Config «Días para vencido»).
+ *
+ * Reglas (2026): retención de 4ta = 8 % cuando el recibo pasa de S/ 1,500, salvo que el emisor tenga constancia de
+ * suspensión AUTORIZADA para ese ejercicio. Si lo que cobra en el año pasa del tope (Config «Tope anual suspensión
+ * 4ta (S/)», 48,125 en 2026), la suspensión deja de valer. La retención se declara en el mes en que se PAGA.
+ * Todo es opcional y si algo falla la conciliación sale igual (solo sin estas columnas).
+ */
+
+var HCP_ENC_SUSP_ = ['RUC emisor', 'Emisor', 'N° de orden (Form. 1609)', 'Ejercicio', 'Estado', 'Vigente desde', 'Constancia (PDF)',
+  'Verificado el', 'Fuente', 'Recibos > S/ 1,500', 'Renta bruta del año (grupo)', 'Nota'];
+var HCP_EDITABLES_SUSP_ = ['N° de orden (Form. 1609)', 'Ejercicio', 'Estado', 'Vigente desde', 'Constancia (PDF)', 'Nota'];
+var HCP_ESTADOS_ = ['✅ Autorizada', '❌ Rechazada', '⏳ Por verificar', '⚠️ Falta constancia'];
+var HCP_ENC_MAN_ = ['Empresa (RUC o nombre)', 'RUC emisor', 'Recibo (E001-…)', 'Fecha de pago', 'Monto', 'Medio', 'Enlace del sustento', 'Nota'];
+
+/* ============================================================ parámetros (se agregan solos al final de Config) */
+
+function HCP_param_(ss, nombre, defecto, ayuda) {
+  var conf = ss.getSheetByName(HON_HOJA.CONFIG);
+  if (!conf) return defecto;
+  var v = conf.getRange(4, 1, Math.max(conf.getLastRow() - 3, 1), 2).getDisplayValues();
+  for (var i = 0; i < v.length; i++) if (v[i][0] === nombre) return String(v[i][1]).trim() || defecto;
+  var fila = conf.getLastRow() + 1;
+  conf.getRange(fila, 1, 1, 3).setValues([[nombre, defecto, ayuda]]);
+  conf.getRange(fila, 1).setFontWeight('bold');
+  conf.getRange(fila, 2).setBackground('#fff8e1').setNumberFormat('@');
+  if (/^(SI|NO)$/.test(defecto)) conf.getRange(fila, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['SI', 'NO']).build());
+  return defecto;
+}
+
+function HCP_num_(v) { if (typeof v === 'number') return v; var n = parseFloat(String(v || '').replace(/[^\d.-]/g, '')); return isNaN(n) ? 0 : n; }
+function HCP_fecha_(v) { return v instanceof Date ? v : (HCO_fechaTxt_(v) || ''); }
+
+/* ============================================================ ✍️ pagos en efectivo u otros */
+
+function HCP_hojaManuales_(ss) {
+  var h = ss.getSheetByName(HCO_HOJA.MAN);
+  if (h) return h;
+  h = ss.insertSheet(HCO_HOJA.MAN);
+  h.getRange(1, 1).setValue('✍️ Pagos de honorarios en efectivo u otros (fuera de la hoja de Vouchers)').setFontSize(14).setFontWeight('bold').setFontColor(HON_COLOR.titulo);
+  h.getRange(2, 1).setValue('Una fila por pago. Con el N° de recibo se cruza exacto; sin él, por monto y emisor. En «Enlace del sustento» pegue el enlace de Drive de la foto o el documento (cargo firmado, recibo de caja…). Para quitar un pago, borre su fila.').setFontColor('#666666');
+  h.getRange(3, 1, 1, HCP_ENC_MAN_.length).setValues([HCP_ENC_MAN_]).setFontWeight('bold').setBackground(HON_COLOR.cabecera).setFontColor(HON_COLOR.texto).setWrap(true);
+  h.setFrozenRows(3);
+  h.getRange(4, 1, 500, 3).setNumberFormat('@');
+  h.getRange(4, 4, 500, 1).setNumberFormat('dd/mm/yyyy');
+  h.getRange(4, 5, 500, 1).setNumberFormat('#,##0.00');
+  h.getRange(4, 6, 500, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Efectivo', 'Cheque', 'Transferencia', 'Otro'], true).setAllowInvalid(true).build());
+  h.getRange(4, 1, 500, HCP_ENC_MAN_.length).setBackground('#fffdf3');
+  [200, 110, 120, 100, 100, 110, 260, 260].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+  return h;
+}
+
+/** Pagos de la pestaña ✍️ como si fueran vouchers (Conciliar.js los cruza igual). */
+function HCP_leerManuales_(ss, empresas) {
+  var h = ss.getSheetByName(HCO_HOJA.MAN);
+  if (!h || h.getLastRow() < 4) return [];
+  var n = h.getLastRow() - 3, rg = h.getRange(4, 1, n, HCP_ENC_MAN_.length), v = rg.getValues(), rt = rg.getRichTextValues();
+  var porNombre = {};
+  Object.keys(empresas).forEach(function (ruc) { porNombre[HCO_norm_(empresas[ruc])] = ruc; });
+  var out = [];
+  v.forEach(function (r, i) {
+    var monto = HCP_num_(r[4]), emisor = String(r[1] || '').replace(/\D/g, '');
+    if (!monto || !emisor) return;
+    var emp = String(r[0] || '').trim(), pagador = HCO_ruc_(emp);
+    if (!pagador) { var k = HCO_norm_(emp); pagador = porNombre[k] || Object.keys(porNombre).filter(function (x) { return k && x.indexOf(k) >= 0; }).map(function (x) { return porNombre[x]; })[0] || ''; }
+    if (pagador && !empresas[pagador]) pagador = '';
+    var link = (rt[i][6] && rt[i][6].getLinkUrl()) || (String(r[6] || '').match(/https?:\/\/\S+/) || [''])[0];
+    out.push({ id: HCO_HOJA.MAN + '!' + (i + 4), manual: true, url: link, fecha: HCP_fecha_(r[3]), monto: monto, moneda: 'PEN', op: '',
+      banco: String(r[5] || 'Pago manual'), pagador: pagador, idb: emisor, nombre: '', texto: String(r[2] || '') + ' ' + String(r[7] || ''), nota: String(r[7] || '') });
+  });
+  return out;
+}
+
+/* ============================================================ 🛡 suspensiones */
+
+function HCP_leerSuspensiones_(ss) {
+  var h = ss.getSheetByName(HCO_HOJA.SUSP), mapa = {}, filas = [];
+  if (!h || h.getLastRow() < 4) return { mapa: mapa, filas: filas };
+  var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(String);
+  var n = h.getLastRow() - 3, rg = h.getRange(4, 1, n, enc.length), v = rg.getValues(), rt = rg.getRichTextValues();
+  var c = function (t) { return enc.indexOf(t); };
+  v.forEach(function (r, i) {
+    var ruc = String(r[c('RUC emisor')] || '').replace(/\D/g, '');
+    if (ruc.length !== 11) return;
+    var anio = Number(String(r[c('Ejercicio')] || '').replace(/\D/g, '')) || new Date().getFullYear();
+    var iC = c('Constancia (PDF)');
+    var x = { ruc: ruc, anio: anio, orden: String(r[c('N° de orden (Form. 1609)')] || '').trim(), estado: String(r[c('Estado')] || '').trim(),
+      desde: HCP_fecha_(r[c('Vigente desde')]), constancia: iC >= 0 ? ((rt[i][iC] && rt[i][iC].getLinkUrl()) || String(r[iC] || '').trim()) : '',
+      verificado: c('Verificado el') >= 0 ? r[c('Verificado el')] : '', fuente: c('Fuente') >= 0 ? String(r[c('Fuente')] || '') : '',
+      nota: String(r[c('Nota')] || ''), nombre: String(r[c('Emisor')] || '') };
+    mapa[ruc + '|' + anio] = x;
+    filas.push(x);
+  });
+  return { mapa: mapa, filas: filas };
+}
+
+function HCP_vigente_(s, fecha) {
+  if (!s || !/autoriz|^✅/i.test(s.estado)) return false;
+  return !(s.desde instanceof Date) || !(fecha instanceof Date) || s.desde <= fecha;
+}
+
+/** Marca en cada recibo la suspensión y la retención del 8 %, y reescribe la pestaña 🛡 (conserva lo escrito a mano). */
+function HCP_aplicarSuspensiones_(ss, recibos, empresas) {
+  var leido = HCP_leerSuspensiones_(ss), mapa = leido.mapa;
+  var tope = HCP_num_(HCP_param_(ss, 'Tope anual suspensión 4ta (S/)', '48125',
+    'Si lo que el emisor cobra en el año pasa de este monto, su constancia de suspensión deja de valer (2026: S/ 48,125; verifíquelo cada año).')) || 48125;
+  // lo que cobra cada emisor en el año (en el grupo), en orden de fecha: para saber desde qué recibo pasó el tope
+  var acum = {}, porAnio = {};
+  recibos.slice().sort(function (a, b) { return (a.fecha || 0) - (b.fecha || 0); }).forEach(function (rc) {
+    if (rc.moneda !== 'PEN') return;
+    var anio = rc.fecha instanceof Date ? rc.fecha.getFullYear() : new Date().getFullYear();
+    var k = rc.emisor + '|' + anio;
+    acum[k] = (acum[k] || 0) + rc.bruta;
+    rc.pasoTope = acum[k] > tope;
+    var p = porAnio[k] = porAnio[k] || { ruc: rc.emisor, anio: anio, nombre: rc.nombre, n: 0, bruta: 0 };
+    p.bruta += rc.bruta;
+    if (rc.bruta > HON_LIMITE_RET_) p.n++;
+  });
+  recibos.forEach(function (rc) {
+    var ref = rc.fechaPago instanceof Date ? rc.fechaPago : rc.fecha;
+    var anio = ref instanceof Date ? ref.getFullYear() : new Date().getFullYear();
+    var s = mapa[rc.emisor + '|' + anio], vig = HCP_vigente_(s, ref) && !rc.pasoTope;
+    var grande = rc.moneda === 'PEN' && rc.bruta > HON_LIMITE_RET_;
+    rc.susp = HCP_vigente_(s, ref) ? (rc.pasoTope ? '⚠️ Pasó el tope anual: ya no vale' : '✅ Vigente ' + anio) :
+      s && /autoriz|^✅/i.test(s.estado) && s.desde instanceof Date ? '⚠️ Constancia rige desde ' + Utilities.formatDate(s.desde, 'America/Lima', 'dd/MM/yyyy') + ': este recibo es anterior' :
+      s && /rechaz|^❌/i.test(s.estado) ? '❌ Rechazada ' + anio : s && s.orden ? '⏳ Por verificar (' + anio + ')' : grande ? '⚠️ Sin constancia ' + anio : '—';
+    if (rc.moneda !== 'PEN') rc.retTxt = '— (moneda extranjera: revisar a mano)';
+    else if (!grande) rc.retTxt = rc.ret ? 'ℹ️ Retuvo en un recibo de S/ 1,500 o menos' : '— No corresponde (≤ S/ 1,500)';
+    else if (!vig) rc.retTxt = rc.ret ? '✅ Retenida (8 %)' : '⚠️ Debió retener S/ ' + (Math.round(rc.bruta * 8) / 100).toFixed(2);
+    else rc.retTxt = rc.ret ? 'ℹ️ Retuvo teniendo suspensión' : '✅ No se retiene (suspensión)';
+  });
+  // reescribir 🛡: lo que había (con lo escrito a mano) + emisores nuevos con recibos > S/ 1,500
+  Object.keys(porAnio).forEach(function (k) {
+    var p = porAnio[k];
+    if (!mapa[k] && p.n) { mapa[k] = { ruc: p.ruc, anio: p.anio, orden: '', estado: '', desde: '', constancia: '', verificado: '', fuente: '', nota: '', nombre: p.nombre }; leido.filas.push(mapa[k]); }
+  });
+  leido.filas.forEach(function (x) {
+    var p = porAnio[x.ruc + '|' + x.anio] || {};
+    x.n = p.n || 0; x.bruta = p.bruta || 0; x.nombre = p.nombre || x.nombre;
+    if (!x.estado) x.estado = x.orden ? '⏳ Por verificar' : '⚠️ Falta constancia';
+    if (x.bruta > tope && !/tope/i.test(x.nota)) x.notaTope = '⚠️ pasó el tope anual (S/ ' + tope.toLocaleString('en-US') + '): la suspensión deja de valer';
+  });
+  HCP_escribirSuspensiones_(ss, leido.filas);
+  var cuenta = function (rx) { return leido.filas.filter(function (x) { return rx.test(x.estado); }).length; };
+  return cuenta(/^✅/) + ' con constancia vigente · ' + cuenta(/^⏳/) + ' por verificar · ' + cuenta(/^⚠️/) + ' sin constancia (ver ' + HCO_HOJA.SUSP + ')';
+}
+
+function HCP_escribirSuspensiones_(ss, filas) {
+  filas.sort(function (a, b) { return b.anio - a.anio || (b.bruta || 0) - (a.bruta || 0); });
+  var h = ss.getSheetByName(HCO_HOJA.SUSP) || ss.insertSheet(HCO_HOJA.SUSP);
+  if (h.getFilter()) h.getFilter().remove();
+  h.clear();
+  h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).clearDataValidations();
+  h.getRange(1, 1).setValue('🛡 Suspensión de retenciones de 4ta categoría (constancias)').setFontSize(14).setFontWeight('bold').setFontColor(HON_COLOR.titulo);
+  h.getRange(2, 1).setValue('Escriba o pegue (desde su Excel) el RUC del emisor y el N° de orden del Formulario 1609. Las columnas amarillas son suyas; las demás se llenan solas. La constancia vale solo para su ejercicio (año). Se respetan en cada actualización.').setFontColor('#666666');
+  var n = HCP_ENC_SUSP_.length;
+  h.getRange(3, 1, 1, n).setValues([HCP_ENC_SUSP_]).setFontWeight('bold').setBackground(HON_COLOR.cabecera).setFontColor(HON_COLOR.texto).setWrap(true).setVerticalAlignment('middle');
+  h.setFrozenRows(3);
+  var datos = filas.map(function (x) {
+    return [x.ruc, x.nombre, x.orden, x.anio, x.estado, x.desde || '', x.constancia ? '📄 Constancia' : '', x.verificado || '', x.fuente || '', x.n || 0,
+      Math.round((x.bruta || 0) * 100) / 100, [x.nota, x.notaTope].filter(Boolean).join(' · ')];
+  });
+  var filasVacias = 200;
+  h.getRange(4, 1, datos.length + filasVacias, 1).setNumberFormat('@');
+  h.getRange(4, 3, datos.length + filasVacias, 1).setNumberFormat('@');
+  h.getRange(4, 6, datos.length + filasVacias, 1).setNumberFormat('dd/mm/yyyy');
+  h.getRange(4, 8, datos.length + filasVacias, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+  h.getRange(4, 11, datos.length + filasVacias, 1).setNumberFormat('#,##0.00');
+  if (datos.length) {
+    h.getRange(4, 1, datos.length, n).setValues(datos);
+    h.getRange(4, 7, datos.length, 1).setRichTextValues(filas.map(function (x) {
+      var t = SpreadsheetApp.newRichTextValue().setText(x.constancia ? '📄 Constancia' : '');
+      if (/^https?:/.test(x.constancia)) t.setLinkUrl(x.constancia);
+      return [t.build()];
+    }));
+    h.getRange(4, 1, datos.length, n).setBackgrounds(filas.map(function (x) {
+      var c = /^✅/.test(x.estado) ? '#e8f5e9' : /^❌/.test(x.estado) ? '#fdecea' : /^⏳/.test(x.estado) ? '#e3f2fd' : '#fff3e0';
+      return HCP_ENC_SUSP_.map(function () { return c; });
+    }));
+  }
+  // columnas que escribe el usuario: amarillas (también las filas vacías de abajo, para pegar)
+  HCP_EDITABLES_SUSP_.forEach(function (t) { h.getRange(4 + datos.length, HCP_ENC_SUSP_.indexOf(t) + 1, filasVacias, 1).setBackground('#fff8e1'); });
+  h.getRange(4 + datos.length, 1, filasVacias, 1).setBackground('#fff8e1');
+  h.getRange(4, 5, datos.length + filasVacias, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(HCP_ESTADOS_, true).setAllowInvalid(true).build());
+  h.getRange(3, 1, datos.length + 1, n).createFilter();
+  [110, 240, 150, 75, 160, 100, 120, 125, 120, 95, 130, 320].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+  h.setFrozenColumns(2);
+}
+
+/* ============================================================ resumen (fila 2 de 💸 Cuentas por pagar) */
+
+function HCP_resumen_(recibos, resumenSusp) {
+  var suma = function (rx) { var t = 0, n = 0; recibos.forEach(function (rc) { if (rx.test(rc.estado) && rc.moneda === 'PEN') { t += rc.saldo; n++; } }); return { t: t, n: n }; };
+  var f = function (x) { return 'S/ ' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var pend = suma(/^(🔴|⏰|🟡)/), venc = suma(/^⏰/);
+  var malRet = recibos.filter(function (rc) { return /^⚠️ Debió/.test(rc.retTxt || ''); }).length;
+  return '💰 Por pagar ' + f(pend.t) + ' (' + pend.n + ' recibos) · ⏰ Vencido ' + f(venc.t) + ' (' + venc.n + ') · ⚠️ Retención no aplicada: ' + malRet +
+    ' recibo(s)' + (resumenSusp ? ' · 🛡 ' + resumenSusp : '') + ' · actualizado ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm');
+}
+
+/* ============================================================ menú y automático */
+
+function HCP_menuManuales() {
+  var h = HCP_hojaManuales_(SpreadsheetApp.getActiveSpreadsheet());
+  h.activate();
+  SpreadsheetApp.getUi().alert('✍️ Pagos en efectivo u otros', 'Escriba aquí los pagos que no están en la hoja de Vouchers (uno por fila) y luego use 💸 Actualizar cuentas por pagar.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function HCP_menuSuspensiones() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var r = HCO_conciliar_(ss);
+  var h = ss.getSheetByName(HCO_HOJA.SUSP);
+  if (h) h.activate();
+  SpreadsheetApp.getUi().alert('🛡 Suspensiones', 'Lista actualizada.\n\nPegue o escriba en las columnas amarillas el N° de orden del Formulario 1609 de cada emisor (y el estado si ya lo sabe). En la próxima actualización se aplica a todos sus recibos.\n\n' + r.texto, SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/** Tras la importación diaria (Hojas.js HON_importarAhora_): la conciliación va en su propia ejecución, al minuto. */
+function HCP_programarAutomatico_() {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (/^NO/i.test(HCP_param_(ss, 'Cuentas por pagar automático', 'SI', 'SI = después de cada actualización diaria se rehace 💸 Cuentas por pagar (cruce con Vouchers y suspensiones). NO = solo desde el menú.'))) return;
+    var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'HCP_automatico'; });
+    if (!ya) ScriptApp.newTrigger('HCP_automatico').timeBased().after(60 * 1000).create();
+  } catch (e) { console.warn('Cuentas por pagar automático: ' + e.message); }
+}
+
+function HCP_automatico__reg() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'HCP_automatico') ScriptApp.deleteTrigger(t); });
+  HON_conCandado_(function () { HCO_conciliar_(SpreadsheetApp.getActiveSpreadsheet()); });
+}
