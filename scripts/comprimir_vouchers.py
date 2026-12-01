@@ -323,7 +323,10 @@ def main():
         if not r.get("ok"):
             raise RuntimeError("no se pudo mover el original: " + str(r.get("error")))
         for nom, b, tipo in archivos:
-            meta = json.dumps({"name": nom, "parents": [entrada], "mimeType": tipo}).encode()
+            m0 = {"name": nom, "parents": [entrada], "mimeType": tipo}
+            if d.get("coment"):
+                m0["description"] = d["coment"]   # 💬 el comentario con que llegó (va a «✍️ Anotación»)
+            meta = json.dumps(m0).encode()
             _, cab = drive(token, "POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true", meta,
                            {"Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": tipo, "X-Upload-Content-Length": str(len(b))})
             drive(token, "PUT", cab["Location"], b, {"Content-Type": tipo})
