@@ -417,7 +417,7 @@ function SDIR_guardar_(ruc, periodo, tipo, txts, modo, n) {
   SIRE_marcarOrigen_(sheet, ruc, tipo, periodo, nota);
   try { REG_anotar_('SIRE', 'sire directo · guardado', '', ruc + ' ' + tipo + ' ' + periodo + ' · ' + n + ' comprobante(s) · ' + modo); } catch (e) {}
   try { encolarLiquidaciones_([ruc + '|' + anio]); } catch (e) { console.warn('Liquidación: ' + e.message); }
-  try { programarPanelSegundoPlano_(); } catch (e) {}
+  try { programarPanelSegundoPlano_([ruc]); } catch (e) {}   // ⚡ solo el bloque de esta empresa, después de la liquidación
   return { nombre: nombre, url: ss.getUrl(), filas: sheet.getLastRow() - 1, conservadas: conservadas };
 }
 
