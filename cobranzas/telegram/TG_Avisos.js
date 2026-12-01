@@ -29,7 +29,7 @@ function TG_vigia() {
   var c = TG_ctxDatos_(ss);
   var V = TG_vistos_(ss);
   var tareas = [
-    ['err', TG_avisoErrores_], ['fallas', TGF_aviso_],
+    ['err', TG_avisoErrores_], ['fallas', TGF_aviso_], ['fallas', TG_avisoFrescura_],   // ⏰ hojas que dejaron de actualizarse (TG_Frescura.js)
     ['notif', TG_avisoNotificaciones_], ['notif', TG_avisoMensajes_], ['det', TG_avisoDetracciones_],
     ['ret', TG_avisoRetenciones_], ['hon', TG_avisoHonorarios_], ['vou', TG_avisoVouchers_], ['notif', TG_avisoSsco_],
   ];
