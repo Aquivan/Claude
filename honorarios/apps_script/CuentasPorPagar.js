@@ -472,6 +472,30 @@ function HCP_leerConstancia(nombre, mime, base64) {
   if (!orden) { var nums = (plano.match(/\b\d{7,10}\b/g) || []).filter(function (x) { return x !== ruc && !/^20\d\d$/.test(x); }); orden = nums[0] || ''; }
   var nom = ((plano.match(/[Aa]pellidos y [Nn]ombres\s*:?\s*([A-ZÁÉÍÓÚÑ ]{5,80})/) || [])[1] || '').replace(/\s+[A-ZÁÉÍÓÚÑ]$/, '');
   var anio = (plano.match(/(?:A[ÑN]O|EJERCICIO)\D{0,10}(20\d\d)/i) || [])[1] || '';
+  // 📋 Captura de una TABLA (varias personas, p. ej. su Excel en pantalla): una fila por RUC. Primero renglón por renglón
+  // (RUC + el/los N° de 7 a 10 dígitos de ese renglón; un 2.º número = otra solicitud); si el lector de texto separó las
+  // columnas, se emparejan en orden la lista de RUC con la de números (solo si salen la misma cantidad).
+  var rucsTodos = plano.match(/\b1[05]\d{9}\b/g) || [];
+  if (rucsTodos.length > 1) {
+    var items = [], vistos = {};
+    texto.split(/\r?\n/).forEach(function (lin) {
+      var rr = (lin.match(/\b1[05]\d{9}\b/) || [])[0];
+      if (!rr) return;
+      var nums = (lin.replace(rr, ' ').match(/\b\d{7,10}\b/g) || []);
+      (nums.length ? nums : ['']).forEach(function (o) {
+        if (vistos[rr + '|' + o]) return; vistos[rr + '|' + o] = 1;
+        items.push({ ruc: rr, orden: o, nombre: ((lin.replace(rr, '').match(/[A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,})+/) || [])[0] || ''), anio: '', foto: foto.getUrl() });
+      });
+    });
+    var conOrden = items.filter(function (x) { return x.orden; }).length;
+    if (conOrden < rucsTodos.length / 2) {   // columnas leídas por separado: emparejar en orden
+      var ordenes = (plano.replace(/\b1[05]\d{9}\b/g, ' ').match(/\b\d{7,10}\b/g) || []);
+      if (ordenes.length >= rucsTodos.length) {
+        items = rucsTodos.map(function (rr, k) { return { ruc: rr, orden: ordenes[k] || '', nombre: '', anio: '', foto: foto.getUrl() }; });
+      }
+    }
+    if (items.length > 1) return { items: items, texto: items.length + ' fila(s) leídas de la captura' };
+  }
   return { items: [{ ruc: ruc, nombre: nom.trim(), orden: orden, anio: anio, foto: foto.getUrl() }], texto: plano.slice(0, 300) };
 }
 
