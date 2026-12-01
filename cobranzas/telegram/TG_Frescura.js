@@ -41,6 +41,10 @@ function TGFR_ultima_(h) {
 /** Tarea del vigía (como TGF_aviso_): mensajes para quienes tienen el aviso 🩺 de fallas. Una vez al día por hoja. */
 function TG_avisoFrescura_(c, V, cfg) {
   var props = PropertiesService.getScriptProperties(), hoy = Utilities.formatDate(new Date(), 'America/Lima', 'yyyy-MM-dd'), L = [];
+  // abrir 6 hojas grandes cada hora alarga el vigía: basta con mirar cada 6 horas
+  var ult = Number(props.getProperty('TGFR_ULTIMA') || 0);
+  if (Date.now() - ult < 6 * 3600 * 1000) return [];
+  props.setProperty('TGFR_ULTIMA', String(Date.now()));
   TGFR_hojas_(cfg).forEach(function (h) {
     var k = 'TGFR_' + h.id.slice(0, 20);
     if (props.getProperty(k) === hoy) return;

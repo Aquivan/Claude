@@ -21,6 +21,7 @@ PROYECTOS = [
         'VIG_paso': {'soloLento': 30},
         'VIG_semanal': {},
         'TG_resumenManana': {},
+        'TG_vigia': {'soloLento': 1},
         'MESA_recalcular': {'soloLento': 30},
         'doPost': {'soloLento': 25},
     }),
