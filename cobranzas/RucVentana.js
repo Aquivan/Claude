@@ -118,7 +118,7 @@ function TGQ_rucCandidatos_(ss) {
 }
 
 /** 🖼 La foto del voucher de esa fila (de la celda de imagen) y el enlace a su archivo en Drive (PDF o foto). */
-function RUCV_verVoucher(fuente) {
+function RUCV_rucVerVoucher(fuente) {
   return RUCV_try_(function () {
     var p = String(fuente || '').split('!');
     if (['Originales', 'Fotos'].indexOf(p[0]) === -1 || !(parseInt(p[1], 10) >= 2)) throw new Error('Fila no válida.');
