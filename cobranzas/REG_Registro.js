@@ -95,6 +95,7 @@ function TG_seguirDescargas() { return REG_envolver_('TG_seguirDescargas', TG_se
 function VIG_paso() { return REG_envolver_('VIG_paso', VIG_paso__reg, arguments, { soloLento: 30 }); }
 function VIG_semanal() { return REG_envolver_('VIG_semanal', VIG_semanal__reg, arguments, {}); }
 function TG_resumenManana() { return REG_envolver_('TG_resumenManana', TG_resumenManana__reg, arguments, {}); }
+function TG_vigia() { return REG_envolver_('TG_vigia', TG_vigia__reg, arguments, { soloLento: 1 }); }
 function MESA_recalcular() { return REG_envolver_('MESA_recalcular', MESA_recalcular__reg, arguments, { soloLento: 30 }); }
 function doPost() { return REG_envolver_('doPost', doPost__reg, arguments, { soloLento: 25 }); }
 function AUD_continuar() { return REG_envolver_('AUD_continuar', AUD_continuar__reg, arguments, { soloLento: 600 }); }

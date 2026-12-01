@@ -11,14 +11,32 @@
  * De 23:00 a 6:00 solo avisa errores.
  */
 
-function TG_vigia() {
+/* ⏱ Tiempo de cada paso del vigía (el 01/12/2026 tardaba 2-4 min y una vez falló a los 4 min sin dejar rastro).
+ * TGV_t_(nombre) marca el fin de un paso; al terminar, el 🩺 Registro técnico recibe una línea con los pasos de más de 5 s.
+ * TGV_hay_() = ¿queda tiempo? Si ya pasaron 4½ min, los pasos que faltan se saltan (siguen en la próxima hora). */
+var TGV_T0_ = 0, TGV_PASOS_ = [], TGV_ULT_ = 0;
+function TGV_t_(nombre) { var a = Date.now(); if (a - TGV_ULT_ >= 5000) TGV_PASOS_.push(nombre + ' ' + Math.round((a - TGV_ULT_) / 1000) + 's'); TGV_ULT_ = a; }
+function TGV_hay_(nombre) { if (Date.now() - TGV_T0_ < 270000) return true; TGV_PASOS_.push('⏭ ' + nombre + ' (sin tiempo)'); return false; }
+function TGV_fin_() {
+  try { if (TGV_PASOS_.length) REG_anotar_('Cobranzas', 'vigía · pasos lentos', Math.round((Date.now() - TGV_T0_) / 1000), TGV_PASOS_.join(' · ')); } catch (e) {}
+}
+
+function TG_vigia__reg() {
+  TGV_T0_ = TGV_ULT_ = Date.now(); TGV_PASOS_ = [];
+  try { TG_vigiaPasos_(); } finally { TGV_fin_(); }
+}
+
+function TG_vigiaPasos_() {
   var ss = TG_ss_();
   var cfg = TG_cfg_(ss);
+  TGV_t_('abrir hoja y configuración');
   // 🏷 Vouchers que quedaron esperando "¿de quién son?": pasados 20 min se registran sin nombre.
   try { if (TG_token_()) TGE_vencidosTG_(ss); } catch (e) { console.warn('Vouchers sin nombre: ' + e.message); }
+  TGV_t_('vouchers sin nombre');
   // 🌙 Descargas de madrugada puntuales y ☀️ reloj del resumen a la hora exacta (TG_Noche.js).
   try { TGN_revisar_(cfg); } catch (e) { console.warn('Descargas de madrugada: ' + e.message); }
   try { TGN_relojResumen_(cfg); } catch (e) { console.warn('Reloj del resumen: ' + e.message); }
+  TGV_t_('descargas de madrugada y reloj');
   if (!cfg.avisosActivos || !TG_token_()) return;
   var us = TG_usuarios_(ss).filter(function (u) { return u.activo; });
   if (!us.length) return;
@@ -26,8 +44,10 @@ function TG_vigia() {
   var para = function (codigo) { return us.filter(function (u) { return u.avisos.indexOf(codigo) >= 0; }); };
   var hora = Number(Utilities.formatDate(new Date(), 'America/Lima', 'H'));
   var noche = hora >= 23 || hora < 6;
+  TGV_t_('usuarios y fallas');
   var c = TG_ctxDatos_(ss);
   var V = TG_vistos_(ss);
+  TGV_t_('leer datos y vistos');
   var tareas = [
     ['err', TG_avisoErrores_], ['fallas', TGF_aviso_], ['fallas', TG_avisoFrescura_],   // ⏰ hojas que dejaron de actualizarse (TG_Frescura.js)
     ['notif', TG_avisoNotificaciones_], ['notif', TG_avisoMensajes_], ['det', TG_avisoDetracciones_],
@@ -35,22 +55,24 @@ function TG_vigia() {
   ];
   tareas.forEach(function (t) {
     if (noche && t[0] !== 'err') return;
+    if (!TGV_hay_(t[1].name || t[0])) return;
     var destinos = para(t[0]);
     try {
       var msgs = t[1](c, V, cfg) || [];
       if (!destinos.length) return;   // igual se anotó como visto
       msgs.forEach(function (m) { destinos.forEach(function (u) { TG_enviar_(u.chatId, m.html, m.teclado || null); }); });
-    } catch (e) { console.warn('Aviso ' + t[0] + ': ' + e.message); }
+    } catch (e) { console.warn('Aviso ' + t[0] + ': ' + e.message); TGV_PASOS_.push('❌ ' + (t[1].name || t[0]) + ': ' + String(e.message).slice(0, 120)); }
+    TGV_t_(t[1].name || t[0]);
   });
   TG_guardarVistos_(ss, V);
 
   // 📅 Vencimientos SUNAT (IGV-Renta, PLAME, SIRE): a la hora elegida en la pestaña 📅 Vencimientos.
   // (tiene su propia hora, por eso no se salta de noche)
-  try { TGV_activarParaTodos_(ss, us); TGV_avisar_(ss, para('oblig')); } catch (e) { console.warn('Vencimientos SUNAT: ' + e.message); }
-  try { TGT_actualizar_(ss); } catch (e) { console.warn('Tablero: ' + e.message); }   // 📊 tableros fijos (TG_Tablero.js)
+  if (TGV_hay_('vencimientos SUNAT')) { try { TGV_activarParaTodos_(ss, us); TGV_avisar_(ss, para('oblig')); } catch (e) { console.warn('Vencimientos SUNAT: ' + e.message); } TGV_t_('vencimientos SUNAT'); }
+  if (TGV_hay_('tableros')) { try { TGT_actualizar_(ss); } catch (e) { console.warn('Tablero: ' + e.message); } TGV_t_('tableros'); }   // 📊 tableros fijos (TG_Tablero.js)
 
   // ⏱ Minutos de GitHub del mes: mide cada 6 h y avisa al 50/75/90/100% (TG_Minutos.js)
-  try { TGM_revisar_(ss, cfg); } catch (e) { console.warn('Minutos de GitHub: ' + e.message); }
+  if (TGV_hay_('minutos GitHub')) { try { TGM_revisar_(ss, cfg); } catch (e) { console.warn('Minutos de GitHub: ' + e.message); } TGV_t_('minutos GitHub'); }
 
   // ☀️ Resumen de la mañana y ⏰ vencimientos (respaldo del reloj TG_resumenManana: si a esa hora no salió, sale con el vigía dentro de las 3 horas siguientes)
   if (cfg.horaResumen >= 0 && hora >= cfg.horaResumen && hora < cfg.horaResumen + 3) TG_mandarResumenDia_(ss, us);
