@@ -43,7 +43,7 @@ function REG_anotar_(sistema, evento, segundos, detalle) {
 // el código que pregunta «¿ya hay uno programado?» creería que sí y el proceso no volvería a programarse (pasó en
 // Vouchers: un PDF largo esperaba la vuelta de 10 min en vez de seguir al minuto). Si Google ya lo borró, no pasa nada.
 // Ninguno de estos procesos tiene además un disparador que se repite (lo revisa scripts/registro_tecnico.py).
-var REG_UNA_VEZ_ = ["HCP_automatico", "HON_continuarPdf", "HON_importarTrasDescarga"];
+var REG_UNA_VEZ_ = ["HCP_automatico", "HCP_verificarSolo", "HON_continuarPdf", "HON_importarTrasDescarga"];
 
 function REG_disparadorUsado_(e) {
   try {
@@ -93,3 +93,4 @@ function HON_actualizacionAutomatica() { return REG_envolver_('HON_actualizacion
 function HON_importarTrasDescarga() { return REG_envolver_('HON_importarTrasDescarga', HON_importarTrasDescarga__reg, arguments, { inicio: true }); }
 function HON_continuarPdf() { return REG_envolver_('HON_continuarPdf', HON_continuarPdf__reg, arguments, { inicio: true }); }
 function HCP_automatico() { return REG_envolver_('HCP_automatico', HCP_automatico__reg, arguments, { inicio: true }); }
+function HCP_verificarSolo() { return REG_envolver_('HCP_verificarSolo', HCP_verificarSolo__reg, arguments, { inicio: true }); }
