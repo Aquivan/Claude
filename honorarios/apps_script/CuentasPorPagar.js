@@ -19,7 +19,8 @@
 
 var HCP_ENC_SUSP_ = ['RUC emisor', 'Emisor', 'N° de orden (Form. 1609)', 'Ejercicio', 'Estado', 'Vigente desde', 'Constancia (PDF)',
   'Verificado el', 'Fuente', 'Recibos > S/ 1,500', 'Renta bruta del año (grupo)', 'Nota'];
-var HCP_EDITABLES_SUSP_ = ['N° de orden (Form. 1609)', 'Ejercicio', 'Estado', 'Vigente desde', 'Constancia (PDF)', 'Nota'];
+// lo ÚNICO que escribe el usuario (además del RUC): el resto lo llena la hoja consultando SUNAT
+var HCP_EDITABLES_SUSP_ = ['N° de orden (Form. 1609)', 'Nota'];
 var HCP_ESTADOS_ = ['✅ Autorizada', '❌ Rechazada', '⏳ Por verificar', '⚠️ Falta constancia'];
 var HCP_ENC_MAN_ = ['Empresa (RUC o nombre)', 'RUC emisor', 'Recibo (E001-…)', 'Fecha de pago', 'Monto', 'Medio', 'Enlace del sustento', 'Nota'];
 
@@ -195,7 +196,7 @@ function HCP_escribirSuspensiones_(ss, filas) {
     h.getRange(3, col).setBackground('#b45309').setValue('✏️ ' + t);
     h.getRange(4, col, datos.length + filasVacias, 1).setBackground('#fff59d');
   });
-  h.getRange(2, 1).setValue('✏️ Columnas AMARILLAS (encabezado naranja) = las escribe usted: pegue el RUC y el N° de orden del Formulario 1609 (las filas vacías de abajo sirven para agregar personas). Las demás se llenan solas. Luego menú 🧑‍💼 Honorarios → 🔎 Verificar suspensiones en SUNAT. La constancia vale solo para su año.');
+  h.getRange(2, 1).setValue('✏️ Usted solo escribe el RUC y el N° de orden (columnas amarillas; las filas vacías de abajo sirven para agregar personas). Lo demás lo llena la hoja sola consultando SUNAT: estado, ejercicio, fecha y la constancia en PDF (menú 🔎 Verificar suspensiones en SUNAT, o sola cada día).');
   h.getRange(4, 5, datos.length + filasVacias, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(HCP_ESTADOS_, true).setAllowInvalid(true).build());
   h.getRange(3, 1, datos.length + 1, n).createFilter();
   [110, 240, 150, 75, 160, 100, 120, 125, 120, 95, 130, 320].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
@@ -314,8 +315,8 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
     try {
       var r = HCP_consultarSunat_(ruc, orden), fila = i + 4;
       h.getRange(fila, c('Estado')).setValue(r.estado);
-      if (r.desde instanceof Date && !v[i][c('Vigente desde') - 1]) h.getRange(fila, c('Vigente desde')).setValue(r.desde);
-      if (r.ejercicio && !v[i][c('Ejercicio') - 1]) h.getRange(fila, c('Ejercicio')).setValue(Number(r.ejercicio));
+      if (r.desde instanceof Date) h.getRange(fila, c('Vigente desde')).setValue(r.desde);
+      if (r.ejercicio) h.getRange(fila, c('Ejercicio')).setValue(Number(r.ejercicio));
       h.getRange(fila, c('Verificado el')).setValue(new Date());
       h.getRange(fila, c('Fuente')).setValue('🤖 Consulta SUNAT').setNote(r.texto);
       if (!/no encontrado/.test(r.estado)) {
