@@ -64,3 +64,21 @@ Pestañas: 🤝 Conciliación (✔ / ✖ y 💾 Guardar confirmaciones, guardada
 💸 Por pagar (cuentas por pagar por emisor), ❓ Pagos sin recibo (¿falta el RHE?) y 🧾 Retención por pago
 (la retención de 4ta por MES DE PAGO, que es la que va a la PLAME / 0621).
 El bot de Telegram/WhatsApp (`/honorarios` y la herramienta `honorarios_conciliacion` de la IA) muestra lo por pagar.
+
+## 💸 Cuentas por pagar y 🛡 suspensiones de 4ta (01/12/2026) — `Conciliar.js` + `CuentasPorPagar.js`
+
+Menú **🧑‍💼 Honorarios → 💸 Actualizar cuentas por pagar**. Cruza cada recibo (sin revertidos ni N/C) con los pagos de la hoja
+**Sistema de Vouchers** (solo la lee) y con los de **✍️ Pagos en efectivo u otros** (pagos fuera de Vouchers, con enlace al
+sustento). Pestañas:
+
+- **💸 Cuentas por pagar**: un renglón por recibo — neto, pagado, saldo, estado (⏰ Vencido / 🔴 Por pagar / 🟡 Parcial /
+  ⚠️ Pagó sin retener / 💡 Sugerido / ✅ Pagado), días, **suspensión 4ta**, **retención 8 %** (si correspondía y si se
+  hizo bien), cómo se pagó y enlace **🖼 Voucher / 📎 Sustento**. Arriba, el resumen: por pagar, vencido, retenciones no
+  aplicadas. ✔ / ✖ en los sugeridos y luego **💾 Guardar confirmaciones**.
+- **🛡 Suspensiones**: una fila por emisor y ejercicio. Se agregan solos los emisores con recibos > S/ 1,500; el usuario
+  escribe o pega (desde su Excel) el **N° de orden del Formulario 1609** y, si lo sabe, el estado. La constancia vale solo
+  para su año; si el emisor pasa el tope anual (Config «Tope anual suspensión 4ta (S/)», 48,125 en 2026) deja de valer.
+- **👥 Por pagar por emisor**, **❓ Pagos sin recibo**, **🧾 Retención por pago** (PLAME, por mes de pago).
+
+Config: «Días para vencido» (30), «Cuentas por pagar automático» (SI = se rehace al minuto de cada actualización diaria, en
+su propia ejecución; NO = solo desde el menú). Requiere el permiso de Google para leer la hoja de Vouchers (se pide una vez).
