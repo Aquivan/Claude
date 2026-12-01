@@ -93,7 +93,7 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
     paso('⏱ SUNAT generó el reporte');
     if (!archivos.length) return { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: modo, filas: 0, aviso: 'SUNAT dice que no hay comprobantes en ' + periodo + '.' };
 
-    var carpeta = SDIR_carpeta_(), filas = 0, encontrados = [], zipMetodo = '', url = '', lista = [], txts = [];
+    var carpeta = guardar ? null : SDIR_carpeta_(), filas = 0, encontrados = [], zipMetodo = '', url = '', lista = [], txts = [], zips = [];
     // A veces SUNAT da el reporte por terminado pero su archivo responde «error 500» una y otra vez: se pide UN reporte nuevo
     // (como el robot de GitHub, scripts/sire_client.py), que suele salir al instante.
     var bajados;
@@ -138,14 +138,15 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
         txts.push(txt);
         var r = SDIR_leerTxt_(txt, buscar);
         filas += r.filas; encontrados = encontrados.concat(r.encontrados);
-        url = carpeta.createFile(Utilities.newBlob(txt, 'text/plain', ruc + '_' + tipo + '_' + periodo + '_' + (nomP.split('/').pop() || 'reporte') + (/\.txt$/i.test(nomP) ? '' : '.txt'))).getUrl();
+        if (!guardar) url = carpeta.createFile(Utilities.newBlob(txt, 'text/plain', ruc + '_' + tipo + '_' + periodo + '_' + (nomP.split('/').pop() || 'reporte') + (/\.txt$/i.test(nomP) ? '' : '.txt'))).getUrl();   // 🧪 solo probar
       });
-      carpeta.createFile(blob.setName(ruc + '_' + tipo + '_' + periodo + '_' + nombre));
+      if (guardar) zips.push(blob.copyBlob());   // ⚡ va a la carpeta del mes («Propuesta/Aceptada AAAAMM.zip», como GitHub)
+      else carpeta.createFile(blob.setName(ruc + '_' + tipo + '_' + periodo + '_' + nombre));   // 🧪 solo probar
     });
-    paso('📄 Leído y guardado en Drive');
+    paso(guardar ? '📄 Leído' : '📄 Leído y guardado en Drive (carpeta de prueba)');
     var guardado = null;
     if (guardar && filas > 0) {   // ⚡ actualiza el archivo «Compra/Venta AAAAMM» como lo hace la importación por GitHub
-      guardado = SDIR_guardar_(ruc, periodo, tipo, txts, modo, filas);
+      guardado = SDIR_guardar_(ruc, periodo, tipo, txts, modo, filas, zips);
       paso('💾 Hoja «' + guardado.nombre + '» actualizada (' + guardado.filas + ' filas' + (guardado.conservadas ? ', datos de facturas conservados en ' + guardado.conservadas : '') + ')');
     }
     var res = { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: modo, filas: filas, encontrado: encontrados.slice(0, 10), url: url, zip: zipMetodo, archivos: lista,
@@ -364,7 +365,7 @@ function SDIR_leerTxt_(txt, buscar) {
  * reporte (las que agrega la descarga de facturas: descripción, enlaces a PDF/XML…) se CONSERVAN por CAR SUNAT. Deja una
  * nota con el origen (directo, fecha y hora, propuesta o presentado, sin facturas), encola la Liquidación IGV y el Panel.
  */
-function SDIR_guardar_(ruc, periodo, tipo, txts, modo, n) {
+function SDIR_guardar_(ruc, periodo, tipo, txts, modo, n, zips) {
   var anio = Number(periodo.slice(0, 4)), mes = Number(periodo.slice(4, 6));
   var nombreEmp = '';
   try { nombreEmp = obtenerNombreEmpresaPorRuc_(ruc) || ''; } catch (e) {}
@@ -411,8 +412,12 @@ function SDIR_guardar_(ruc, periodo, tipo, txts, modo, n) {
     }
   }
   try { limpiarHojasVacias_(ss); } catch (e) {}
+  // el ZIP original de SUNAT, en la misma carpeta y con el mismo nombre que deja GitHub (reemplaza el anterior)
+  (zips || []).forEach(function (z, i) {
+    try { guardarArchivoEnCarpeta_(carpeta, (modo === 'oficial' ? 'Aceptada ' : 'Propuesta ') + periodo + (i ? ' (' + (i + 1) + ')' : '') + '.zip', z); } catch (e) { console.warn('ZIP: ' + e.message); }
+  });
   var nota = '📡 Directo de SUNAT (sin GitHub) · ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm') + ' · ' +
-    (modo === 'oficial' ? 'presentado (oficial)' : 'propuesta (no presentado)') + ' · ' + n + ' comprobante(s) · solo reporte, sin facturas' +
+    (modo === 'oficial' ? 'presentado (oficial)' : 'propuesta (no presentado)') + ' · ' + n + ' comprobante(s) · solo reporte (con su ZIP de SUNAT), sin facturas' +
     (conservadas ? ' · se conservaron los datos de facturas que ya había (' + conservadas + ')' : '');
   SIRE_marcarOrigen_(sheet, ruc, tipo, periodo, nota);
   try { REG_anotar_('SIRE', 'sire directo · guardado', '', ruc + ' ' + tipo + ' ' + periodo + ' · ' + n + ' comprobante(s) · ' + modo); } catch (e) {}
