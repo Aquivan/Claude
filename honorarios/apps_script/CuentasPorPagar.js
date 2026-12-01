@@ -323,6 +323,20 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
     if (Date.now() - t0 > (limiteMs || 240000)) { pend++; continue; }
     try {
       var r = HCP_consultarSunat_(ruc, orden), fila = i + 4;
+      // ¿presentó el 1609 más de una vez? (Nota «📝 otra solicitud: orden N»): si la principal no está autorizada se
+      // prueban las otras; si una está autorizada pasa a ser la principal y la anterior queda en la Nota
+      if (!/^✅/.test(r.estado)) {
+        var notaTxt = String(v[i][c('Nota') - 1] || ''), otras = (notaTxt.match(/orden (\d{4,11})/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
+        for (var k = 0; k < otras.length; k++) {
+          if (otras[k] === orden) continue;
+          var r2 = HCP_consultarSunat_(ruc, otras[k]);
+          if (/^✅/.test(r2.estado)) {
+            h.getRange(fila, c('N° de orden (Form. 1609)')).setNumberFormat('@').setValue(otras[k]);
+            h.getRange(fila, c('Nota')).setValue(notaTxt.replace('orden ' + otras[k], 'orden ' + orden + ' (' + r.estado.replace(/^\S+\s*/, '') + ')'));
+            orden = otras[k]; r = r2; break;
+          }
+        }
+      }
       h.getRange(fila, c('Estado')).setValue(r.estado);
       if (r.desde instanceof Date) h.getRange(fila, c('Vigente desde')).setValue(r.desde);
       if (r.ejercicio) h.getRange(fila, c('Ejercicio')).setValue(Number(r.ejercicio));
@@ -522,7 +536,15 @@ function HCP_agregarSuspensiones(lista) {
       if (x.nombre) h.getRange(fila, cE).setValue(x.nombre);
       nuevos++;
     }
-    if (orden) h.getRange(fila, cO).setNumberFormat('@').setValue(orden);
+    // mismo RUC: no se duplica la fila. Si ya tenía OTRO N° de orden (presentó el 1609 más de una vez), se conserva el que
+    // estaba y el nuevo queda en la Nota («📝 otra solicitud: orden N»): al verificar, si el principal no está autorizado,
+    // se prueba también ese y se queda el que SUNAT autorice.
+    var previo = String(h.getRange(fila, cO).getValue() || '').replace(/\D/g, '');
+    if (orden && !previo) h.getRange(fila, cO).setNumberFormat('@').setValue(orden);
+    else if (orden && previo !== orden) {
+      var nota = String(h.getRange(fila, cN).getDisplayValue() || '');
+      if (nota.indexOf('orden ' + orden) < 0) h.getRange(fila, cN).setValue((nota ? nota + ' · ' : '') + '📝 otra solicitud: orden ' + orden);
+    }
     if (x.foto) h.getRange(fila, cN).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('📷 constancia subida').setLinkUrl(x.foto).build());
     hechos++;
   });
