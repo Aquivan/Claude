@@ -236,5 +236,106 @@ function HCP_programarAutomatico_() {
 
 function HCP_automatico__reg() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'HCP_automatico') ScriptApp.deleteTrigger(t); });
-  HON_conCandado_(function () { HCO_conciliar_(SpreadsheetApp.getActiveSpreadsheet()); });
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  HON_conCandado_(function () {
+    // 🔎 primero las suspensiones nuevas en SUNAT (si está en SI), luego el cruce con ese resultado
+    if (!/^NO/i.test(HCP_param_(ss, 'Verificar suspensiones en SUNAT', 'SI', 'SI = las filas de 🛡 con N° de orden se consultan solas en SUNAT (sin Clave SOL) y se guarda una copia en PDF. NO = solo desde el menú.'))) {
+      try { HCP_verificarSuspensiones_(ss, false, 120000); } catch (e) { console.warn('Verificar suspensiones: ' + e.message); }
+    }
+    HCO_conciliar_(ss);
+  });
+}
+
+/* ============================================================ 🔎 verificar en SUNAT (sin Clave SOL) */
+// Consulta pública de SUNAT «Consulta de Solicitud de suspensiones de 4ta. Categoría - Formulario 1609»
+// (ww3.sunat.gob.pe/cl-ti-itconsrenta/srS01Alias): RUC + N° de orden, sin captcha. Responde con una página de detalle;
+// se guarda el estado, la fecha y una copia en PDF de esa respuesta (en Drive, carpeta «Constancias suspensión 4ta»).
+
+var HCP_SUNAT_URL_ = 'https://ww3.sunat.gob.pe/cl-ti-itconsrenta/';
+var HCP_UA_ = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function HCP_cookies_(resp, previas) {
+  var h = resp.getAllHeaders()['Set-Cookie'], m = previas || {};
+  (Array.isArray(h) ? h : h ? [h] : []).forEach(function (c) { var kv = String(c).split(';')[0], i = kv.indexOf('='); if (i > 0) m[kv.slice(0, i).trim()] = kv.slice(i + 1); });
+  return m;
+}
+function HCP_cookieTxt_(m) { return Object.keys(m).map(function (k) { return k + '=' + m[k]; }).join('; '); }
+
+/** → { estado, desde (Date|''), ejercicio, texto, html } */
+function HCP_consultarSunat_(ruc, orden) {
+  var base = { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': HCP_UA_, 'Accept-Language': 'es-PE,es;q=0.9' } };
+  var r1 = UrlFetchApp.fetch(HCP_SUNAT_URL_ + 'srS01Alias', base), ck = HCP_cookies_(r1);
+  var r2 = UrlFetchApp.fetch(HCP_SUNAT_URL_ + 'srS01Alias', { method: 'post', muteHttpExceptions: true, followRedirects: true,
+    payload: { ruc: ruc, norden: String(orden).replace(/\D/g, ''), accion: 'consultar' },
+    headers: { 'User-Agent': HCP_UA_, 'Referer': HCP_SUNAT_URL_ + 'srS01Alias', 'Cookie': HCP_cookieTxt_(ck) } });
+  ck = HCP_cookies_(r2, ck);
+  var t2 = r2.getContentText('ISO-8859-1');
+  if (/Request Rejected/i.test(t2)) throw new Error('SUNAT rechazó la consulta (protección de su web); intente más tarde');
+  var x = (t2.match(/detalle\.jsp\?x=\d+/) || [])[0];
+  var html = t2;
+  if (x) html = UrlFetchApp.fetch(HCP_SUNAT_URL_ + x, { muteHttpExceptions: true, headers: { 'User-Agent': HCP_UA_, 'Referer': HCP_SUNAT_URL_ + 'srS01Alias', 'Cookie': HCP_cookieTxt_(ck) } }).getContentText('ISO-8859-1');
+  html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+  var texto = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  var T = texto.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  var fechas = texto.match(/\d{2}\/\d{2}\/\d{4}/g) || [];
+  var desde = fechas.length ? HCO_fechaTxt_(fechas[0]) : '';
+  var ej = (T.match(/EJERCICIO\D{0,20}(20\d\d)/) || [])[1] || (desde ? String(desde.getFullYear()) : '');
+  var estado = /NO EXISTE INFORMACION/.test(T) ? '⚠️ N° de orden no encontrado en SUNAT' :
+    /RECHAZ|IMPROCED|DENEG|NO PROCEDE|ANULAD/.test(T) ? '❌ Rechazada' :
+    /APROBAD|AUTORIZAD|PROCEDENTE|ACEPTAD|OTORGAD|VIGENTE/.test(T) ? '✅ Autorizada' : '⏳ Por verificar (ver respuesta de SUNAT)';
+  return { estado: estado, desde: desde, ejercicio: ej, texto: texto.replace(/^.*?Formulario 1609\s*/i, '').slice(0, 400), html: html };
+}
+
+function HCP_carpetaConstancias_(ss) {
+  var padre = DriveApp.getFileById(ss.getId()).getParents();
+  padre = padre.hasNext() ? padre.next() : DriveApp.getRootFolder();
+  var it = padre.getFoldersByName('Constancias suspensión 4ta');
+  return it.hasNext() ? it.next() : padre.createFolder('Constancias suspensión 4ta');
+}
+
+/** Verifica en SUNAT las filas de 🛡 con N° de orden que aún no están confirmadas (o todas con todo=true). Escribe en su fila. */
+function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
+  var h = ss.getSheetByName(HCO_HOJA.SUSP);
+  if (!h || h.getLastRow() < 4) return { hechas: 0, pendientes: 0, texto: 'No hay filas en ' + HCO_HOJA.SUSP + '.' };
+  var t0 = Date.now(), enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(String), c = function (t) { return enc.indexOf(t) + 1; };
+  var n = h.getLastRow() - 3, v = h.getRange(4, 1, n, enc.length).getValues();
+  var carpeta = null, hechas = 0, pend = 0, res = { ok: 0, rech: 0, no: 0, otro: 0 };
+  for (var i = 0; i < n; i++) {
+    var ruc = String(v[i][c('RUC emisor') - 1] || '').replace(/\D/g, ''), orden = String(v[i][c('N° de orden (Form. 1609)') - 1] || '').replace(/\D/g, '');
+    var est = String(v[i][c('Estado') - 1] || '');
+    if (ruc.length !== 11 || !orden) continue;
+    if (!todo && /^(✅|❌)/.test(est) && v[i][c('Verificado el') - 1]) continue;   // ya confirmada
+    if (Date.now() - t0 > (limiteMs || 240000)) { pend++; continue; }
+    try {
+      var r = HCP_consultarSunat_(ruc, orden), fila = i + 4;
+      h.getRange(fila, c('Estado')).setValue(r.estado);
+      if (r.desde instanceof Date && !v[i][c('Vigente desde') - 1]) h.getRange(fila, c('Vigente desde')).setValue(r.desde);
+      if (r.ejercicio && !v[i][c('Ejercicio') - 1]) h.getRange(fila, c('Ejercicio')).setValue(Number(r.ejercicio));
+      h.getRange(fila, c('Verificado el')).setValue(new Date());
+      h.getRange(fila, c('Fuente')).setValue('🤖 Consulta SUNAT').setNote(r.texto);
+      if (!/no encontrado/.test(r.estado)) {
+        carpeta = carpeta || HCP_carpetaConstancias_(ss);
+        var nombre = ruc + ' · ' + (r.ejercicio || '') + ' · orden ' + orden + '.pdf';
+        var viejos = carpeta.getFilesByName(nombre); while (viejos.hasNext()) viejos.next().setTrashed(true);
+        var pdf = carpeta.createFile(Utilities.newBlob('<html><head><meta charset="utf-8"></head><body><p style="font:11px Arial;color:#555">Consulta SUNAT (Formulario 1609) · RUC ' + ruc +
+          ' · N° de orden ' + orden + ' · consultado el ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm') + '</p>' +
+          r.html.replace(/^[\s\S]*?<body[^>]*>/i, '').replace(/<\/body>[\s\S]*$/i, '') + '</body></html>', 'text/html', 'c.html').getAs('application/pdf').setName(nombre));
+        h.getRange(fila, c('Constancia (PDF)')).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('📄 Constancia').setLinkUrl(pdf.getUrl()).build());
+      }
+      hechas++;
+      if (/^✅/.test(r.estado)) res.ok++; else if (/^❌/.test(r.estado)) res.rech++; else if (/no encontrado/.test(r.estado)) res.no++; else res.otro++;
+      Utilities.sleep(800);   // sin apurar a SUNAT
+    } catch (e) { res.otro++; h.getRange(i + 4, c('Fuente')).setValue('⚠️ ' + String(e.message).slice(0, 80)); }
+  }
+  try { REG_anotar_('Honorarios', 'suspensiones verificadas', Math.round((Date.now() - t0) / 1000), hechas + ' consultadas · ' + res.ok + ' autorizadas · ' + res.rech + ' rechazadas · ' + res.no + ' no encontradas'); } catch (e) {}
+  return { hechas: hechas, pendientes: pend, texto: hechas + ' consultada(s) en SUNAT: ✅ ' + res.ok + ' autorizada(s) · ❌ ' + res.rech + ' rechazada(s) · ⚠️ ' + res.no +
+    ' N° de orden no encontrado(s)' + (res.otro ? ' · ⏳ ' + res.otro + ' para revisar' : '') + (pend ? '\n⏭ Faltan ' + pend + ': vuelva a usar el menú.' : '') };
+}
+
+function HCP_menuVerificar() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), ui = SpreadsheetApp.getUi();
+  var r = HCP_verificarSuspensiones_(ss, false, 200000);
+  var extra = '';
+  if (r.hechas && !r.pendientes) { try { HCO_conciliar_(ss); extra = '\n\n💸 Cuentas por pagar actualizada con estos resultados.'; } catch (e) { extra = '\n\nUse 💸 Actualizar cuentas por pagar para aplicar los resultados.'; } }
+  ui.alert('🔎 Suspensiones en SUNAT', r.texto + extra, ui.ButtonSet.OK);
 }
