@@ -148,7 +148,7 @@ function HCP_aplicarSuspensiones_(ss, recibos, empresas) {
   leido.filas.forEach(function (x) {
     var p = porAnio[x.ruc + '|' + x.anio] || {};
     x.n = p.n || 0; x.bruta = p.bruta || 0; x.nombre = p.nombre || x.nombre;
-    if (!x.estado) x.estado = x.orden ? '⏳ Por verificar' : '⚠️ Falta constancia';
+    if (!x.estado || (x.orden && /falta constancia/i.test(x.estado))) x.estado = x.orden ? '⏳ Por verificar' : '⚠️ Falta constancia';
     if (x.bruta > tope && !/tope/i.test(x.nota)) x.notaTope = '⚠️ pasó el tope anual (S/ ' + tope.toLocaleString('en-US') + '): la suspensión deja de valer';
   });
   HCP_escribirSuspensiones_(ss, leido.filas);
@@ -397,12 +397,18 @@ function HCP_alEditar(e) {
 
 function HCP_verificarSolo__reg() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'HCP_verificarSolo') ScriptApp.deleteTrigger(t); });
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  HON_conCandado_(function () {
-    var r = HCP_verificarSuspensiones_(ss, false, 150000);
-    if (r.pendientes) ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create();   // faltan: otra vuelta
-    if (r.hechas) HCO_conciliar_(ss);
-  });
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), lock = LockService.getScriptLock();
+  // hoja ocupada (otra pasada o una actualización): se reintenta en 2 minutos en vez de fallar (pasó el 01/12/2026)
+  if (!lock.tryLock(5000)) { ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(2 * 60 * 1000).create(); return; }
+  try {
+    var r = HCP_verificarSuspensiones_(ss, false, 200000);
+    // ¿faltan? otra pasada al minuto (las cuentas por pagar se rehacen UNA vez, al terminar todas)
+    if (r.pendientes) { ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create(); return; }
+    if (r.hechas || PropertiesService.getScriptProperties().getProperty('HCP_CONCILIAR_PENDIENTE')) {
+      try { HCO_conciliar_(ss); PropertiesService.getScriptProperties().deleteProperty('HCP_CONCILIAR_PENDIENTE'); }
+      catch (e) { PropertiesService.getScriptProperties().setProperty('HCP_CONCILIAR_PENDIENTE', '1'); throw e; }
+    }
+  } finally { lock.releaseLock(); }
 }
 
 /* ============================================================ ➕ ventana «Agregar a Suspensiones» */
