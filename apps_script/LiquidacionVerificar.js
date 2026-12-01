@@ -25,6 +25,31 @@ var LVER_TOPE_MS_ = 270000;
 
 /* ============================================================ al armar la liquidación */
 
+var LVER_PRESUPUESTO_MS_ = 2.5 * 60 * 1000;   // si la liquidación ya usó más que esto, la verificación va aparte
+
+/** ⏭ Deja la verificación de una liquidación para una ejecución aparte (propiedad LVER_DIFERIDA + disparador al minuto). */
+function LVER_diferir_(id, ruc, anio) {
+  var props = PropertiesService.getScriptProperties(), lista = [];
+  try { lista = JSON.parse(props.getProperty('LVER_DIFERIDA') || '[]'); } catch (e) {}
+  if (!lista.some(function (x) { return x.id === id; })) lista.push({ id: id, ruc: ruc, anio: anio });
+  props.setProperty('LVER_DIFERIDA', JSON.stringify(lista));
+  var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'LVER_diferida'; });
+  if (!ya) ScriptApp.newTrigger('LVER_diferida').timeBased().after(60 * 1000).create();
+}
+function LVER_diferida__reg() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'LVER_diferida') ScriptApp.deleteTrigger(t); });
+  var props = PropertiesService.getScriptProperties(), lista = [];
+  try { lista = JSON.parse(props.getProperty('LVER_DIFERIDA') || '[]'); } catch (e) {}
+  var t0 = Date.now();
+  while (lista.length && Date.now() - t0 < 3 * 60 * 1000) {   // la primera siempre entra (t0 recién tomado)
+    var x = lista.shift();
+    props.setProperty('LVER_DIFERIDA', JSON.stringify(lista));
+    try { LVER_aplicar_(SpreadsheetApp.openById(x.id), x.ruc, x.anio); } catch (e) { console.warn('Verificación ' + x.ruc + ': ' + e.message); }
+  }
+  if (lista.length) ScriptApp.newTrigger('LVER_diferida').timeBased().after(60 * 1000).create();
+  else props.deleteProperty('LVER_DIFERIDA');
+}
+
 /** Agrega las columnas de verificación a «Detalle Compras» y «Detalle Ventas», y el estado SIRE por mes al tablero. */
 function LVER_aplicar_(ss, ruc, anio) {
   var fuentes = { ssco: {}, det: { compra: {}, venta: {} } };
