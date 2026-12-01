@@ -23,8 +23,8 @@
 </div>
 
 <div id="p2" style="display:none">
-  <div class="drop">📷 Elija fotos o PDF de las constancias<br><input type="file" id="arch" multiple accept="image/*,application/pdf" onchange="subir()"></div>
-  <div class="muted">La hoja lee el RUC y el N° de orden de cada archivo. Revíselos (puede corregirlos) y pulse ➕ Agregar.</div>
+  <div class="drop">📷 Elija fotos, PDF o su Excel de constancias<br><input type="file" id="arch" multiple accept="image/*,application/pdf,.xlsx,.xls,.csv,.ods" onchange="subir()"></div>
+  <div class="muted">La hoja lee el RUC y el N° de orden de cada archivo (en un Excel, de todas sus filas). Revíselos (puede corregirlos) y pulse ➕ Agregar.</div>
   <div id="leidos"></div>
   <button id="agregarTodo" style="display:none;margin-top:6px;width:100%" onclick="agregarLeidos()">➕ Agregar todos a 🛡 Suspensiones</button>
 </div>
@@ -47,13 +47,16 @@ function pintar(l){var r=document.getElementById('res');if(!l.length){r.innerHTM
 function agregar(i,ruc){var o=document.getElementById('o'+i).value;var x=window._l[i];
   google.script.run.withSuccessHandler(function(t){msg('✅ '+t);buscar();}).withFailureHandler(function(e){msg('❌ '+e.message,1)}).HCP_agregarSuspensiones([{ruc:ruc,orden:o,nombre:x.nombre}]);}
 function subir(){var fs=document.getElementById('arch').files;if(!fs.length)return;leidos=[];document.getElementById('leidos').innerHTML='';
-  Array.prototype.forEach.call(fs,function(f,k){var d=document.createElement('div');d.className='item';d.id='f'+k;d.innerHTML='⏳ Leyendo '+esc(f.name)+'…';document.getElementById('leidos').appendChild(d);
+  Array.prototype.forEach.call(fs,function(f){var d=document.createElement('div');d.className='item';d.innerHTML='⏳ Leyendo '+esc(f.name)+'…';document.getElementById('leidos').appendChild(d);
     var rd=new FileReader();rd.onload=function(){var b64=String(rd.result).split(',')[1];
-      google.script.run.withSuccessHandler(function(x){leidos[k]=x;d.innerHTML='<b>'+esc(f.name)+'</b>'+(x.nombre?'<div class="muted">'+esc(x.nombre)+'</div>':'')+
-        '<div class="row">RUC <input type="text" id="r'+k+'" value="'+esc(x.ruc)+'"></div><div class="row">Orden <input type="text" id="n'+k+'" value="'+esc(x.orden)+'"></div>'+
-        ((!x.ruc||!x.orden)?'<div class="warn">No pude leer todo: complételo a mano.</div>':'')+'<div class="muted"><a href="'+esc(x.foto)+'" target="_blank">ver archivo</a></div>';
-        document.getElementById('agregarTodo').style.display='block';})
-      .withFailureHandler(function(e){d.innerHTML='❌ '+esc(f.name)+': '+esc(e.message);}).HCP_leerConstancia(f.name,f.type||'image/jpeg',b64);};
+      google.script.run.withSuccessHandler(function(x){
+        var html='<b>'+esc(f.name)+'</b> <span class="muted">'+esc(x.texto||'')+'</span>';
+        x.items.forEach(function(it){var k=leidos.length;it.foto=it.foto||'';leidos.push(it);
+          html+='<div class="row"><input type="text" id="r'+k+'" value="'+esc(it.ruc)+'" placeholder="RUC"><input type="text" id="n'+k+'" value="'+esc(it.orden)+'" placeholder="N° de orden"></div>'+
+            (it.nombre?'<div class="muted">'+esc(it.nombre)+'</div>':'')+((!it.ruc||!it.orden)?'<div class="warn">Falta un dato: complételo a mano.</div>':'');});
+        if(x.items[0]&&x.items[0].foto)html+='<div class="muted"><a href="'+esc(x.items[0].foto)+'" target="_blank">ver archivo</a></div>';
+        d.innerHTML=html;document.getElementById('agregarTodo').style.display='block';})
+      .withFailureHandler(function(e){d.innerHTML='❌ '+esc(f.name)+': '+esc(e.message);}).HCP_leerConstancia(f.name,f.type||'',b64);};
     rd.readAsDataURL(f);});}
 function agregarLeidos(){var l=[];leidos.forEach(function(x,k){if(!x)return;l.push({ruc:document.getElementById('r'+k).value,orden:document.getElementById('n'+k).value,foto:x.foto,nombre:x.nombre});});
   document.getElementById('agregarTodo').disabled=true;
