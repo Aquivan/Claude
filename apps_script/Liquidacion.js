@@ -225,17 +225,50 @@ function procesarColaLiquidaciones_(cola) {
       ScriptApp.newTrigger('continuarColaLiquidaciones').timeBased().after(60 * 1000).create();
       return false;
     }
-    var item = String(cola.rucs.shift()).split('|');   // 'ruc' o 'ruc|anio'
+    var clave = String(cola.rucs[0]), item = clave.split('|');   // 'ruc' o 'ruc|anio'
     var ruc = item[0];
+    // se guarda la cola ANTES (con esta empresa todavía en ella): si Google corta la ejecución, la vuelta de respaldo
+    // la retoma; si ya se cortó 2 veces, se deja con error (no se reintenta para siempre)
+    cola.cortes = cola.cortes || {};
+    if ((cola.cortes[clave] || 0) >= 2) {
+      cola.rucs.shift();
+      cola.errores.push(ruc + ': Google cortó la liquidación 2 veces por tiempo (6 min)');
+      continue;
+    }
+    cola.cortes[clave] = (cola.cortes[clave] || 0) + 1;
+    PropertiesService.getScriptProperties().setProperty('COLA_LIQUIDACIONES', JSON.stringify(cola));
+    cola.rucs.shift();
     try {
       construirLiquidacion_(ruc, item[1] ? parseInt(item[1], 10) : cola.anio);
       cola.listas.push(ruc);
     } catch (e) {
       cola.errores.push(ruc + ': ' + e.message);
     }
+    delete cola.cortes[clave];
   }
   PropertiesService.getScriptProperties().deleteProperty('COLA_LIQUIDACIONES');
   return true;
+}
+
+/** ⏱ Paso en curso de una liquidación (propiedad LIQ_EN_CURSO). Sin argumentos = terminó. Si Google corta la
+ * ejecución, la próxima vuelta lo anota en el 🩺 Registro técnico con el paso donde se cortó. */
+function LIQ_paso_(ruc, anio, paso) {
+  var props = PropertiesService.getScriptProperties();
+  try {
+    if (!ruc) { props.deleteProperty('LIQ_EN_CURSO'); return; }
+    var prev = JSON.parse(props.getProperty('LIQ_EN_CURSO') || 'null');
+    var t0 = prev && prev.ruc === ruc && prev.anio === anio ? prev.t0 : Date.now();
+    props.setProperty('LIQ_EN_CURSO', JSON.stringify({ ruc: ruc, anio: anio, paso: paso, t0: t0, t: Date.now() }));
+  } catch (e) {}
+}
+function LIQ_revisarCorte_() {
+  var props = PropertiesService.getScriptProperties();
+  try {
+    var x = JSON.parse(props.getProperty('LIQ_EN_CURSO') || 'null');
+    if (!x || Date.now() - x.t < 7 * 60 * 1000) return;
+    props.deleteProperty('LIQ_EN_CURSO');
+    REG_anotar_('SIRE', '⚠️ liquidación cortada por Google', Math.round((x.t - x.t0) / 1000), x.ruc + ' ' + x.anio + ' · se cortó en: ' + x.paso);
+  } catch (e) {}
 }
 
 /** Continuacion en segundo plano de "generar TODAS las liquidaciones". */
@@ -243,10 +276,15 @@ function continuarColaLiquidaciones__reg() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'continuarColaLiquidaciones') ScriptApp.deleteTrigger(t);
   });
+  LIQ_revisarCorte_();
   var txt = PropertiesService.getScriptProperties().getProperty('COLA_LIQUIDACIONES');
   if (!txt) return;
   var cola = JSON.parse(txt);
-  if (procesarColaLiquidaciones_(cola)) {
+  // 🛟 si Google corta esta ejecución (6 min) a la mitad, esta vuelta de respaldo retoma la cola en 8 minutos
+  var respaldo = ScriptApp.newTrigger('continuarColaLiquidaciones').timeBased().after(8 * 60 * 1000).create();
+  var termino = procesarColaLiquidaciones_(cola);
+  try { ScriptApp.deleteTrigger(respaldo); } catch (e) {}
+  if (termino) {
     registrarEnBitacora_('Liquidaciones IGV ' + cola.anio + ' de todas las empresas: ' + cola.listas.length +
       ' actualizadas (' + cola.listas.join(', ') + ').' + (cola.errores.length ? ' Con error: ' + cola.errores.join(' | ') : ''));
     // El panel muestra enseguida los montos de las liquidaciones recien hechas (si queda tiempo en esta ejecucion)
@@ -613,6 +651,7 @@ function construirLiquidacion_(ruc, anio) {
   var nombreArchivo = 'Liquidacion IGV ' + ruc + ' - ' + anio;
   var ss = obtenerOCrearSpreadsheetEnCarpeta_(cRuc, nombreArchivo);
 
+  LIQ_paso_(ruc, anio, 'leer los meses de Drive');
   var ventas = consolidarDetalle_(ruc, 'venta', anio, COL_VENTA_);
   var compras = consolidarDetalle_(ruc, 'compra', anio, COL_COMPRA_);
   Logger.log('Consolidado: ventas=' + ventas.filas.length + ' compras=' + compras.filas.length);
@@ -625,12 +664,14 @@ function construirLiquidacion_(ruc, anio) {
   // Propuestas y aceptadas de compras (GitHub): columna "Fuente SIRE" en
   // Detalle Compras y pestaña "Compras SIRE completo". Si falla, la
   // liquidacion se arma igual que siempre.
+  LIQ_paso_(ruc, anio, 'propuestas/aceptadas de GitHub');
   var versiones = null;
   try { versiones = juntarVersionesCompras_(cargarConfigGitHub_(), ruc, anio); } catch (eV) {
     Logger.log('Compras SIRE completo: ' + eV.message);
   }
   agregarFuenteSireCompras_(compras, versiones);
 
+  LIQ_paso_(ruc, anio, 'escribir Detalle Ventas/Compras');
   escribirDetalle_(ss, 'Detalle Ventas', ventas.filas, ventas.encabezado);
   escribirDetalle_(ss, 'Detalle Compras', compras.filas, compras.encabezado);
   try { escribirComprasCompleto_(ss, versiones, compras, ruc); } catch (eC) {
@@ -640,11 +681,14 @@ function construirLiquidacion_(ruc, anio) {
   try { escribirRetenciones_(ss, leerRetencionesRecibidas_(cargarConfigGitHub_(), ruc, anio)); } catch (eR) {
     Logger.log('Retenciones recibidas: ' + eR.message);
   }
+  LIQ_paso_(ruc, anio, 'escribir la Liquidacion');
   escribirParametros_(ss);
   escribirTablero_(ss, anio);
+  LIQ_paso_(ruc, anio, 'verificar comprobantes');
   // ✔️ N/C, detracción pagada, SSCO y validez SUNAT de cada comprobante + estado SIRE por mes (LiquidacionVerificar.js)
   try { LVER_aplicar_(ss, ruc, anio); } catch (eV2) { Logger.log('Verificación: ' + eV2.message); }
   limpiarHojasVacias_(ss);
+  LIQ_paso_();   // terminó
   return ss.getUrl();
 }
 
@@ -655,8 +699,25 @@ function escribirDetalle_(ss, nombreHoja, filas, encabezado) {
     return;
   }
 
+  // Columnas CLU / de relleno completamente vacias: se quitan ANTES de escribir (en memoria). Antes se borraban de la
+  // hoja con deleteColumn y, si el proceso se cortaba antes de rehacer la Liquidacion, sus formulas quedaban en #REF!
+  // (todas las compras vacias en el Panel). Asi la hoja nunca pierde columnas.
+  var quitar = [];
+  encabezado.forEach(function (h, c) {
+    var n = normalizarEncabezado_(h);
+    if (n.indexOf('clu') !== 0 && n.indexOf('campo ') !== 0) return;
+    var tieneAlgo = filas.some(function (f) { var v = String(f[c] == null ? '' : f[c]).trim(); return v !== '' && v !== '0'; });
+    if (!tieneAlgo) quitar.push(c);
+  });
+  if (quitar.length) {
+    var dejar = function (x, c) { return quitar.indexOf(c) < 0; };
+    encabezado = encabezado.filter(dejar);
+    filas = filas.map(function (f) { return f.filter(dejar); });
+  }
+
   sheet.clearContents();
   sheet.clearFormats();
+  try { sheet.showColumns(1, sheet.getMaxColumns()); } catch (e) {}
 
   // Quitar agrupaciones anteriores de columnas para empezar limpio
   try { sheet.clearColumnGroupMetadata(); } catch(e) {}
@@ -672,23 +733,6 @@ function escribirDetalle_(ss, nombreHoja, filas, encabezado) {
     .setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#305496');
   sheet.setFrozenRows(1);
   sheet.getRange(2, 1, filas.length, nCols).setValues(textoSeguro_(filas));
-
-  // --- Eliminar columnas CLU / de relleno completamente vacias ---
-  for (var c = nCols; c >= 1; c--) {
-    if (c > sheet.getLastColumn()) continue;
-    var nombreCol = normalizarEncabezado_(encabezado[c - 1]);
-    var esColumnaRelleno = (nombreCol.indexOf('clu') === 0 || nombreCol.indexOf('campo ') === 0);
-    if (!esColumnaRelleno) continue;
-
-    var rangoCol = sheet.getRange(2, c, filas.length, 1).getValues();
-    var tieneAlgo = rangoCol.some(function (celda) {
-      var v = String(celda[0] || '').trim();
-      return v !== '' && v !== '0';
-    });
-    if (!tieneAlgo) {
-      sheet.deleteColumn(c);
-    }
-  }
 
   // Recalcular nCols y encabezado real tras eliminar columnas
   var nColsFinal = sheet.getLastColumn();
