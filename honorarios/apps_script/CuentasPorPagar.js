@@ -217,12 +217,14 @@ function HCP_resumen_(recibos, resumenSusp) {
 /* ============================================================ menú y automático */
 
 function HCP_menuManuales() {
+  HCP_asegurarDisparador_();
   var h = HCP_hojaManuales_(SpreadsheetApp.getActiveSpreadsheet());
   h.activate();
   SpreadsheetApp.getUi().alert('✍️ Pagos en efectivo u otros', 'Escriba aquí los pagos que no están en la hoja de Vouchers (uno por fila) y luego use 💸 Actualizar cuentas por pagar.', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 function HCP_menuSuspensiones() {
+  HCP_asegurarDisparador_();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var r = HCO_conciliar_(ss);
   var h = ss.getSheetByName(HCO_HOJA.SUSP);
@@ -241,6 +243,7 @@ function HCP_programarAutomatico_() {
 }
 
 function HCP_automatico__reg() {
+  HCP_asegurarDisparador_();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'HCP_automatico') ScriptApp.deleteTrigger(t); });
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   HON_conCandado_(function () {
@@ -343,9 +346,45 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
 }
 
 function HCP_menuVerificar() {
+  HCP_asegurarDisparador_();
   var ss = SpreadsheetApp.getActiveSpreadsheet(), ui = SpreadsheetApp.getUi();
   var r = HCP_verificarSuspensiones_(ss, false, 200000);
   var extra = '';
   if (r.hechas && !r.pendientes) { try { HCO_conciliar_(ss); extra = '\n\n💸 Cuentas por pagar actualizada con estos resultados.'; } catch (e) { extra = '\n\nUse 💸 Actualizar cuentas por pagar para aplicar los resultados.'; } }
   ui.alert('🔎 Suspensiones en SUNAT', r.texto + extra, ui.ButtonSet.OK);
+}
+
+/* ============================================================ ⚡ automático al escribir un N° de orden */
+// Disparador «al editar» (instalable, lo crea la hoja sola la primera vez que se usa un menú de 💸/🛡): si se escribe o pega
+// un RUC o N° de orden en 🛡 Suspensiones, al minuto se consulta SUNAT y se rehace 💸 Cuentas por pagar. Se apaga con
+// Config «Verificar suspensiones en SUNAT» = NO.
+
+function HCP_asegurarDisparador_() {
+  try {
+    var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'HCP_alEditar'; });
+    if (!ya) ScriptApp.newTrigger('HCP_alEditar').forSpreadsheet(SpreadsheetApp.getActiveSpreadsheet()).onEdit().create();
+  } catch (e) { console.warn('Disparador al editar: ' + e.message); }
+}
+
+function HCP_alEditar(e) {
+  try {
+    var h = e && e.range && e.range.getSheet();
+    if (!h || h.getName() !== HCO_HOJA.SUSP || e.range.getLastRow() < 4) return;
+    var c1 = e.range.getColumn(), c2 = e.range.getLastColumn();
+    if (c2 < 1 || c1 > 3) return;   // solo RUC (A) o N° de orden (C)
+    if (/^NO/i.test(HCP_param_(e.source, 'Verificar suspensiones en SUNAT', 'SI', ''))) return;
+    var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'HCP_verificarSolo'; });
+    if (!ya) ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create();
+    e.source.toast('Se consultará en SUNAT en 1 minuto y se actualizará 💸 Cuentas por pagar.', '🔎 Suspensión', 6);
+  } catch (x) { console.warn('Al editar: ' + x.message); }
+}
+
+function HCP_verificarSolo__reg() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'HCP_verificarSolo') ScriptApp.deleteTrigger(t); });
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  HON_conCandado_(function () {
+    var r = HCP_verificarSuspensiones_(ss, false, 150000);
+    if (r.pendientes) ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create();   // faltan: otra vuelta
+    if (r.hechas) HCO_conciliar_(ss);
+  });
 }
