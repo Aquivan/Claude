@@ -33,7 +33,20 @@ function NOT_actualizacionAutomatica__reg() {
     NOT_programarRevision_();
     return;
   }
-  NOT_importarAhora_();
+  try { NOT_importarAhora_(); }
+  catch (e) {
+    // Choque con otra actualización que justo estaba corriendo (pasó el 01/12/2026 08:12 con NOT_trasDescarga):
+    // en vez de fallar, se vuelve a intentar en 3 minutos (hasta 3 veces).
+    var choques = parseInt(props.getProperty('NOT_choques') || '0', 10);
+    if (/actualización en curso/i.test(String(e.message)) && choques < 3) {
+      props.setProperty('NOT_choques', String(choques + 1));
+      ScriptApp.newTrigger('NOT_importarTrasDescarga').timeBased().after(3 * 60 * 1000).create();
+      return;
+    }
+    props.deleteProperty('NOT_choques');
+    throw e;
+  }
+  props.deleteProperty('NOT_choques');
 }
 
 /** Revision cada 8 min hasta que GitHub termine; entonces importa. */

@@ -72,6 +72,7 @@ function actualizarTodo_(forzar) {
 
 function actualizarTodoInterno_(forzar) {
   {
+    var tIni = Date.now();   // inicio REAL de esta ejecución (antes de la huella): Google corta a los 6 min
     var ss = ssPrincipal_();
     // La hoja debe estar en hora de Peru; si no, las fechas se ven un dia antes.
     if (ss.getSpreadsheetTimeZone() !== 'America/Lima') ss.setSpreadsheetTimeZone('America/Lima');
@@ -83,9 +84,14 @@ function actualizarTodoInterno_(forzar) {
 
     var t0 = Date.now();
     bitacora_(ss, 'Inicio', t0, forzar ? 'manual' : 'automática');
+    // ⏱ cuánto tarda cada lectura (el 01/12/2026 la lectura tardaba 75-185 s y una vez pasó de 6 min)
+    var lect = [], tL = Date.now();
+    var marca = function (n) { var a = Date.now(); lect.push(n + ' ' + Math.round((a - tL) / 1000) + 's'); tL = a; };
     var avisosRespaldo = [];
     try { avisosRespaldo = respaldarDatosManuales_(ss, 'automático', false); } catch (e) { bitacora_(ss, 'Respaldo ERROR', t0, e.message); }
+    marca('respaldo');
     var decisiones = leerYGuardarDecisiones_(ss);
+    marca('decisiones');
     var docs = leerDocumentosSire_(cfg, liqs).filter(function (d) {
       var t = normTipo_(d.tipo);
       if (t === '07' || t === '08') return true; // notas: siempre (se aplican a su factura)
@@ -93,13 +99,18 @@ function actualizarTodoInterno_(forzar) {
       return !cfg.desde || !d.fecha || d.fecha >= cfg.desde;
     });
     // 🔗 Originales que llegaron después de su foto: se completan con lo trabajado en Fotos (solo celdas vacías; VcoCopias.js)
+    marca('SIRE (' + liqs.length + ' liquidaciones)');
     var vco = { hechos: 0, avisos: [] };
     try { vco = VCO_auto_(ss, cfg); if (vco.hechos) bitacora_(ss, 'Fotos → Originales', t0, vco.hechos + ' dato(s) copiados a Originales'); } catch (e) { bitacora_(ss, 'Fotos → Originales ERROR', t0, e.message); }
+    marca('fotos→originales');
     var vch = leerVouchers_(cfg);
+    marca('vouchers');
     var manual = leerRegistroManual_(ss);
     var ret = leerRetencionesSunat_(cfg, manual);
     aplicarReasignaciones_(ss, ret);
+    marca('retenciones');
     var det = leerDetraccionesSunat_(cfg, manual);
+    marca('detracciones');
 
     // 📥 Saldos iniciales y facturas fuera de SIRE (SaldosIniciales.js): van DESPUÉS de las del SIRE (si la misma está en
     // el SIRE, manda la del SIRE) y sin el filtro de fecha «desde»; lo de antes del corte de esas facturas ya está en su saldo.
@@ -133,6 +144,14 @@ function actualizarTodoInterno_(forzar) {
     (vco.avisos || []).forEach(function (a) { res.errores.unshift(a); });
     det.avisos.forEach(function (a) { res.errores.push(a); });
     avisosRespaldo.forEach(function (a) { res.errores.unshift(a); });
+    marca('saldos iniciales, excluidas y cruce');
+    bitacora_(ss, 'Lectura (detalle)', tIni, lect.join(' · '));
+    // 🛑 Si leer ya tomó más de 3½ min, no se empieza a escribir (Google la cortaría a la mitad y dejaría hojas a medias):
+    // la huella no se guarda, así que la próxima vuelta (10 min) lo rehace completo.
+    if (Date.now() - tIni > 210000) {
+      bitacora_(ss, 'Escritura pospuesta', tIni, 'la lectura tardó demasiado (otra hoja ocupada, p. ej. SIRE rehaciendo liquidaciones); se reintenta en la próxima vuelta');
+      return 'La lectura tardó demasiado; se reintenta sola en 10 minutos.';
+    }
     bitacora_(ss, 'Lectura y cruce', t0, docs.length + ' docs SIRE, ' + vch.pagos.length + ' vouchers, ' + manual.length + ' manuales, ' + ret.pagos.length + ' retenciones SUNAT, ' + det.pagos.length + ' detracciones SUNAT');
 
     // 🧾 Retenciones IGV 3%: qué facturas se deben retener (padrón SUNAT + detracción + S/700)
@@ -182,7 +201,7 @@ function actualizarTodoInterno_(forzar) {
     }
     try { IA_retirar_(ss); } catch (e) { /* el asistente anterior ya no está */ }
     try { protegerDatosManuales_(ss, cfg.confirmarManual); } catch (e) { bitacora_(ss, 'Protección ERROR', t1, e.message); }
-    if (Date.now() - t0 < 300000) {
+    if (Date.now() - tIni < 300000) {
       try { renderConsulta_(ss); bitacora_(ss, 'Consulta', t1, ''); } catch (e) { bitacora_(ss, 'Consulta ERROR', t1, e.message); }
     } else {
       bitacora_(ss, 'Consulta omitida', t1, 'poco tiempo restante; se redibuja al cambiar un selector');
