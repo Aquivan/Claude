@@ -82,3 +82,9 @@ sustento). Pestañas:
 
 Config: «Días para vencido» (30), «Cuentas por pagar automático» (SI = se rehace al minuto de cada actualización diaria, en
 su propia ejecución; NO = solo desde el menú). Requiere el permiso de Google para leer la hoja de Vouchers (se pide una vez).
+
+**🔎 Verificar suspensiones en SUNAT** (menú, y solo tras cada actualización diaria si Config «Verificar suspensiones en
+SUNAT» = SI): la hoja consulta directamente la página pública de SUNAT *Consulta de Solicitud de suspensiones de 4ta
+Categoría – Formulario 1609* (RUC + N° de orden, sin Clave SOL ni captcha), escribe Estado (✅ Autorizada / ❌ Rechazada /
+⚠️ N° de orden no encontrado), Vigente desde, Verificado el, y guarda una copia en PDF de la respuesta en Drive (carpeta
+«Constancias suspensión 4ta», junto a la hoja), enlazada en «Constancia (PDF)». Las ya confirmadas no se vuelven a consultar.
