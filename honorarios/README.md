@@ -97,3 +97,7 @@ un menú de 💸 / 🛡 / 🔎; se apaga con Config «Verificar suspensiones en 
 RUC o nombre (aunque no esté en la lista) y agregarlo con su N° de orden; 📷 subir fotos o PDF de constancias: se leen con el
 lector de texto (OCR) de Google Drive → RUC y N° de orden (se pueden corregir antes de agregar); el archivo queda en Drive
 («Constancias suspensión 4ta») con enlace en Nota. Al agregar, la consulta a SUNAT se hace sola al minuto.
+
+**🤖 Lectura con IA:** con una clave de Gemini (menú **🔑 Clave de Gemini**, guardada oculta en Propiedades del script como
+`HON_GEMINI_KEY`), las capturas, fotos y PDF se leen con IA, fila por fila (RUC + N° de orden de la MISMA fila, y un
+2.º número si lo hay). Sin clave, o si Gemini no responde, se usa el lector de texto de Drive (OCR) sin emparejar a ciegas.
