@@ -488,7 +488,7 @@ def _descargar_periodo_una_vez(token, periodo, tipo, formato="txt"):
             contenido = descargar_archivo(token, archivo, cod_libro, esperas_seg=(5,) if instantaneo else None)
         except SunatNoEntrega as e:
             # solo el «error 500» del archivo cuenta como señal de registro vacío (una página de mantenimiento, no)
-            e.instantaneo = instantaneo and "HTTP 500" in str(e)
+            e.instantaneo = instantaneo and ("HTTP 500" in str(e) or "0 bytes" in str(e))
             raise
         nombre = archivo["nombre"].split("__")[-1] if "__" in archivo["nombre"] else archivo["nombre"]
         resultado.append((nombre, contenido))
