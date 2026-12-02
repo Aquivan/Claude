@@ -86,15 +86,26 @@ function TGW_responder_(q) {
   var ses = TG_sesion_(clave);
   var cfg;
   try { cfg = TG_cfg_(ss); } catch (e) { cfg = {}; }
-  var ctx = { ss: ss, chatId: clave, nombre: q.nombre || q.numero };
+  var ctx = { ss: ss, chatId: clave, nombre: q.nombre || q.numero, tgdSin: q._tgd === 'ia', tgdReporte: q._tgd === 'reporte' };
   var op = {
     extraHerr: TGH_, extraSistema: TGW_SISTEMA_, alias: TG_ALIAS_, sinHoja: true, filasCompletas: true,
     origen: '📲 whatsapp ' + (q.nombre || q.numero), modelo: cfg.modelo || '', tg: { ctx: ctx, archivos: [], acciones: [], cfg: cfg }
   };
   var texto = String(q.texto || '').trim();
+  // 🤔 Respondió a «¿Qué necesita?» (TG_Duda.js): se hace lo elegido con el mensaje original.
+  if (ses.esperando && ses.esperando.tipo === 'tgd' && texto && !(q.adjuntos || []).length) {
+    var el = TGD_eleccionWA_(ses, texto, clave);
+    if (el) {
+      if (el._tgd === 'procesados') return TGQ_wa_(ss, el.texto, clave);
+      if (el._tgd === 'releer') { var rl0 = TGRL_wa_(ss, el.texto, q.numero); if (rl0) return rl0; }
+      if (el._tgd === 'constancia') { var co0 = TGR_constanciaWA_(ss, el.texto, q.citado, clave); if (co0) return co0; }
+      return TGW_responder_(Object.assign({}, q, { texto: el.texto, _tgd: el._tgd === 'reporte' ? 'reporte' : 'ia' }));
+    }
+  }
+  if (!q._tgd && !(q.adjuntos || []).length) { var dd = TGD_wa_(texto, clave); if (dd) return dd; }   // 🤔 puede ser dos cosas: pregunta
   if (/^\/?(libreta|mi libreta)$/i.test(texto)) { var lb = TGL_wa_(clave); if (lb) return { ok: true, respuesta: lb, tablas: [], sugerencias: [], archivos: [], avisos: [] }; }   // 📝 TG_Libreta.js
   // 📊 pedido de reporte de vouchers: aviso al instante (la respuesta tarda 1-2 min)
-  if (RVO_esPedido_(texto)) { try { TGC_wa_({ tipo: 'texto', texto: '⏳ Buscando los vouchers para el reporte en Excel… Le aviso cuántos encontré y el archivo llega en unos minutos.', numero: String(q.numero || '') }); } catch (e) {} }
+  if (!ctx.tgdSin && (ctx.tgdReporte || RVO_esPedido_(texto))) { try { TGC_wa_({ tipo: 'texto', texto: '⏳ Buscando los vouchers para el reporte en Excel… Le aviso cuántos encontré y el archivo llega en unos minutos.', numero: String(q.numero || '') }); } catch (e) {} }
   // 🧩 "1 6 9" mientras el robot de Quesito espera la respuesta de un captcha.
   var capt = TGC_respuesta_(texto);
   if (capt) return { ok: true, respuesta: capt, tablas: [], sugerencias: [], archivos: [], avisos: [] };
@@ -132,11 +143,11 @@ function TGW_responder_(q) {
     var me; try { me = MESA_textoEnlace_('WhatsApp').texto; } catch (err) { me = '⚠️ ' + err.message; }
     return { ok: true, respuesta: me, tablas: [], sugerencias: [], archivos: [], avisos: [] };
   }
-  if (!(q.adjuntos || []).length) { var rl = TGRL_wa_(ss, texto, q.numero); if (rl) return rl; }   // 🔁 volver a leer una página (TG_Releer.js)
-  if (TGQ_RX_.test(texto) && !RVO_esPedido_(texto) && !(q.adjuntos || []).length) return TGQ_wa_(ss, texto, clave);
+  if (!q._tgd && !(q.adjuntos || []).length) { var rl = TGRL_wa_(ss, texto, q.numero); if (rl) return rl; }   // 🔁 volver a leer una página (TG_Releer.js)
+  if (!q._tgd && TGQ_RX_.test(texto) && !RVO_esPedido_(texto) && !(q.adjuntos || []).length) return TGQ_wa_(ss, texto, clave);
   var gre = TGG_atajoWA_(ss, q, clave);
   if (gre) return gre;
-  var cons = TGR_constanciaWA_(ss, texto, q.citado, clave);   // 📄 «envíame la constancia de retención de …»
+  var cons = !q._tgd && TGR_constanciaWA_(ss, texto, q.citado, clave);   // 📄 «envíame la constancia de retención de …»
   if (cons) return cons;
   var cre = TGR_atajoWA_(ss, texto, q.citado, clave);
   if (cre) return cre;
