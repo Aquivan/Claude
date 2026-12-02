@@ -48,6 +48,7 @@ function onOpen() {
     .addItem('➕ Agregar a Suspensiones (buscar emisor o subir fotos / PDF)', 'HCP_menuAgregar')
     .addItem('🔎 Verificar suspensiones en SUNAT (y guardar constancia)', 'HCP_menuVerificar')
     .addItem('🔁 Volver a verificar TODAS las suspensiones en SUNAT', 'HCP_menuReverificar')
+    .addItem('🔑 Clave de Gemini (leer capturas con IA)', 'HCP_guardarGemini')
     .addItem('✍️ Pagos en efectivo u otros (fuera de Vouchers)', 'HCP_menuManuales')
     .addSeparator()
     .addItem('⏰ Activar actualización diaria', 'HON_activarDiario')
