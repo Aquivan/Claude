@@ -133,7 +133,7 @@ function TGW_responder_(q) {
     return { ok: true, respuesta: me, tablas: [], sugerencias: [], archivos: [], avisos: [] };
   }
   if (!(q.adjuntos || []).length) { var rl = TGRL_wa_(ss, texto, q.numero); if (rl) return rl; }   // 🔁 volver a leer una página (TG_Releer.js)
-  if (TGQ_RX_.test(texto) && !(q.adjuntos || []).length) return TGQ_wa_(ss, texto, clave);
+  if (TGQ_RX_.test(texto) && !RVO_esPedido_(texto) && !(q.adjuntos || []).length) return TGQ_wa_(ss, texto, clave);
   var gre = TGG_atajoWA_(ss, q, clave);
   if (gre) return gre;
   var cons = TGR_constanciaWA_(ss, texto, q.citado, clave);   // 📄 «envíame la constancia de retención de …»
