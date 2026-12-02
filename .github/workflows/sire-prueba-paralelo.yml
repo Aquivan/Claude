@@ -17,6 +17,10 @@ on:
         description: "Facturas pedidas en cada nivel"
         required: true
         default: "40"
+      solo_diag:
+        description: "si = solo el diagnóstico de un pedido (no la prueba de varios a la vez)"
+        required: false
+        default: "no"
 permissions:
   contents: read
 concurrency:
@@ -41,6 +45,7 @@ jobs:
           RUC_PRUEBA: ${{ inputs.ruc }}
           NIVELES: ${{ inputs.niveles }}
           POR_NIVEL: ${{ inputs.por_nivel }}
+          SOLO_DIAG: ${{ inputs.solo_diag }}
         run: |
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
           CID="4f3b88b3-d9d6-402a-b85d-6a0bc857746a"
@@ -97,6 +102,31 @@ jobs:
           fi
           [ -n "$API_TOKEN" ] || { echo "Sin token de la API: no se puede medir."; exit 1; }
           echo "::add-mask::$API_TOKEN"
+          # 🔎 Diagnóstico: en qué paso se queda un pedido (conexión, primer byte) y si con más tiempo SÍ responde.
+          ID1=$(python3 -c "
+          import csv,re
+          for f in csv.DictReader(open('facturas_descargadas/$RUC_PRUEBA/resumen.txt',encoding='utf-8')):
+              m=re.search(r'/(compra|venta)/\\d{6}/oficial/(\\d{11}-(01|F7|F8)-[^/]+)-XML\\.zip$',f.get('archivo_xml') or '')
+              if m: print(m.group(2)+('-2' if m.group(1)=='compra' else '-1')); break")
+          echo "Diagnóstico (1 pedido, hasta 180 s):"
+          curl -sS -o /tmp/d1 --max-time 180 -w "  HTTP %{http_code} · conecta %{time_connect}s · TLS %{time_appconnect}s · primer byte %{time_starttransfer}s · total %{time_total}s · %{size_download} bytes\n" \
+            -H "Authorization: Bearer $API_TOKEN" -H "Accept: application/json, text/plain, */*" \
+            -H "Origin: https://e-factura.sunat.gob.pe" -H "Referer: https://e-factura.sunat.gob.pe/" \
+            -A "$UA" "$API/$ID1/02?formato=x" || echo "  curl salió con error $?"
+          python3 -c "
+          import json
+          t=open('/tmp/d1','rb').read()
+          try:
+              d=json.loads(t); print('  respuesta: datos JSON con', sorted(d.keys()) if isinstance(d,dict) else type(d).__name__)
+          except Exception:
+              print('  respuesta: no es JSON ('+str(len(t))+' bytes)')" 2>/dev/null || true
+          echo "Diagnóstico (PDF de la misma factura):"
+          curl -sS -o /tmp/d2 --max-time 180 -w "  HTTP %{http_code} · primer byte %{time_starttransfer}s · total %{time_total}s · %{size_download} bytes\n" \
+            -H "Authorization: Bearer $API_TOKEN" -H "Accept: application/json, text/plain, */*" \
+            -H "Origin: https://e-factura.sunat.gob.pe" -H "Referer: https://e-factura.sunat.gob.pe/" \
+            -A "$UA" "$API/$ID1/01?formato=x" || echo "  curl salió con error $?"
+          echo "Diagnóstico (sin clave, solo ver si el servidor contesta):"
+          curl -sS -o /dev/null --max-time 30 -w "  HTTP %{http_code} en %{time_total}s\n" "$API/x/02" || true
           export API_TOKEN UA API
           python3 - << 'PYEOF'
           import csv, os, re, time, urllib.request, urllib.error
@@ -126,6 +156,7 @@ jobs:
                   return ("ok" if ok else ("HTTP " + code if code != "000" else "red/tiempo")), time.time() - t
               except Exception:
                   return "red/tiempo", time.time() - t
+          if os.environ.get("SOLO_DIAG") == "si": raise SystemExit(0)
           print("Calentamiento: 3 pedidos de UNO en uno:")
           for i in ids[:3]:
               r = pedir(i); print(f"   {r[0]} en {r[1]:.1f} s")
