@@ -150,8 +150,12 @@ function TGE_nombreDeOrdenante_(ord) {
  */
 function TGE_reservar_(ss, nombre, fechaIso, exts) {
   var base = TGE_corta_(fechaIso) + ' ' + nombre;
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  // 🔒 Turno PROPIO para reservar nombres (no el candado general del proyecto: la actualización automática de Cobranzas lo
+  // tiene minutos y el 01/12/2026 los archivos de WhatsApp se quedaron sin nombre por «Lock timeout»). Si en 15 s no se
+  // libera, se sigue igual: los nombres ya usados se leen de la hoja y de Drive.
+  var cache0 = CacheService.getScriptCache(), llave = 'tge_turno', mio = String(Date.now()) + Math.random();
+  for (var w = 0; w < 30 && cache0.get(llave); w++) Utilities.sleep(500);
+  cache0.put(llave, mio, 30);
   try {
     var usados = TGE_existentes_(ss, base);
     var cache = CacheService.getScriptCache(), ck = 'tge_r_' + TGE_norm_(base).replace(/ /g, '_').slice(0, 200);
@@ -167,7 +171,7 @@ function TGE_reservar_(ss, nombre, fechaIso, exts) {
     // seguía «ocupado» y salía «Edit 3» aunque «Edit» y «Edit 2» ya no existían.
     cache.put(ck, JSON.stringify(Object.keys(usados).slice(-400)), 600);
     return out;
-  } finally { lock.releaseLock(); }
+  } finally { if (cache0.get(llave) === mio) cache0.remove(llave); }
 }
 
 // Nombres (sin extensión, en minúsculas) que ya empiezan con la base: en la columna "Archivo Original" y en Drive.
