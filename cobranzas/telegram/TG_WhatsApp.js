@@ -265,6 +265,7 @@ function TGW_boton_(k, op, numero) {
   var cfg = TG_cfg_(TG_ss_());
   var p = TG_PROYECTOS_[acc.proyecto];
   var inputs = p.inputs(acc);
+  try { var sd = TGSD_wa_(TG_ss_(), acc, numero); if (sd) return { ok: true, respuesta: sd }; } catch (eSD) { console.warn('SIRE directo WA: ' + eSD.message); }   // ⚡ sin GitHub (TG_SireDirecto.js)
   try { TG_gh_(cfg, '/actions/workflows/' + p.wf + '/dispatches', 'post', { ref: cfg.rama, inputs: inputs }); }
   catch (e) { return { ok: false, error: 'No se pudo pedir la descarga: ' + e.message }; }
   if (acc.proyecto === 'sire_rapido' && String(numero || '').replace(/\D/g, '')) {   // ⚡ avisa aquí mismo cuántos comprobantes trajo (TG_SireRapido.js)

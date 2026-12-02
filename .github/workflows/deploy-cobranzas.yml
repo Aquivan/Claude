@@ -155,6 +155,18 @@ jobs:
       - name: Copiar las instrucciones reales del lector de vouchers (prueba «nvidia» del bot)
         run: python3 ../scripts/copiar_prompt_voucher.py
 
+      - name: Dirección de la hoja del SIRE (⚡ SIRE directo del bot)
+        if: hashFiles('cobranzas/.clasp.json') != ''
+        env:
+          SIRE_WEB: ${{ secrets.SHEET_WEBHOOK_URL || secrets.SHEETS_WEBHOOK_URL }}
+        run: |
+          if [ -n "$SIRE_WEB" ]; then
+            printf "/** ⚡ Lo escribe el workflow «Desplegar Cobranzas» (secreto SHEET_WEBHOOK_URL); en el repositorio queda vacío. */\nvar TG_SIRE_WEB_ = '%s';\n" "$SIRE_WEB" > telegram/TG_SireWeb.js
+            echo "Dirección de la hoja del SIRE anotada."
+          else
+            echo "::warning::Sin SHEET_WEBHOOK_URL: el SIRE rápido del bot seguirá yendo por GitHub."
+          fi
+
       - name: Subir el codigo a Apps Script
         if: hashFiles('cobranzas/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion == 'subir' || inputs.accion == 'publicar-bot')
         run: |
