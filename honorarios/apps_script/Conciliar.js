@@ -103,12 +103,19 @@ function HCO_leerVouchers_(id, empresas) {
         var pagador = HCO_ruc_(val('idu', i)) || porNombre[HCO_norm_(val('empresa', i))] || HCO_ruc_(val('idc', i));
         if (pagador && !empresas[pagador]) pagador = '';
         out.push({ id: h.getName() + '!' + (i + 2), url: base + h.getSheetId() + '&range=A' + (i + 2), fecha: f, monto: monto, moneda: /USD|DOL|\$/i.test(String(val('moneda', i))) ? 'USD' : 'PEN',
-          op: op, banco: banco, pagador: pagador, idb: String(val('idb', i) || '').replace(/\D/g, ''), nombre: String(val('nombre', i) || ''),
+          op: op, banco: banco, pagador: pagador, idb: HCO_idValido_(val('idb', i)), nombre: String(val('nombre', i) || ''),
           texto: String(val('refs', i) || '') + ' ' + String(val('desc', i) || ''),
           archivo: String(val('archivo', i) || '').trim(), pag: String(val('pag', i) || '').trim() });
       }
     });
   return out;
+}
+
+/** «ID Beneficiario» solo si parece un DNI (8 dígitos) o un RUC (11 dígitos que empiezan con 10, 15, 17 o 20). Un número de
+ * cuenta puesto ahí por error (pasó: 116000000118, 12200000124) se ignora y el voucher se busca por nombre y monto. */
+function HCO_idValido_(v) {
+  var s = String(v == null ? '' : v).replace(/\D/g, '');
+  return s.length === 8 || (s.length === 11 && /^(10|15|17|20)/.test(s)) ? s : '';
 }
 
 function HCO_ruc_(v) { var s = String(v == null ? '' : v).replace(/\D/g, ''); return s.length === 11 ? s : ''; }
