@@ -160,6 +160,14 @@ function HCO_conciliar_(ss) {
   var idV = HCO_idVouchers_(ss);
   if (!idV) return { texto: 'No encontré la hoja de Vouchers. Pegue su enlace en Config → "ID hoja de Vouchers".' };
   var vouchers = HCO_leerVouchers_(idV, datos.empresas);
+  // 🩺 qué se leyó de cada pestaña (para revisar vouchers que no aparecen): filas por pestaña y la última
+  try {
+    var porTab = {};
+    vouchers.forEach(function (v) { var t = v.id.split('!'), x = porTab[t[0]] = porTab[t[0]] || { n: 0, max: 0 }; x.n++; x.max = Math.max(x.max, +t[1]); });
+    REG_anotar_('Honorarios', 'vouchers leídos', '', Object.keys(porTab).map(function (t) { return t + ': ' + porTab[t].n + ' (hasta la fila ' + porTab[t].max + ')'; }).join(' · ') +
+      ' · Fotos 420-432: ' + vouchers.filter(function (v) { var t = v.id.split('!'); return t[0] === 'Fotos' && +t[1] >= 420 && +t[1] <= 432; })
+        .map(function (v) { return v.id + ' ' + v.monto + ' ' + (v.fecha instanceof Date ? Utilities.formatDate(v.fecha, 'America/Lima', 'dd/MM') : 's/f') + ' pag:' + (v.pagador || '-') + ' id:' + (v.idb || '-'); }).join(' | '));
+  } catch (e) {}
   var manuales = [];   // ✍️ pagos en efectivo u otros (CuentasPorPagar.js): cuentan igual que un voucher
   try { manuales = HCP_leerManuales_(ss, datos.empresas); vouchers = vouchers.concat(manuales); } catch (e) { console.warn('Pagos manuales: ' + e.message); }
   var dec = HCO_leerDecisiones_(ss);
