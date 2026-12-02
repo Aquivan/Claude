@@ -10,7 +10,15 @@
   button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}
   button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
   #est{font-size:12px;color:#6b7280;padding:4px 8px}
-  .marco{overflow:auto;max-height:calc(100vh - 90px)}
+  .barra2{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--ln)}
+  .barra2 span{flex:1;font-size:12px;color:#6b7280}
+  .barra2 button{padding:6px 9px;font-size:13px}
+  td.img{text-align:center;padding:2px}
+  td.img img{max-height:44px;max-width:104px;display:block;margin:auto;border-radius:4px}
+  td.on{outline:2px solid var(--ac)}
+  #ver{display:none;position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.88);color:#ddd;text-align:center;font-size:12px}
+  #ver img{max-width:100%;max-height:92vh;margin-top:2vh}
+  .marco{overflow:auto;max-height:calc(100vh - 130px)}
   table{border-collapse:collapse}
   th{position:sticky;top:0;background:var(--hd);font-weight:normal;font-size:12px;color:#6b7280;border:1px solid var(--ln);padding:2px;z-index:2}
   th.f{position:sticky;left:0;z-index:2;min-width:28px}
@@ -19,30 +27,63 @@
   td input:focus{outline:2px solid var(--ac);background:rgba(138,180,248,.12)}
 </style></head>
 <body>
-<div class="barra"><b id="tit">📝 Libreta</b><button class="sec" onclick="masFilas()">+ filas</button><button id="g" onclick="guardar()">💾 Guardar</button></div>
+<div class="barra"><b id="tit">📝 Libreta</b><button class="sec" onclick="abrirSheets()" title="Abrir en Google Sheets">🔗 Sheets</button><button id="g" onclick="guardar()">💾 Guardar</button></div>
+<div class="barra2"><span id="sel">Toque una celda</span><button class="sec" onclick="foto()">📷 Imagen</button><button class="sec" id="qi" onclick="quitarImg()" style="display:none">🗑 Quitar</button><button class="sec" onclick="masFilas()">+ filas</button></div>
+<input type="file" id="arch" accept="image/*" style="display:none" onchange="subir(this.files[0])">
+<div id="ver" onclick="this.style.display='none'"><img id="grande"><div>Toque para cerrar</div></div>
 <div id="est">Cargando…</div>
 <div class="marco"><table id="t"></table></div>
 <script>
-var TK = <?= JSON.stringify(TK) ?>, datos = [], cambios = false;
+var TK = <?= JSON.stringify(TK) ?>, datos = [], imgs = {}, sheets = '', cambios = false, selF = -1, selC = -1;
 try { Telegram.WebApp.ready(); Telegram.WebApp.expand(); } catch (e) {}
 function letra(n){var s='';n++;while(n>0){var m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;}
+function esc(v){return String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function pintar(){
   var nc = datos[0].length, h = '<tr><th class="f"></th>';
   for (var c=0;c<nc;c++) h += '<th>'+letra(c)+'</th>';
   h += '</tr>';
-  datos.forEach(function(r,i){ h += '<tr><th class="f">'+(i+1)+'</th>'; r.forEach(function(v,c){ h += '<td><input data-f="'+i+'" data-c="'+c+'" value="'+String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'"></td>'; }); h += '</tr>'; });
+  datos.forEach(function(r,i){ h += '<tr><th class="f">'+(i+1)+'</th>'; r.forEach(function(v,c){
+    var im = imgs[i+','+c];
+    h += im ? '<td class="img" data-f="'+i+'" data-c="'+c+'"><img src="'+im.mini+'" onclick="verImg('+i+','+c+')"></td>'
+            : '<td data-f="'+i+'" data-c="'+c+'"><input data-f="'+i+'" data-c="'+c+'" value="'+esc(v)+'"></td>'; }); h += '</tr>'; });
   document.getElementById('t').innerHTML = h;
 }
+function marcar(f,c){ selF=f; selC=c; document.querySelectorAll('td.on').forEach(function(x){x.classList.remove('on');});
+  var td=document.querySelector('td[data-f="'+f+'"][data-c="'+c+'"]'); if(td) td.classList.add('on');
+  document.getElementById('sel').textContent='Celda '+letra(c)+(f+1)+(imgs[f+','+c]?' · con imagen':'');
+  document.getElementById('qi').style.display=imgs[f+','+c]?'':'none'; }
+document.addEventListener('focusin', function(e){ var x=e.target; if (x.dataset && x.dataset.f!=null) marcar(+x.dataset.f,+x.dataset.c); });
+document.addEventListener('click', function(e){ var td=e.target.closest && e.target.closest('td'); if (td && td.dataset.f!=null) marcar(+td.dataset.f,+td.dataset.c); });
 document.addEventListener('input', function(e){ var x=e.target; if (x.dataset && x.dataset.f!=null){ datos[+x.dataset.f][+x.dataset.c]=x.value; cambios=true; est('✏️ Cambios sin guardar'); } });
 function est(t){ document.getElementById('est').textContent = t; }
 function masFilas(){ var nc=datos[0].length; for (var i=0;i<10;i++){ var r=[]; for (var c=0;c<nc;c++) r.push(''); datos.push(r);} pintar(); }
-function guardar(){
+function guardar(cb){
   var b=document.getElementById('g'); b.disabled=true; est('💾 Guardando…');
-  google.script.run.withSuccessHandler(function(c){ b.disabled=false; cambios=false; est('✅ Guardado '+c+' (en su hoja de Google)'); try{Telegram.WebApp.HapticFeedback.notificationOccurred('success');}catch(e){} })
+  google.script.run.withSuccessHandler(function(c){ b.disabled=false; cambios=false; est('✅ Guardado '+c+' (en su hoja de Google)'); try{Telegram.WebApp.HapticFeedback.notificationOccurred('success');}catch(e){} if(cb)cb(); })
     .withFailureHandler(function(e){ b.disabled=false; est('❌ '+e.message); }).TGL_guardar(TK, datos);
 }
+function foto(){ if (selF<0){ est('Primero toque la celda donde va la imagen.'); return; } document.getElementById('arch').value=''; document.getElementById('arch').click(); }
+// la foto se achica en el teléfono (máx. 1280 px, JPEG) antes de subirla: más rápida y liviana
+function subir(file){
+  if(!file) return; est('📷 Preparando la imagen…');
+  var rd=new FileReader(); rd.onload=function(){ var im=new Image(); im.onload=function(){
+    var k=Math.min(1, 1280/Math.max(im.width,im.height)), cv=document.createElement('canvas'); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k);
+    cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height); var b64=cv.toDataURL('image/jpeg',0.82).split(',')[1], f=selF, c=selC;
+    est('⬆️ Subiendo la imagen a la celda '+letra(c)+(f+1)+'…');
+    var seguir=function(){ google.script.run.withSuccessHandler(function(r){ imgs[f+','+c]=r; datos[f][c]=''; pintar(); marcar(f,c); est('✅ Imagen guardada en '+letra(c)+(f+1)+' (también en su hoja de Google)'); })
+      .withFailureHandler(function(e){ est('❌ '+e.message); }).TGL_subirImagen(TK, f, c, b64, 'image/jpeg'); };
+    if (cambios) guardar(seguir); else seguir();   // primero lo escrito, para no perderlo
+  }; im.src=rd.result; }; rd.readAsDataURL(file);
+}
+function quitarImg(){ if(selF<0||!imgs[selF+','+selC]) return; var f=selF,c=selC; est('🗑 Quitando…');
+  google.script.run.withSuccessHandler(function(){ delete imgs[f+','+c]; pintar(); marcar(f,c); est('Imagen quitada de '+letra(c)+(f+1)+'.'); })
+    .withFailureHandler(function(e){ est('❌ '+e.message); }).TGL_quitarImagen(TK, f, c); }
+function verImg(f,c){ var im=imgs[f+','+c]; if(!im) return; var v=document.getElementById('ver'), g=document.getElementById('grande'); g.src=im.mini; v.style.display='block';
+  google.script.run.withSuccessHandler(function(u){ g.src=u; }).TGL_verImagen(TK, im.id); }
+function abrirSheets(){ if(!sheets) return; var ir=function(){ try{ Telegram.WebApp.openLink(sheets); }catch(e){ window.open(sheets,'_blank'); } };
+  if (cambios) guardar(ir); else ir(); }
 window.addEventListener('beforeunload', function(e){ if (cambios){ e.preventDefault(); e.returnValue=''; } });
-google.script.run.withSuccessHandler(function(r){ datos=r.datos; document.getElementById('tit').textContent=r.titulo; pintar(); est(r.guardado ? 'Último guardado: '+r.guardado : 'Escriba en las celdas y pulse 💾 Guardar.'); })
+google.script.run.withSuccessHandler(function(r){ datos=r.datos; imgs=r.imgs||{}; sheets=r.sheets||''; document.getElementById('tit').textContent=r.titulo; pintar(); est(r.guardado ? 'Último guardado: '+r.guardado : 'Escriba en las celdas y pulse 💾 Guardar.'); })
   .withFailureHandler(function(e){ est('❌ '+e.message); }).TGL_leer(TK);
 </script>
 </body></html>
