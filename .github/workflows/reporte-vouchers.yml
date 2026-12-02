@@ -57,8 +57,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Herramientas (openpyxl, Pillow, PyMuPDF)
-        run: pip install --quiet "openpyxl==3.1.5" "pillow==11.2.1" "pymupdf==1.26.0"
+      - name: Herramientas (XlsxWriter, Pillow, PyMuPDF)
+        run: pip install --quiet "xlsxwriter==3.2.9" "pillow==11.2.1" "pymupdf==1.26.0"
 
       - name: Armar el Excel y subirlo a Drive
         env:
