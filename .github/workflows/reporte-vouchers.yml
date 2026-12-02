@@ -24,7 +24,7 @@ concurrency:
 jobs:
   reporte:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,11 +58,16 @@ jobs:
           python-version: '3.12'
 
       - name: Herramientas (XlsxWriter, Pillow, PyMuPDF)
-        run: pip install --quiet "xlsxwriter==3.2.9" "pillow==11.2.1" "pymupdf==1.26.0"
+        run: |
+          pip install --quiet "xlsxwriter==3.2.9" "pillow==11.2.1" "pymupdf==1.26.0" "telethon==1.40.0"
+          # cryptg solo acelera el envío de archivos grandes por Telegram: si no se instala, igual funciona
+          pip install --quiet --only-binary=:all: "cryptg==0.5.0.post0" || echo "::warning::Sin cryptg"
 
       - name: Armar el Excel y subirlo a Drive
         env:
           LOTE: ${{ inputs.lote }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: python3 scripts/reporte_vouchers.py
 
       # Si algo falló ANTES de que el robot pudiera avisar (instalación, dirección del bot…), se le avisa igual a la persona.
