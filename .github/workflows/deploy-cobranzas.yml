@@ -145,6 +145,8 @@ jobs:
           m = re.search(r'(\d{4}-\d{2}-\d{2})', dep.get('description') or '')
           dias = (datetime.date.today() - datetime.date.fromisoformat(m.group(1))).days if m else 999
           print('dias=%d' % dias)
+          m2 = re.search(r'· ([0-9a-f]{7,40})', dep.get('description') or '')   # commit que tiene publicado el bot
+          print('sha=' + (m2.group(1) if m2 else ''))
           PY
           cat "$GITHUB_OUTPUT"
           ID=$(grep '^id=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
@@ -165,8 +167,14 @@ jobs:
           ID: ${{ steps.bot.outputs.id }}
           DIAS: ${{ steps.bot.outputs.dias }}
           CAMBIO: ${{ steps.cambios.outputs.bot }}
+          PUBLICADO: ${{ steps.bot.outputs.sha }}
         run: |
-          DESC="Asistente Telegram $(date -u +%Y-%m-%d)"
+          DESC="Asistente Telegram $(date -u +%Y-%m-%d) · ${GITHUB_SHA:0:12}"
+          # ⚠️ (02/12/2026) se compara con el commit que el bot tiene PUBLICADO (anotado en la descripción), no con el push
+          # anterior: si una instalación quedó trabada o falló, sus cambios del bot igual se publican en la siguiente.
+          if [ -n "$PUBLICADO" ] && git fetch --no-tags --depth=1 origin "$PUBLICADO" 2>/dev/null; then
+            if git diff --name-only "$PUBLICADO" HEAD | grep -qE '^cobranzas/(telegram/|AnalistaIA\.js|AnalistaAdjuntos\.js|ChatIA\.js|IACliente\.js|appsscript\.json|Mesa\.js|MesaVista\.html|AsistenteVouchers\.js|VcoCopias\.js)'; then CAMBIO=si; else CAMBIO=no; fi
+          elif [ -n "$ID" ]; then CAMBIO=si; fi   # sin anotación (versiones de antes): se publica, y desde ahí queda anotado
           if [ -n "$ID" ] && [ "$CAMBIO" != "si" ] && [ "${DIAS:-999}" -lt 3 ] && [ "${{ inputs.accion }}" != "publicar-bot" ]; then
             echo "El bot no cambió y su versión publicada tiene ${DIAS} día(s): no se gasta otra versión."
             exit 0
