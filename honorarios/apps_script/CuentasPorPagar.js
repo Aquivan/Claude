@@ -498,7 +498,7 @@ function HCP_leerConstancia(nombre, mime, base64) {
       var x = porRuc[it.ruc];
       if (!x) return;
       it.enLista = x.estado + (x.orden ? ' · orden ' + x.orden : '');
-      if (!it.orden && x.orden) it.orden = x.orden;
+      if (!it.orden && x.orden && /^✅/.test(x.estado)) it.orden = x.orden;   // un N° «no encontrado» no se vuelve a proponer
       if (!it.nombre) it.nombre = x.nombre;
     });
   } catch (e) {}
