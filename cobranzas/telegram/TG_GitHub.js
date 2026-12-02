@@ -296,6 +296,7 @@ function TG_confirmarDescarga_(ctx, acc, op) {
   var cfg = TG_cfg_(ctx.ss);
   var p = TG_PROYECTOS_[acc.proyecto];
   var inputs = p.inputs(acc);
+  try { if (TGSD_tg_(ctx, acc)) return; } catch (eSD) { console.warn('SIRE directo: ' + eSD.message); }   // ⚡ sin GitHub (TG_SireDirecto.js)
   try {
     if (acc.proyecto === 'detracciones') TG_detPedir_(inputs);   // va por la hoja de Detracciones (pone la llave)
     else if (acc.proyecto === 'notificaciones') TG_notPedir_(cfg, inputs);   // va por la hoja de Notificaciones (pone la llave)
