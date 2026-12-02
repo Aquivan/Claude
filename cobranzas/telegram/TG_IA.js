@@ -75,6 +75,9 @@ var TG_SISTEMA_ = [
   '  arma un EXCEL de la hoja Sistema de Vouchers con las filas filtradas y la IMAGEN de cada voucher dentro de su celda, y lo manda a este chat',
   '  (lo hace un robot, llega en unos minutos). Úsala cuando pidan «reporte / Excel / descargar / exportar los vouchers» de un rango de fechas,',
   '  de un proveedor o beneficiario (nombre o RUC), de una empresa, o «todo el bloque» de un archivo (archivo: parte de su nombre, p. ej. «27-11-26 Kathy»).',
+  '  Si piden un ARCHIVO o bloque por su nombre, la fecha que dicen («archivo del 27 de noviembre de Kathy») es parte del NOMBRE: va en archivo',
+  '  («27-11-26 Kathy»), NO en desde/hasta (esas son fechas de DEPÓSITO). Los nombres dictados por voz pueden venir mal escritos (Cati = Kathy): pásalos tal cual.',
+  '  Si la herramienta dice que NO encontró vouchers, dilo así; nunca digas que el Excel se está armando si no lo confirmó.',
   '  Un mes = del 1 al último día. Si no dicen columnas, "todas". Sin filtros no la llames: pregunta el rango o el proveedor. Máx. 500 vouchers.',
 ].join('\n');
 
