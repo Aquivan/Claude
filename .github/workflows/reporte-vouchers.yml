@@ -62,6 +62,7 @@ jobs:
           pip install --quiet "xlsxwriter==3.2.9" "pillow==11.2.1" "pymupdf==1.26.0" "telethon==1.40.0"
           # cryptg solo acelera el envío de archivos grandes por Telegram: si no se instala, igual funciona
           pip install --quiet --only-binary=:all: "cryptg==0.5.0.post0" || echo "::warning::Sin cryptg"
+          pip install --quiet --only-binary=:all: "pillow-heif==0.22.0" || echo "::warning::Sin pillow-heif (fotos HEIC)"
 
       - name: Armar el Excel y subirlo a Drive
         env:

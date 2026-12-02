@@ -408,11 +408,16 @@ function HCO_urlsArchivos_(recibos) {
   var lista = todas.filter(function (n) { return !nombres[n]; });
   for (var i = 0; i < lista.length; i += 25) {
     if (Date.now() - HCO_T0_ > 250000) { console.warn('Enlaces a vouchers: sin tiempo, quedan ' + (lista.length - i)); break; }
-    var q = lista.slice(i, i + 25).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
-    try {
-      var it = DriveApp.searchFiles('(' + q + ') and trashed = false');
-      while (it.hasNext()) { var f = it.next(); if (!nombres[f.getName()]) { nombres[f.getName()] = f.getUrl(); guardadas[llave(f.getName())] = f.getUrl(); } }
-    } catch (e) { console.warn('Archivos de vouchers: ' + e.message); }
+    (function buscar(grupo) {   // si la tanda falla (consulta larga o nombre raro) se parte en mitades: no se pierden las 25
+      var q = grupo.map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
+      try {
+        var it = DriveApp.searchFiles('(' + q + ') and trashed = false');
+        while (it.hasNext()) { var f = it.next(); if (!nombres[f.getName()]) { nombres[f.getName()] = f.getUrl(); guardadas[llave(f.getName())] = f.getUrl(); } }
+      } catch (e) {
+        if (grupo.length > 1 && Date.now() - HCO_T0_ < 250000) { var m = Math.ceil(grupo.length / 2); buscar(grupo.slice(0, m)); buscar(grupo.slice(m)); }
+        else console.warn('Archivos de vouchers: ' + e.message);
+      }
+    })(lista.slice(i, i + 25));
   }
   try { if (Object.keys(guardadas).length) cache.putAll(guardadas, 21600); } catch (e) {}
   recibos.forEach(function (rc) { var v = rc.pagos[0]; if (v && !v.manual && nombres[v.archivo]) { v.urlFila = v.urlFila || v.url; v.url = nombres[v.archivo]; v.esArchivo = true; } });

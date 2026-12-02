@@ -62,7 +62,16 @@ def imagen_de(token, info, cache):
     fid = info["id"]
     datos = cache.get(fid)
     if datos is None:
-        datos, _ = drive(token, "GET", "https://www.googleapis.com/drive/v3/files/%s?alt=media&supportsAllDrives=true" % fid)
+        url = "https://www.googleapis.com/drive/v3/files/%s?alt=media&supportsAllDrives=true" % fid
+        for intento in range(5):   # Drive frena si se le pide mucho a la vez (403/429) o falla a ratos (5xx): se reintenta
+            try:
+                datos, _ = drive(token, "GET", url)
+                break
+            except Exception as e:  # noqa: BLE001
+                codigo = getattr(e, "code", 0)
+                if intento == 4 or (codigo and codigo not in (403, 408, 429, 500, 502, 503, 504)):
+                    raise
+                time.sleep(2 * (intento + 1))
         if "pdf" in (info.get("mime") or "").lower():   # un PDF suele tener varios vouchers: se guarda para las otras páginas
             cache[fid] = datos
     if "pdf" in (info.get("mime") or "").lower() or datos[:4] == b"%PDF":
@@ -72,6 +81,11 @@ def imagen_de(token, info, cache):
         pix = doc[pag].get_pixmap(dpi=90)
         im = Image.open(io.BytesIO(pix.tobytes("png")))
     else:
+        try:   # fotos HEIC de iPhone
+            import pillow_heif
+            pillow_heif.register_heif_opener()
+        except Exception:  # noqa: BLE001
+            pass
         im = Image.open(io.BytesIO(datos))
     im = im.convert("RGB")
     im.thumbnail((900, 900))
@@ -93,7 +107,7 @@ def armar_excel(d, token, ruta):
     ws.write_row(0, 0, cols, cab)
     ws.freeze_panes(1, 0)
     i_img = d.get("iImg", -1)
-    cache, n_img, t0 = {}, 0, time.time()
+    cache, n_img, t0, sin_img = {}, 0, time.time(), []
     # ⚡ las imágenes se preparan de 8 en 8 (bajar de Drive + achicar) antes de escribir el Excel
     listas = {}
     if i_img >= 0:
@@ -102,6 +116,8 @@ def armar_excel(d, token, ruta):
             info = d["imgs"][k] if k < len(d["imgs"]) else None
             if not info:
                 return k, None
+            if info.get("falta"):   # el bot no encontró el archivo en Drive: se dice en la celda (no queda vacía)
+                return k, Exception(info["falta"])
             try:
                 return k, imagen_de(token, info, cache)
             except Exception as e:  # noqa: BLE001
@@ -135,7 +151,8 @@ def armar_excel(d, token, ruta):
         b = listas.get(k)
         if i_img >= 0 and b is not None:
             if isinstance(b, Exception):
-                ws.write(r, i_img, "(sin imagen: %s)" % str(b)[:60])
+                ws.write(r, i_img, "(sin imagen: %s)" % str(b)[:120])
+                sin_img.append(str(b)[:80])
             else:
                 ws.embed_image(r, i_img, "voucher_%d.jpg" % (k + 1), {"image_data": io.BytesIO(b)})
                 n_img += 1
@@ -146,6 +163,10 @@ def armar_excel(d, token, ruta):
         ws.set_column(j, j, 14 if j == i_img else min(45, max(10, len(str(nombre)) + 2, max(largos) * 0.9)))
     ws.autofilter(0, 0, len(d["filas"]), len(cols) - 1)
     wb.close()
+    if sin_img:   # 🩺 resumen de por qué faltan imágenes (sin nombres de archivos en el registro público)
+        from collections import Counter
+        motivos = Counter("no está en Drive" if "no encontré" in m else ("sin archivo" if "no dice" in m else m.split(":")[0][:40]) for m in sin_img)
+        print("Sin imagen: %d · %s" % (len(sin_img), " · ".join("%s: %d" % kv for kv in motivos.most_common(6))))
     return n_img
 
 
