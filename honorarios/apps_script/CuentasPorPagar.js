@@ -323,14 +323,31 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
     var ruc = String(v[i][c('RUC emisor') - 1] || '').replace(/\D/g, ''), orden = String(v[i][c('N° de orden (Form. 1609)') - 1] || '').replace(/\D/g, '');
     var est = String(v[i][c('Estado') - 1] || '');
     if (ruc.length !== 11 || !orden) continue;
-    if (!todo && /^(✅|❌)/.test(est) && v[i][c('Verificado el') - 1]) continue;   // ya confirmada
+    var hayOtra = /📝 otra solicitud: orden \d{4,11}(?! \()/.test(String(v[i][c('Nota') - 1] || ''));
+    if (!todo && !hayOtra && /^(✅|❌)/.test(est) && v[i][c('Verificado el') - 1]) continue;   // ya confirmada (y sin otra solicitud por revisar)
     if (Date.now() - t0 > (limiteMs || 240000)) { pend++; continue; }
     try {
       var r = HCP_consultarSunat_(ruc, orden), fila = i + 4;
+      // ✅ principal autorizada y hay «📝 otra solicitud» sin revisar: se consulta; si también está autorizada y es del MISMO
+      // año, queda como principal la MÁS ANTIGUA (rige desde antes) y la otra en la Nota con su fecha y número
+      if (/^✅/.test(r.estado)) {
+        var notaA = String(v[i][c('Nota') - 1] || ''), pend2 = (notaA.match(/📝 otra solicitud: orden (\d{4,11})(?! \()/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
+        pend2.forEach(function (o2) {
+          if (o2 === orden) return;
+          var rb = HCP_consultarSunat_(ruc, o2), f = function (d) { return d instanceof Date ? Utilities.formatDate(d, 'America/Lima', 'dd/MM/yyyy') : '?'; };
+          var etiqueta = /^✅/.test(rb.estado) ? 'autorizada, vigente desde ' + f(rb.desde) + (rb.ejercicio ? ', año ' + rb.ejercicio : '') : rb.estado.replace(/^\S+\s*/, '');
+          if (/^✅/.test(rb.estado) && rb.ejercicio === r.ejercicio && rb.desde instanceof Date && r.desde instanceof Date && rb.desde < r.desde) {
+            notaA = notaA.replace('📝 otra solicitud: orden ' + o2, '📝 otra solicitud: orden ' + orden + ' (autorizada, vigente desde ' + f(r.desde) + ')');
+            h.getRange(fila, c('N° de orden (Form. 1609)')).setNumberFormat('@').setValue(o2);
+            orden = o2; r = rb;
+          } else notaA = notaA.replace('📝 otra solicitud: orden ' + o2, '📝 otra solicitud: orden ' + o2 + ' (' + etiqueta + ')');
+        });
+        if (pend2.length) h.getRange(fila, c('Nota')).setValue(notaA);
+      }
       // ¿presentó el 1609 más de una vez? (Nota «📝 otra solicitud: orden N»): si la principal no está autorizada se
       // prueban las otras; si una está autorizada pasa a ser la principal y la anterior queda en la Nota
       if (!/^✅/.test(r.estado)) {
-        var notaTxt = String(v[i][c('Nota') - 1] || ''), otras = (notaTxt.match(/orden (\d{4,11})/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
+        var notaTxt = String(v[i][c('Nota') - 1] || ''), otras = (notaTxt.match(/otra solicitud: orden (\d{4,11})/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
         for (var k = 0; k < otras.length; k++) {
           if (otras[k] === orden) continue;
           var r2 = HCP_consultarSunat_(ruc, otras[k]);
@@ -647,8 +664,16 @@ function HCP_agregarSuspensionesSeguro_(lista) {
     // estaba y el nuevo queda en la Nota («📝 otra solicitud: orden N»): al verificar, si el principal no está autorizado,
     // se prueba también ese y se queda el que SUNAT autorice.
     var previo = String(h.getRange(fila, cO).getValue() || '').replace(/\D/g, '');
+    var cEst = enc.indexOf('Estado') + 1, estPrev = String(h.getRange(fila, cEst).getValue() || '');
     if (orden && !previo) h.getRange(fila, cO).setNumberFormat('@').setValue(orden);
-    else if (orden && previo !== orden) {
+    else if (orden && previo !== orden && !/^✅/.test(estPrev)) {
+      // el anterior NO está autorizado (no encontrado, rechazado, sin verificar): se reemplaza y queda anotado
+      var notaR = String(h.getRange(fila, cN).getDisplayValue() || '');
+      h.getRange(fila, cO).setNumberFormat('@').setValue(orden);
+      h.getRange(fila, cEst).setValue('⏳ Por verificar');
+      h.getRange(fila, enc.indexOf('Verificado el') + 1).setValue('');
+      h.getRange(fila, cN).setValue((notaR ? notaR + ' · ' : '') + '↩️ reemplazado: orden ' + previo + ' (' + (estPrev.replace(/^\S+\s*/, '') || 'sin verificar') + ')');
+    } else if (orden && previo !== orden) {
       var nota = String(h.getRange(fila, cN).getDisplayValue() || '');
       if (nota.indexOf('orden ' + orden) < 0) h.getRange(fila, cN).setValue((nota ? nota + ' · ' : '') + '📝 otra solicitud: orden ' + orden);
     }
