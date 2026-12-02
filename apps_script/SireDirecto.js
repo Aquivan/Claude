@@ -81,7 +81,13 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
     var pedir = function (m) { return m === 'oficial' ? SDIR_pedirOficial_(token, periodo, tipo) : SDIR_pedirPropuesta_(token, periodo, tipo); };
     try {
       ticket = SDIR_pedirORetomar_(function () { return pedir(modo); }); paso('🎫 Pedido a SUNAT (ticket ' + ticket + ')');
-      archivos = SDIR_esperar_(token, ticket, periodo, t0);
+      try { archivos = SDIR_esperar_(token, ticket, periodo, t0); }
+      catch (eT) {   // ticket «procesado con errores» (Anexo III, 03): se pide UNO nuevo; si vuelve a fallar → pendiente (abajo)
+        if (String(eT.message).indexOf('SUNAT_TICKET_ERROR') < 0) throw eT;
+        paso('⚠️ SUNAT procesó el pedido con errores: se pide otro');
+        ticket = SDIR_pedirORetomar_(function () { return pedir(modo); }); paso('🎫 Nuevo pedido a SUNAT (ticket ' + ticket + ')');
+        archivos = SDIR_esperar_(token, ticket, periodo, t0);
+      }
     } catch (e) {
       if (!SDIR_sinComprobantes_(e)) throw e;
       if (modo === 'oficial') {
@@ -112,6 +118,10 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
       paso('⏱ SUNAT generó el nuevo reporte');
       try { bajados = archivos.map(function (a) { return { a: a, b: SDIR_bajarArchivo_(token, a, libro) }; }); }
       catch (eB2) {
+        // ⚠️ (02/12/2026) Solo el «error 500» cuenta como señal de registro vacío; si SUNAT manda una página de
+        // mantenimiento o no responde, NO es vacío: queda pendiente (no se pierden comprobantes).
+        var senal = function (x) { return /HTTP 500|0 bytes/.test(String(x && x.message || x)); };   // las dos veces
+        if (!senal(eB) || !senal(eB2)) throw new Error('SUNAT_CAIDO: ' + String(eB2.message || eB2));
         // Dos reportes «terminados» al instante y ninguno entrega su archivo: es lo que hace SUNAT cuando el registro
         // está VACÍO (p. ej. un mes sin ventas: a veces da el archivo con solo los títulos, a veces error 500).
         paso('ℹ️ SUNAT tampoco entregó el nuevo archivo');
@@ -159,6 +169,11 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
     console.log('Prueba SIRE directa ' + ruc + ' ' + tipo + ' ' + periodo + ': ' + JSON.stringify({ total: res.total, modo: modo, filas: filas, zip: zipMetodo, pasos: pasos }));
     return res;
   } catch (e) {
+    if (/SUNAT_CAIDO|SUNAT_TICKET_ERROR/.test(String(e && e.message))) {   // ⏳ SUNAT caída o en mantenimiento: no es error de datos
+      paso('⏳ SUNAT no responde bien');
+      return { ok: false, pendiente: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000),
+        aviso: 'SUNAT no responde o está en mantenimiento (' + String(e.message).replace(/SUNAT_(CAIDO|TICKET_ERROR): /, '').slice(0, 150) + '). Pruebe de nuevo en un rato.' };
+    }
     paso('❌ Error');
     console.warn('Prueba SIRE directa ' + ruc + ' ' + tipo + ' ' + periodo + ': ' + (e && e.message || e));
     return { ok: false, error: String(e && e.message || e).slice(0, 700), pasos: pasos, total: Math.round((Date.now() - t0) / 1000) };
@@ -209,7 +224,11 @@ function SDIR_token_(ruc, c) {
         payload: { grant_type: 'password', scope: 'https://api-sire.sunat.gob.pe', client_id: c.id, client_secret: c.s, username: ruc + SDIR_usuario_(ruc, c.u), password: c.c } });
     } catch (e) { ultimo = 'red: ' + e.message; Utilities.sleep(i * 3000); continue; }
     var cod = r.getResponseCode(), t = r.getContentText();
-    if (cod === 200) { var d = JSON.parse(t); if (d.access_token) return d.access_token; ultimo = 'sin access_token'; }
+    if (cod === 200) {
+      var d = null; try { d = JSON.parse(t); } catch (eJ) { ultimo = 'respondió una página web en vez de datos (posible mantenimiento)'; }
+      if (d && d.access_token) return d.access_token;
+      if (d) ultimo = 'sin access_token';
+    }
     else if (cod === 400 || cod === 401) throw new Error(/autenticacion del usuario|access_denied/i.test(t)
       ? 'SUNAT no aceptó el USUARIO SOL o la CLAVE SOL de esta empresa (el client_id sí lo reconoció). Revise: el usuario es solo el usuario SOL (sin el RUC delante), la clave SOL es la vigente y ese usuario es de la empresa ' + ruc + ' y tiene acceso al SIRE. Corríjalo con 🔑 Cambiar credenciales.'
       : /client|invalid_client|unauthorized_client/i.test(t)
@@ -218,7 +237,7 @@ function SDIR_token_(ruc, c) {
     else ultimo = 'HTTP ' + cod + ': ' + t.slice(0, 200);
     Utilities.sleep(i * 3000);
   }
-  throw new Error('No se pudo obtener el token de SUNAT: ' + ultimo);
+  throw new Error('SUNAT_CAIDO: no se pudo obtener el permiso (token) de SUNAT: ' + ultimo);
 }
 
 /** Usuario SOL sin espacios, en mayúsculas y sin el RUC delante (si se escribió «20999000201USUARIO», queda «USUARIO»). */
@@ -228,10 +247,10 @@ function SDIR_usuario_(ruc, u) {
 }
 
 /** GET a la API SIRE con los mismos reintentos que sire_client.py (429 y 5xx). Devuelve la respuesta. */
-function SDIR_get_(url, params, token, accept) {
+function SDIR_get_(url, params, token, accept, intentos) {
   var qs = Object.keys(params || {}).filter(function (k) { return params[k] != null; }).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
   var u = url + (qs ? '?' + qs : ''), ultimo = '';
-  for (var i = 1; i <= 4; i++) {
+  for (var i = 1; i <= (intentos || 4); i++) {
     var r;
     try { r = UrlFetchApp.fetch(u, { method: 'get', muteHttpExceptions: true, headers: { 'Content-Type': 'application/json', Accept: accept || 'application/json', Authorization: 'Bearer ' + token } }); }
     catch (e) { ultimo = 'red: ' + e.message; Utilities.sleep(i * 3000); continue; }
@@ -244,9 +263,17 @@ function SDIR_get_(url, params, token, accept) {
     if (cod >= 500) { ultimo = 'HTTP ' + cod; Utilities.sleep(i * 3000); continue; }
     throw new Error('Error SUNAT ' + cod + ': ' + r.getContentText().slice(0, 500));
   }
-  throw new Error('SUNAT no respondió tras 4 intentos (' + ultimo + ').');
+  throw new Error('SUNAT_CAIDO: SUNAT no respondió tras ' + (intentos || 4) + ' intentos (' + ultimo + ').');
 }
-function SDIR_json_(url, params, token) { return JSON.parse(SDIR_get_(url, params, token).getContentText()); }
+function SDIR_json_(url, params, token) {
+  var t = SDIR_get_(url, params, token).getContentText();
+  try { return JSON.parse(t); } catch (e) { throw new Error('SUNAT_CAIDO: SUNAT no respondió datos (posible mantenimiento): ' + t.slice(0, 80)); }
+}
+/** numTicket; si no viene, el texto de SUNAT va en el error (ahí puede estar el 1070/1815 de «sin comprobantes»). */
+function SDIR_tk_(d) {
+  if (d && d.numTicket) return d.numTicket;
+  throw new Error('Error SUNAT sin ticket en la respuesta: ' + JSON.stringify(d).slice(0, 400));
+}
 
 /** ¿Mes sin movimiento? Resumen oficial de la propuesta (y del registro si está presentado): 422 con 1070 = sin comprobantes.
  * → true (todos 1070) · false (hay resumen) · null (no se sabe: sigue lo normal). Igual que sin_movimiento() de sire_client.py. */
@@ -271,14 +298,14 @@ function SDIR_presentado_(token, periodo, libro) {
   return /^presentado/i.test(est.trim());
 }
 function SDIR_pedirPropuesta_(token, periodo, tipo) {
-  if (tipo === 'venta') return SDIR_json_(SDIR_BASE_ + '/rvie/propuesta/web/propuesta/' + periodo + '/exportapropuesta', { codTipoArchivo: '0' }, token).numTicket;
-  return SDIR_json_(SDIR_BASE_ + '/rce/propuesta/web/propuesta/' + periodo + '/exportacioncomprobantepropuesta', { codTipoArchivo: '0', codOrigenEnvio: '2' }, token).numTicket;
+  if (tipo === 'venta') return SDIR_tk_(SDIR_json_(SDIR_BASE_ + '/rvie/propuesta/web/propuesta/' + periodo + '/exportapropuesta', { codTipoArchivo: '0' }, token));
+  return SDIR_tk_(SDIR_json_(SDIR_BASE_ + '/rce/propuesta/web/propuesta/' + periodo + '/exportacioncomprobantepropuesta', { codTipoArchivo: '0', codOrigenEnvio: '2' }, token));
 }
 function SDIR_pedirOficial_(token, periodo, tipo) {
-  if (tipo === 'venta') return SDIR_json_(SDIR_BASE_ + '/rvierce/gestionlibro/web/registroslibros/descarga',
-    { perTributario: periodo, codOrigenEnvio: '2', codTipoArchivo: '0', codProceso: '23', codLibro: SDIR_LIBRO_.venta }, token).numTicket;
-  return SDIR_json_(SDIR_BASE_ + '/rce/ajustesposteriores/web/ajustesposteriores/' + periodo + '/solicitardescarga',
-    { codTipoArchivo: '0', codMoneda: 'PEN', codProceso: '70', codOrigen: '2', lisPeriodos: periodo }, token).numTicket;
+  if (tipo === 'venta') return SDIR_tk_(SDIR_json_(SDIR_BASE_ + '/rvierce/gestionlibro/web/registroslibros/descarga',
+    { perTributario: periodo, codOrigenEnvio: '2', codTipoArchivo: '0', codProceso: '23', codLibro: SDIR_LIBRO_.venta }, token));
+  return SDIR_tk_(SDIR_json_(SDIR_BASE_ + '/rce/ajustesposteriores/web/ajustesposteriores/' + periodo + '/solicitardescarga',
+    { codTipoArchivo: '0', codMoneda: 'PEN', codProceso: '70', codOrigen: '2', lisPeriodos: periodo }, token));
 }
 /** SUNAT solo deja un pedido en curso por libro: si responde 42209 con «Ticket: N», se espera ese. */
 function SDIR_pedirORetomar_(pedir) {
@@ -303,7 +330,7 @@ function SDIR_esperar_(token, ticket, periodo, t0) {
     SDIR_avance_('⏳ Esperando a SUNAT (ticket ' + ticket + '): ' + (est || 'en proceso') + ' · ' + Math.round((Date.now() - t0) / 1000) + ' s');
     if (reg) {
       var det = reg.detalleTicket || {}, desc = ((det.desEstadoEnvio || '') + ' ' + (reg.desEstadoProceso || '')).toLowerCase();
-      if (desc.indexOf('error') >= 0) throw new Error('SUNAT reportó error en el ticket ' + ticket + ': ' + JSON.stringify(reg).slice(0, 400));
+      if (desc.indexOf('error') >= 0) throw new Error('SUNAT_TICKET_ERROR: SUNAT reportó «procesado con errores» en el ticket ' + ticket + ': ' + JSON.stringify(reg).slice(0, 300));
       if (desc.indexOf('terminado') >= 0) {
         return (reg.archivoReporte || det.archivoReporte || []).filter(function (a) { return a.nomArchivoReporte; }).map(function (a) {
           return { nombre: a.nomArchivoReporte, codTipoArchivo: a.codTipoAchivoReporte || a.codTipoArchivoReporte, perTributario: reg.perTributario || periodo, codProceso: reg.codProceso, numTicket: reg.numTicket || ticket };
@@ -320,9 +347,11 @@ function SDIR_bajarArchivo_(token, a, libro) {
   var ultimo = '';
   for (var i = 0; i < 2; i++) {   // corto: si no sale, conviene más pedir un reporte nuevo que seguir insistiendo
     try {
-      var b = SDIR_get_(SDIR_BASE_ + '/rvierce/gestionprocesosmasivos/web/masivo/archivoreporte', params, token, '*/*').getBlob();
-      if (b.getBytes().length) return b;
-      ultimo = 'archivo vacío (0 bytes)';
+      var b = SDIR_get_(SDIR_BASE_ + '/rvierce/gestionprocesosmasivos/web/masivo/archivoreporte', params, token, '*/*', 2).getBlob();
+      var ini = b.getBytes().slice(0, 15).map(function (x) { return String.fromCharCode(x < 0 ? x + 256 : x); }).join('').replace(/^\s+/, '').toLowerCase();
+      if (/^<(!doctype|html)/.test(ini)) ultimo = 'SUNAT devolvió una página web en vez del archivo (error o mantenimiento)';
+      else if (b.getBytes().length) return b;
+      else ultimo = 'archivo vacío (0 bytes)';
     } catch (e) { ultimo = e.message; }
     if (i < 1) Utilities.sleep(5000);
   }
