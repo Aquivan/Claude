@@ -352,6 +352,25 @@ def _pedir_o_retomar(pedir):
         return num
 
 
+def sin_movimiento(token, periodo, cod_libro, presentado):
+    """Pregunta a SUNAT si el periodo tiene comprobantes SIN pedir el reporte (sin ticket): servicio oficial «descargar
+    resumen» (manual SIRE Ventas v30 5.20 / Compras v28): GET .../rvierce/resumen/web/resumencomprobantes/{periodo}/
+    {codTipoResumen}/{codTipoArchivo}/exporta?codLibro=... — si no hay comprobantes responde 422 con el error
+    1070 «No se ha encontrado informacion de comprobantes de pago en Periodo Seleccionado».
+    Se mira el resumen de la propuesta (1) y, si el periodo esta presentado, tambien el del registro (4).
+    -> True (seguro que esta vacio: TODOS responden 1070) · False (hay resumen) · None (no se sabe: sigue lo normal)."""
+    for cod_resumen in (["1", "4"] if presentado else ["1"]):
+        url = f"{SIRE_BASE}/rvierce/resumen/web/resumencomprobantes/{periodo}/{cod_resumen}/0/exporta"
+        try:
+            sire_get(url, {"codLibro": cod_libro}, token, accept="*/*", intentos=1).read()
+            return False
+        except RuntimeError as e:
+            if re.search(r"(?<!\d)1070(?!\d)", str(e)) and "Error SUNAT 422" in str(e):
+                continue
+            return None
+    return True
+
+
 def _descargar_periodo_una_vez(token, periodo, tipo, formato="txt"):
     cod_tipo_archivo = "1" if formato == "csv" else "0"
     cod_libro = COD_LIBRO_RVIE if tipo == "venta" else COD_LIBRO_RCE
@@ -394,6 +413,12 @@ def _descargar_periodo_una_vez(token, periodo, tipo, formato="txt"):
     # necesariamente igual a usar_oficial, por el fallback de abajo). None si
     # termino sin archivos (periodo vacio, no hay nada que rotular).
     modo_efectivo = "oficial" if usar_oficial else "propuesta"
+    # ⚡ (02/12/2026) Antes de pedir el reporte (ticket), se pregunta el resumen: si SUNAT confirma «sin comprobantes»
+    # (1070) es un mes SIN MOVIMIENTO y se termina en 1 segundo (antes: ticket «terminado» + archivo con error 500 y ~3 min).
+    if sin_movimiento(token, periodo, cod_libro, usar_oficial):
+        print(f"SIN_MOVIMIENTO: SUNAT confirma en el resumen que no hay comprobantes de {tipo} en {periodo} (error 1070). "
+              "Periodo vacio (0 comprobantes), sin pedir el reporte.")
+        return [], None
     t_ticket = time.time()
     try:
         num_ticket = _pedir_o_retomar(pedir_oficial if usar_oficial else pedir_propuesta)

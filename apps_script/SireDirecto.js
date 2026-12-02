@@ -72,6 +72,11 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
     var token = SDIR_token_(ruc, c); paso('🔑 Token de SUNAT (usuario SOL + API)');
     var presentado = SDIR_presentado_(token, periodo, libro); paso('📋 Estado del periodo: ' + (presentado ? 'presentado' : 'no presentado (propuesta)'));
 
+    // ⚡ (02/12/2026) Mes SIN MOVIMIENTO: el resumen oficial (manual SIRE 5.20) responde 1070 sin pedir el reporte → 0 al toque.
+    if (SDIR_sinMovimiento_(token, periodo, libro, presentado) === true) {
+      paso('📭 Sin movimiento (SUNAT: error 1070 en el resumen)');
+      return { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: 'vacío', filas: 0, aviso: 'SUNAT confirma que no hay comprobantes en ' + periodo + ' (sin movimiento).' };
+    }
     var modo = presentado ? 'oficial' : 'propuesta', archivos = null, ticket = '';
     var pedir = function (m) { return m === 'oficial' ? SDIR_pedirOficial_(token, periodo, tipo) : SDIR_pedirPropuesta_(token, periodo, tipo); };
     try {
@@ -239,6 +244,23 @@ function SDIR_get_(url, params, token, accept) {
   throw new Error('SUNAT no respondió tras 4 intentos (' + ultimo + ').');
 }
 function SDIR_json_(url, params, token) { return JSON.parse(SDIR_get_(url, params, token).getContentText()); }
+
+/** ¿Mes sin movimiento? Resumen oficial de la propuesta (y del registro si está presentado): 422 con 1070 = sin comprobantes.
+ * → true (todos 1070) · false (hay resumen) · null (no se sabe: sigue lo normal). Igual que sin_movimiento() de sire_client.py. */
+function SDIR_sinMovimiento_(token, periodo, libro, presentado) {
+  var tipos = presentado ? ['1', '4'] : ['1'];
+  for (var i = 0; i < tipos.length; i++) {
+    var r;
+    try {
+      r = UrlFetchApp.fetch(SDIR_BASE_ + '/rvierce/resumen/web/resumencomprobantes/' + periodo + '/' + tipos[i] + '/0/exporta?codLibro=' + libro,
+        { method: 'get', muteHttpExceptions: true, headers: { 'Content-Type': 'application/json', Accept: '*/*', Authorization: 'Bearer ' + token } });
+    } catch (e) { return null; }
+    var c = r.getResponseCode();
+    if (c === 200) return false;
+    if (!(c === 422 && /(^|\D)1070(\D|$)/.test(r.getContentText()))) return null;
+  }
+  return true;
+}
 
 function SDIR_presentado_(token, periodo, libro) {
   var data = SDIR_json_(SDIR_BASE_ + '/rvierce/padron/web/omisos/' + libro + '/periodos', {}, token), est = '';
