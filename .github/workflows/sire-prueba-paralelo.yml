@@ -41,7 +41,7 @@ jobs:
           sparse-checkout: |
             facturas_descargadas/${{ inputs.ruc }}/resumen.txt
           sparse-checkout-cone-mode: false
-      - name: Entrar con credenciales API (client_id/secret) y pedir XML
+      - name: Camino de Darwin (controlcpe/consultaxml) con credenciales API
         if: inputs.modo == 'api'
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
@@ -50,81 +50,76 @@ jobs:
           SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
           SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
           RUC_PRUEBA: ${{ inputs.ruc }}
+          NIVELES: ${{ inputs.niveles }}
+          POR_NIVEL: ${{ inputs.por_nivel }}
         run: |
           python3 - << 'PYEOF'
-          import base64, csv, json, os, re, time, urllib.parse, urllib.request, urllib.error
+          # Mismo pedido que Darwin IA (capturado el 02/12/2026): token «clientessol» grant password con scope consultaxml;
+          # GET api-cpe/v1/contribuyente/controlcpe/consultaxml/{rucEmisor}-{tipo2}-{serie}-{numero}. Solo mide: no guarda nada
+          # ni muestra datos de facturas (solo cantidades, tiempos y NOMBRES de campos).
+          import csv, json, os, re, time, urllib.parse, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
           ruc = os.environ["RUC_PRUEBA"]
           ids = []
           for f in csv.DictReader(open(f"facturas_descargadas/{ruc}/resumen.txt", encoding="utf-8")):
-              m = re.search(r"/(compra|venta)/\d{6}/oficial/(\d{11}-(01|F7|F8)-[^/]+)-XML\.zip$", f.get("archivo_xml") or "")
-              if m: ids.append(m.group(2) + ("-2" if m.group(1) == "compra" else "-1"))
-          ids = ids[::-1][:3]
-          cid, sec = os.environ["SIRE_CLIENT_ID"], os.environ["SIRE_CLIENT_SECRET"]
-          def token(scope, grant):
-              datos = {"grant_type": grant, "scope": scope, "client_id": cid, "client_secret": sec}
-              if grant == "password":
-                  datos.update(username=os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"], password=os.environ["SUNAT_CLAVE"])
-              url = (f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/" if grant == "password"
-                     else f"https://api-seguridad.sunat.gob.pe/v1/clientesextranet/{cid}/oauth2/token/")
-              try:
-                  with urllib.request.urlopen(urllib.request.Request(url, data=urllib.parse.urlencode(datos).encode(), method="POST",
-                                              headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30) as r:
-                      return json.loads(r.read()).get("access_token"), "ok"
-              except urllib.error.HTTPError as e:
-                  return None, f"HTTP {e.code}: {e.read()[:150].decode('utf-8','replace')}"
-              except Exception as e:
-                  return None, f"error: {str(e)[:100]}"
-          def permisos(tk):   # qué recursos trae el permiso (campo «aud» del token), sin mostrar el token
-              try:
-                  d = json.loads(base64.urlsafe_b64decode(tk.split(".")[1] + "==").decode())
-                  aud = d.get("aud")
-                  aud = json.loads(aud) if isinstance(aud, str) and aud.strip().startswith(("[", "{")) else aud
-                  txt = json.dumps(aud, ensure_ascii=False)
-                  return sorted(set(re.findall(r"api[\w-]*\.sunat\.gob\.pe/v1/contribuyente/([a-z]+)", txt))) or txt[:200]
-              except Exception as e:
-                  return f"(no se pudo leer: {e})"
-          API = "https://api-cpe.sunat.gob.pe/v1/contribuyente/consultacpe/comprobantes"
-          def sondear(tk, metodo, url, cuerpo=None):   # qué responde el servicio (SUNAT suele decir qué campo falta)
+              m = re.search(r"/(compra|venta)/\d{6}/oficial/(\d{11})-(01|F7|F8)-([^/]+)-(\d+)-XML\.zip$", f.get("archivo_xml") or "")
+              if m and m.group(1) == "compra":
+                  ids.append(f"{m.group(2)}-{ {'01':'01','F7':'07','F8':'08'}[m.group(3)] }-{m.group(4)}-{m.group(5)}")
+          ids = ids[::-1]
+          print(f"Facturas de compra con XML ya bajado (para comparar): {len(ids)}")
+          cid = os.environ["SIRE_CLIENT_ID"]
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+          datos = urllib.parse.urlencode({"grant_type": "password", "username": os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"],
+              "password": os.environ["SUNAT_CLAVE"], "client_id": cid, "client_secret": os.environ["SIRE_CLIENT_SECRET"],
+              "scope": "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/consultaxml"}).encode()
+          t = time.time()
+          try:
+              with urllib.request.urlopen(urllib.request.Request(f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/",
+                      data=datos, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30) as r:
+                  TK = json.loads(r.read())["access_token"]
+              print(f"Permiso (token): OK en {time.time()-t:.1f} s")
+          except urllib.error.HTTPError as e:
+              print(f"Permiso (token): HTTP {e.code} {e.read()[:200].decode('utf-8','replace')}"); raise SystemExit(1)
+          BASE = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/consultaxml/"
+          campos_vistos = {}
+          def pedir(i):
               t = time.time()
               try:
-                  req = urllib.request.Request(url, method=metodo, data=json.dumps(cuerpo).encode() if cuerpo is not None else None,
-                                               headers={"Authorization": "Bearer " + tk, "Accept": "application/json", "Content-Type": "application/json"})
-                  with urllib.request.urlopen(req, timeout=60) as r:
-                      b = r.read(); return f"HTTP {r.status} ({len(b)} bytes): " + re.sub(r'"(valArchivo|nomArchivo)"\s*:\s*"[^"]*"', r'"\1":"…"', b[:300].decode("utf-8", "replace")) + f" · {time.time()-t:.1f} s"
+                  with urllib.request.urlopen(urllib.request.Request(BASE + i, headers={"Authorization": "Bearer " + TK, "User-Agent": UA}), timeout=90) as r:
+                      b = r.read(); ct = r.headers.get("Content-Type", "")
+                  try:
+                      d = json.loads(b)
+                      if isinstance(d, dict) and not campos_vistos:
+                          campos_vistos.update({k: (f"texto de {len(v)} caracteres" if isinstance(v, str) and len(v) > 40 else type(v).__name__) for k, v in d.items()})
+                  except Exception:
+                      if not campos_vistos: campos_vistos.update({"(no JSON)": f"{ct}, {len(b)} bytes, empieza con {b[:4]!r}"})
+                  return "ok", time.time() - t
               except urllib.error.HTTPError as e:
-                  return f"HTTP {e.code}: " + e.read()[:400].decode("utf-8", "replace") + f" · {time.time()-t:.1f} s"
+                  cuerpo = e.read()[:300].decode("utf-8", "replace")
+                  cod = re.search(r'"codError"\s*:\s*"(\d+)"', cuerpo)
+                  return f"HTTP {e.code}" + (f" (codError {cod.group(1)})" if cod else ""), time.time() - t
               except Exception as e:
-                  return f"sin respuesta ({type(e).__name__}: {str(e)[:100]}) · {time.time()-t:.1f} s"
-          def ocultar(txt):   # sin RUC, series ni números en el registro público
-              return re.sub(r"\b\d{11}\b", "RUC", re.sub(r"\b[EFB]\w{3}-\d+\b", "SERIE-NUM", txt))
-          print(f"Facturas de prueba (XML ya conocido): {len(ids)}")
-          for scope, grant in [("https://api-cpe.sunat.gob.pe", "password"), ("https://api.sunat.gob.pe", "password"),
-                               ("https://api-sire.sunat.gob.pe", "password"), ("https://api.sunat.gob.pe/v1/contribuyente/contribuyentes", "client_credentials")]:
-              tk, msg = token(scope, grant)
-              print(f"\n== Permiso con scope {scope} ({grant}): {msg if not tk else 'OK'}")
-              if not tk:
-                  continue
-              print("   recursos que habilita:", permisos(tk))
-              if scope == "https://api-cpe.sunat.gob.pe" and ids:
-                  ej = ids[0].split("-")   # ruc emisor, cod, serie, número, rol
-                  base = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
-                  for metodo, url, cuerpo in [("GET", f"{base}/consultaxml", None), ("POST", f"{base}/consultaxml", {}),
-                                              ("GET", f"{base}/consultaxml/{ids[0]}", None),
-                                              ("POST", f"{base}/consultaxml", {"numRuc": ej[0], "codComp": ej[1], "numeroSerie": ej[2], "numero": ej[3]})]:
-                      print("   sondeo", metodo, ocultar(url.replace(base, "controlcpe")), "→", ocultar(sondear(tk, metodo, url, cuerpo)))
-              for i in ids:
-                  for suf, que in (("02", "XML"), ("01", "PDF")):
-                      t = time.time()
-                      try:
-                          req = urllib.request.Request(f"{API}/{i}/{suf}?formato=x", headers={"Authorization": "Bearer " + tk,
-                                                       "Accept": "application/json, text/plain, */*"})
-                          with urllib.request.urlopen(req, timeout=90) as r:
-                              cuerpo = r.read(); res = "✅ trae archivo" if b'"valArchivo"' in cuerpo else f"200 sin archivo ({len(cuerpo)} bytes)"
-                      except urllib.error.HTTPError as e:
-                          res = f"HTTP {e.code}"
-                      except Exception as e:
-                          res = "sin respuesta (" + type(e).__name__ + ": " + str(e)[:80] + ")"
-                      print(f"   {que}: {res} en {time.time() - t:.1f} s")
+                  return "sin respuesta (" + type(e).__name__ + ")", time.time() - t
+          print("\nCalentamiento: 3 de UNO en uno")
+          for i in ids[:3]:
+              r = pedir(i); print(f"   {r[0]} en {r[1]:.2f} s")
+          print("   Campos de una respuesta buena:", campos_vistos or "(no hubo respuesta buena)")
+          n = int(os.environ["POR_NIVEL"]); usados = 3
+          print(f"\n{'a la vez':>9} | {'pedidos':>7} | {'con XML':>7} | {'429':>4} | {'otros':>5} | {'total s':>7} | {'s/factura':>9}")
+          for nivel in [int(x) for x in os.environ["NIVELES"].split()]:
+              lote = ids[usados:usados + n] or ids[:n]; usados += n
+              t0 = time.time()
+              with ThreadPoolExecutor(max_workers=nivel) as ex:
+                  res = list(ex.map(pedir, lote))
+              tot = time.time() - t0
+              ok = sum(1 for r in res if r[0] == "ok"); f429 = sum(1 for r in res if r[0].startswith("HTTP 429"))
+              otros = {}
+              for r in res:
+                  if r[0] != "ok" and not r[0].startswith("HTTP 429"): otros[r[0]] = otros.get(r[0], 0) + 1
+              print(f"{nivel:>9} | {len(lote):>7} | {ok:>7} | {f429:>4} | {sum(otros.values()):>5} | {tot:>7.1f} | {tot/max(1,len(lote)):>9.2f}" + (f"   otros: {otros}" if otros else ""))
+              if f429 or (otros and sum(otros.values()) > len(lote) // 2 and not ok):
+                  print("SUNAT empezó a frenar o fallar: se detiene la prueba aquí."); break
+              time.sleep(10)
           PYEOF
 
       - name: Login SUNAT y medir
