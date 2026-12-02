@@ -106,11 +106,17 @@ def armar_excel(d, token, ruta):
                 return k, imagen_de(token, info, cache)
             except Exception as e:  # noqa: BLE001
                 return k, e
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            for n, (k, b) in enumerate(ex.map(preparar, range(len(d["filas"])))):
+        total = len(d["filas"])
+        avance("🖼 Preparando las imágenes: 0 de %d…" % total, True)
+        with ThreadPoolExecutor(max_workers=16) as ex:   # ⚡ 16 a la vez (más, Drive empieza a frenar los pedidos)
+            for n, (k, b) in enumerate(ex.map(preparar, range(total))):
                 listas[k] = b
                 if n % 100 == 0:
-                    print("Imágenes listas: %d de %d · %d s" % (n + 1, len(d["filas"]), time.time() - t0))
+                    print("Imágenes listas: %d de %d · %d s" % (n + 1, total, time.time() - t0))
+                seg = time.time() - t0
+                falta = int(seg / (n + 1) * (total - n - 1)) if n else 0
+                avance("🖼 Preparando las imágenes: %d de %d (%d%%) · faltan ~%s" % (n + 1, total, (n + 1) * 100 // total,
+                       ("%d min" % (falta // 60 + 1)) if falta >= 60 else "%d s" % falta))
         cache.clear()
     for k, fila in enumerate(d["filas"]):
         r = k + 1
@@ -143,6 +149,24 @@ def armar_excel(d, token, ruta):
     return n_img
 
 
+_ULT_AVANCE = [0.0]
+
+
+def avance(texto, forzar=False):
+    """⏳ Avance en vivo: el bot edita un mismo mensaje en el chat (cada 15 s como mucho). Aparte, para no frenar el trabajo."""
+    if not forzar and time.time() - _ULT_AVANCE[0] < 15:
+        return
+    _ULT_AVANCE[0] = time.time()
+    import threading
+
+    def _a():
+        try:
+            bot({"accion": "rvo_avance", "texto": texto}, intentos=1)
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=_a, daemon=True).start()
+
+
 def mandar_por_telegram(d, ruta, caption):
     """Excel grande: el bot lo manda él mismo por la vía de la app (MTProto, hasta 2 GB; la API de bots solo deja 50 MB)."""
     import asyncio
@@ -171,7 +195,9 @@ def main():
         print("Filas: %d · columnas: %d · con imagen: %s" % (len(d["filas"]), len(d["cols"]), d.get("iImg", -1) >= 0))
         with tempfile.TemporaryDirectory() as tmp:
             ruta = os.path.join(tmp, "reporte.xlsx")
+            avance("📋 Buscando los vouchers: %d encontrados…" % len(d["filas"]), True)
             n_img = armar_excel(d, d["drive"], ruta)
+            avance("📊 Excel armado (%.0f MB). Subiéndolo a Drive…" % (os.path.getsize(ruta) / 1048576), True)
             peso = os.path.getsize(ruta)
             mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             meta = json.dumps({"name": d["titulo"] + ".xlsx", "parents": [d["carpeta"]], "mimeType": mime}).encode()
@@ -185,6 +211,7 @@ def main():
             print("Excel subido: %.1f MB · %d imágenes · %d s" % (peso / 1048576, n_img, time.time() - t0))
             enviado = False
             if peso > 45 * 1048576 and d.get("bot") and d.get("chat") and os.environ.get("TG_API_ID"):
+                avance("📤 Enviando el Excel por Telegram (%.0f MB, por la vía de la app)…" % (peso / 1048576), True)
                 try:
                     mandar_por_telegram(d, ruta, "📊 Reporte de vouchers: %s voucher(s) · %s · %d imagen(es) · %.0f MB" % (d.get("n", ""), d.get("resumen", ""), n_img, peso / 1048576))
                     enviado = True
