@@ -91,7 +91,7 @@ def autenticar(cfg, reintentos=4):
         )
         try:
             with urllib.request.urlopen(req, timeout=DEFAULT_TIMEOUT) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+                data = _json(resp, "autenticacion")
             if "access_token" not in data:
                 raise RuntimeError(f"Respuesta de autenticacion sin access_token: {data}")
             return data["access_token"]
@@ -103,7 +103,7 @@ def autenticar(cfg, reintentos=4):
         except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionResetError, http.client.RemoteDisconnected) as e:
             ultimo_error = f"Error de red / Timeout ({e})"
         except Exception as e:
-            ultimo_error = str(e)
+            ultimo_error = str(e)   # (respuesta no JSON → trae «HTTP 5xx»: si no se recupera, queda PENDIENTE)
 
         if intento < reintentos:
             espera = intento * 3  # 3s, 6s, 9s (reintento rapido e inteligente sin largas esperas)
@@ -112,6 +112,29 @@ def autenticar(cfg, reintentos=4):
             time.sleep(espera)
 
     raise RuntimeError(f"No se pudo autenticar contra SUNAT tras {reintentos} intentos. Ultimo error: {ultimo_error}")
+
+
+def _json(resp, que="SUNAT"):
+    """Lee JSON de SUNAT. Si responde algo que NO es JSON (p. ej. su página de «mantenimiento» o de error, con HTTP 200),
+    se trata como servidor caído (texto «HTTP 5xx»): el periodo queda PENDIENTE y se vuelve a pedir solo, en vez de
+    terminar en error. (02/12/2026: el manual no documenta caídas ni mantenimientos.)"""
+    cuerpo = resp.read()
+    try:
+        return json.loads(cuerpo.decode("utf-8", "replace"))
+    except ValueError:
+        t = cuerpo[:300].decode("utf-8", "replace").strip()
+        m = re.search(r"<title>(.*?)</title>", t, re.S | re.I)
+        raise RuntimeError(f"Error comunicando con SUNAT ({que}): HTTP 5xx-equivalente, no respondio datos sino "
+                           f"{'una pagina web: ' + m.group(1).strip() if m else repr(t[:80])} (posible mantenimiento)")
+
+
+def _ticket(data):
+    """numTicket de la respuesta; si no viene, el texto de SUNAT va en el error (ahí puede estar el 1070/1815 de «sin
+    comprobantes», que se reconoce más arriba)."""
+    num = (data or {}).get("numTicket") if isinstance(data, dict) else None
+    if not num:
+        raise RuntimeError(f"Error SUNAT sin ticket en la respuesta: {json.dumps(data, ensure_ascii=False)[:400]}")
+    return num
 
 
 def sire_get(url, params, token, accept="application/json", intentos=4):
@@ -167,38 +190,34 @@ def sire_get(url, params, token, accept="application/json", intentos=4):
 
 def solicitar_descarga_rvie(token, periodo, cod_tipo_archivo="0", cod_proceso="23"):
     url = f"{SIRE_BASE}/rvierce/gestionlibro/web/registroslibros/descarga"
-    data = json.loads(sire_get(url, {
+    return _ticket(_json(sire_get(url, {
         "perTributario": periodo, "codOrigenEnvio": "2",
         "codTipoArchivo": cod_tipo_archivo, "codProceso": cod_proceso,
         "codLibro": COD_LIBRO_RVIE,
-    }, token).read())
-    return data["numTicket"]
+    }, token)))
 
 
 def solicitar_descarga_rce(token, periodo, cod_tipo_archivo="0", cod_proceso="70", cod_moneda="PEN"):
     url = f"{SIRE_BASE}/rce/ajustesposteriores/web/ajustesposteriores/{periodo}/solicitardescarga"
-    data = json.loads(sire_get(url, {
+    return _ticket(_json(sire_get(url, {
         "codTipoArchivo": cod_tipo_archivo, "codMoneda": cod_moneda,
         "codProceso": cod_proceso, "codOrigen": "2", "lisPeriodos": periodo,
-    }, token).read())
-    return data["numTicket"]
+    }, token)))
 
 
 def solicitar_propuesta_rvie(token, periodo, cod_tipo_archivo="0"):
     url = f"{SIRE_BASE}/rvie/propuesta/web/propuesta/{periodo}/exportapropuesta"
-    data = json.loads(sire_get(url, {"codTipoArchivo": cod_tipo_archivo}, token).read())
-    return data["numTicket"]
+    return _ticket(_json(sire_get(url, {"codTipoArchivo": cod_tipo_archivo}, token)))
 
 
 def solicitar_propuesta_rce(token, periodo, cod_tipo_archivo="0"):
     url = f"{SIRE_BASE}/rce/propuesta/web/propuesta/{periodo}/exportacioncomprobantepropuesta"
-    data = json.loads(sire_get(url, {"codTipoArchivo": cod_tipo_archivo, "codOrigenEnvio": "2"}, token).read())
-    return data["numTicket"]
+    return _ticket(_json(sire_get(url, {"codTipoArchivo": cod_tipo_archivo, "codOrigenEnvio": "2"}, token)))
 
 
 def consultar_periodos(token, cod_libro):
     url = f"{SIRE_BASE}/rvierce/padron/web/omisos/{cod_libro}/periodos"
-    data = json.loads(sire_get(url, {}, token).read())
+    data = _json(sire_get(url, {}, token), "periodos")
     estados = {}
     for ejercicio in data or []:
         for p in ejercicio.get("lisPeriodos", []):
@@ -214,9 +233,9 @@ def periodo_presentado(token, periodo, cod_libro):
 
 def consultar_estado_ticket(token, num_ticket, periodo):
     url = f"{SIRE_BASE}/rvierce/gestionprocesosmasivos/web/masivo/consultaestadotickets"
-    data = json.loads(sire_get(url, {
+    data = _json(sire_get(url, {
         "perIni": periodo, "perFin": periodo, "page": 1, "perPage": 50, "numTicket": num_ticket,
-    }, token).read())
+    }, token), "estado del ticket")
     for r in data.get("registros", []):
         if r.get("numTicket") == num_ticket or r.get("detalleTicket", {}).get("numTicket") == num_ticket:
             return r
@@ -248,7 +267,10 @@ def esperar_ticket(token, num_ticket, periodo, max_seg=None):
                           f" (cod {registro.get('codEstadoProceso', '?')})").strip()
                 desc = f"{detalle.get('desEstadoEnvio', '')} {registro.get('desEstadoProceso', '')}".lower()
                 if "error" in desc:
-                    raise RuntimeError(f"SUNAT reporto error procesando el ticket {num_ticket}: {registro}")
+                    # Anexo III: 03 «Procesado con errores». Es de SUNAT (no de nuestros datos): se pide UN ticket nuevo y,
+                    # si vuelve a fallar, queda PENDIENTE (se reintenta solo) en vez de cortar como error.
+                    raise SunatNoEntrega(ticket=num_ticket, texto=f"SUNAT reporto error procesando el ticket {num_ticket}: "
+                                         f"{json.dumps(registro, ensure_ascii=False)[:300]}")
                 if "terminado" in desc:
                     print(f"SUNAT ticket {num_ticket}: terminado en {int(time.time() - inicio)} s.")
                     archivos = registro.get("archivoReporte") or detalle.get("archivoReporte") or []
@@ -287,9 +309,12 @@ def descargar_archivo(token, archivo, cod_libro, esperas_seg=None):
     for n in range(1, intentos + 1):
         try:
             contenido = sire_get(url, params, token, accept="*/*", intentos=2).read()
-            if len(contenido) > 0:
+            if contenido[:15].lstrip().lower().startswith((b"<!doctype", b"<html")):
+                ultimo_error = "SUNAT devolvio una pagina web en vez del archivo (error o mantenimiento)"
+            elif len(contenido) > 0:
                 return contenido
-            ultimo_error = "archivo vacio (0 bytes)"
+            else:
+                ultimo_error = "archivo vacio (0 bytes)"
         except Exception as e:
             ultimo_error = str(e)[-300:]
         if n < intentos:
@@ -462,7 +487,8 @@ def _descargar_periodo_una_vez(token, periodo, tipo, formato="txt"):
         try:
             contenido = descargar_archivo(token, archivo, cod_libro, esperas_seg=(5,) if instantaneo else None)
         except SunatNoEntrega as e:
-            e.instantaneo = instantaneo
+            # solo el «error 500» del archivo cuenta como señal de registro vacío (una página de mantenimiento, no)
+            e.instantaneo = instantaneo and "HTTP 500" in str(e)
             raise
         nombre = archivo["nombre"].split("__")[-1] if "__" in archivo["nombre"] else archivo["nombre"]
         resultado.append((nombre, contenido))
