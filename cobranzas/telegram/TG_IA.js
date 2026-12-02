@@ -166,6 +166,7 @@ function TG_preguntar_(ctx, texto, adjs) {
     'si corresponden a alguna factura (¿ya se pagó?, ¿tiene N/C, retención o detracción?) y qué falta registrar.' : '');
   var r = CHAT_enviarEn_(ctx.ss, { texto: pregunta, nuevos: [], anteriores: todos, historial: ses.hist || [] }, op);
   if (estadoId) TG_borrar_(chatId, estadoId);
+  if (!r.error) { try { r.respuesta = RVO_asegurar_(ctx.ss, op, texto, r.respuesta); } catch (eR) { console.warn('Reporte: ' + eR.message); } }   // 📊 TG_ReporteVouchers.js
   if (r.error) {
     TG_enviar_(chatId, TG_esc_(r.error), [[{ text: '🔁 Reintentar', callback_data: 'k:' + TG_guardarBoton_({ t: 'sug', texto: texto || 'Analiza los archivos adjuntos' }) }]]);
     return;
