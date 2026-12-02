@@ -26,7 +26,14 @@ function RVO_herramienta_(c, a) {
   if (CacheService.getScriptCache().get(firma)) return { columnas: ['reporte', 'estado'], filas: [['(mismo pedido)', 'ya se está preparando: llega en unos minutos']],
     nota: 'Este mismo reporte ya se pidió hace un momento: NO lo pidas de nuevo. Solo di que ya está en camino.' };
   var sel = RVO_filtrar_(c.ss, a || {});
-  if (!sel.filas.length) return { columnas: ['resultado'], filas: [['No hay vouchers con esos filtros (' + sel.resumen + ').']] };
+  // la fecha del NOMBRE del archivo («27-11-26 Kathy») no es la fecha del depósito: si con fechas no sale nada, se prueba sin ellas
+  if (!sel.filas.length && a && a.archivo && (a.desde || a.hasta)) {
+    var sinF = JSON.parse(JSON.stringify(a)); delete sinF.desde; delete sinF.hasta;
+    var otra = RVO_filtrar_(c.ss, sinF);
+    if (otra.filas.length) sel = otra;
+  }
+  if (!sel.filas.length) return { columnas: ['resultado'], filas: [['NO SE ENCONTRÓ NINGÚN VOUCHER con esos filtros (' + sel.resumen + '). No se arma ningún Excel.']],
+    nota: 'NO hay reporte: dile claramente que no encontraste vouchers con esos filtros y pregúntale cómo se llama el archivo o qué fechas/proveedor quiere. NUNCA digas que lo estás armando.' };
   if (sel.filas.length > RVO_MAX_) return { columnas: ['resultado'], filas: [['Son ' + sel.filas.length + ' vouchers (' + sel.resumen + '): el máximo por reporte es ' + RVO_MAX_ + '. Pide un rango de fechas más corto o un proveedor.']] };
   var lote = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   var datos = { chat: String(ctx.chatId), t: Date.now(), resumen: sel.resumen, n: sel.filas.length, titulo: sel.titulo };
