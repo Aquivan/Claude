@@ -84,6 +84,19 @@ jobs:
               except Exception as e:
                   return f"(no se pudo leer: {e})"
           API = "https://api-cpe.sunat.gob.pe/v1/contribuyente/consultacpe/comprobantes"
+          def sondear(tk, metodo, url, cuerpo=None):   # qué responde el servicio (SUNAT suele decir qué campo falta)
+              t = time.time()
+              try:
+                  req = urllib.request.Request(url, method=metodo, data=json.dumps(cuerpo).encode() if cuerpo is not None else None,
+                                               headers={"Authorization": "Bearer " + tk, "Accept": "application/json", "Content-Type": "application/json"})
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      b = r.read(); return f"HTTP {r.status} ({len(b)} bytes): " + re.sub(r'"(valArchivo|nomArchivo)"\s*:\s*"[^"]*"', r'"\1":"…"', b[:300].decode("utf-8", "replace")) + f" · {time.time()-t:.1f} s"
+              except urllib.error.HTTPError as e:
+                  return f"HTTP {e.code}: " + e.read()[:400].decode("utf-8", "replace") + f" · {time.time()-t:.1f} s"
+              except Exception as e:
+                  return f"sin respuesta ({type(e).__name__}: {str(e)[:100]}) · {time.time()-t:.1f} s"
+          def ocultar(txt):   # sin RUC, series ni números en el registro público
+              return re.sub(r"\b\d{11}\b", "RUC", re.sub(r"\b[EFB]\w{3}-\d+\b", "SERIE-NUM", txt))
           print(f"Facturas de prueba (XML ya conocido): {len(ids)}")
           for scope, grant in [("https://api-cpe.sunat.gob.pe", "password"), ("https://api.sunat.gob.pe", "password"),
                                ("https://api-sire.sunat.gob.pe", "password"), ("https://api.sunat.gob.pe/v1/contribuyente/contribuyentes", "client_credentials")]:
@@ -92,6 +105,13 @@ jobs:
               if not tk:
                   continue
               print("   recursos que habilita:", permisos(tk))
+              if scope == "https://api-cpe.sunat.gob.pe" and ids:
+                  ej = ids[0].split("-")   # ruc emisor, cod, serie, número, rol
+                  base = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
+                  for metodo, url, cuerpo in [("GET", f"{base}/consultaxml", None), ("POST", f"{base}/consultaxml", {}),
+                                              ("GET", f"{base}/consultaxml/{ids[0]}", None),
+                                              ("POST", f"{base}/consultaxml", {"numRuc": ej[0], "codComp": ej[1], "numeroSerie": ej[2], "numero": ej[3]})]:
+                      print("   sondeo", metodo, ocultar(url.replace(base, "controlcpe")), "→", ocultar(sondear(tk, metodo, url, cuerpo)))
               for i in ids:
                   for suf, que in (("02", "XML"), ("01", "PDF")):
                       t = time.time()
@@ -103,7 +123,7 @@ jobs:
                       except urllib.error.HTTPError as e:
                           res = f"HTTP {e.code}"
                       except Exception as e:
-                          res = "sin respuesta"
+                          res = "sin respuesta (" + type(e).__name__ + ": " + str(e)[:80] + ")"
                       print(f"   {que}: {res} en {time.time() - t:.1f} s")
           PYEOF
 
