@@ -307,14 +307,25 @@ def descargar_periodo(token, periodo, tipo, formato="txt"):
       respondera 42209 con ese mismo numero). Se deja PENDIENTE y se retoma en la siguiente corrida.
     - Ticket terminado cuyo archivo no se entrega (HTTP 500): se pide UN ticket nuevo; si tampoco,
       PENDIENTE. Asi no se gastan 10+ minutos de GitHub esperando a un SUNAT lento."""
+    instantaneos = 0
     for pedido in range(1, MAX_PEDIDOS + 1):
         try:
             return _descargar_periodo_una_vez(token, periodo, tipo, formato)
         except SunatNoEntrega as e:
+            if getattr(e, "instantaneo", False):
+                instantaneos += 1
+            if not e.atascado and instantaneos == MAX_PEDIDOS:
+                # ⚡ Dos pedidos «terminados» al instante y ninguno entrega su archivo: es lo que hace SUNAT cuando el registro
+                # está VACÍO (mes sin ventas/compras; 01/12/2026: LUQUE ventas 202611 gastaba ~3 min y quedaba «pendiente»
+                # reintentándose 3 veces al día). Se toma como 0 comprobantes, igual que la descarga directa de la hoja.
+                print(f"AVISO: SUNAT dio el {tipo} {periodo} por terminado al instante dos veces pero no entrega el archivo: "
+                      "es lo que hace cuando el registro esta VACIO. Se toma como 0 comprobantes (REGISTRO_VACIO_PROBABLE).")
+                return [], None
             if e.atascado or pedido == MAX_PEDIDOS:
                 raise SunatPendiente(f"SUNAT todavia no entrega el {tipo} {periodo}: {e}", ticket=e.ticket)
-            print(f"AVISO: {e}. Se pide un ticket nuevo a SUNAT ({pedido + 1}/{MAX_PEDIDOS}) en 20 s...")
-            time.sleep(20)
+            espera = 5 if getattr(e, "instantaneo", False) else 20
+            print(f"AVISO: {e}. Se pide un ticket nuevo a SUNAT ({pedido + 1}/{MAX_PEDIDOS}) en {espera} s...")
+            time.sleep(espera)
 
 
 def _ticket_en_curso(error):
@@ -383,6 +394,7 @@ def _descargar_periodo_una_vez(token, periodo, tipo, formato="txt"):
     # necesariamente igual a usar_oficial, por el fallback de abajo). None si
     # termino sin archivos (periodo vacio, no hay nada que rotular).
     modo_efectivo = "oficial" if usar_oficial else "propuesta"
+    t_ticket = time.time()
     try:
         num_ticket = _pedir_o_retomar(pedir_oficial if usar_oficial else pedir_propuesta)
         archivos = esperar_ticket(token, num_ticket, periodo)
@@ -417,9 +429,16 @@ def _descargar_periodo_una_vez(token, periodo, tipo, formato="txt"):
             archivos = []
             modo_efectivo = None
 
+    # ⚡ (02/12/2026) Ticket «terminado» al INSTANTE: si su archivo da error, se reintenta una sola vez y rápido (antes 10 y
+    # 30 s): es lo que hace SUNAT cuando el registro está vacío (p. ej. un mes sin ventas). Ver descargar_periodo.
+    instantaneo = time.time() - t_ticket < 10
     resultado = []
     for archivo in archivos:
-        contenido = descargar_archivo(token, archivo, cod_libro)
+        try:
+            contenido = descargar_archivo(token, archivo, cod_libro, esperas_seg=(5,) if instantaneo else None)
+        except SunatNoEntrega as e:
+            e.instantaneo = instantaneo
+            raise
         nombre = archivo["nombre"].split("__")[-1] if "__" in archivo["nombre"] else archivo["nombre"]
         resultado.append((nombre, contenido))
     return resultado, modo_efectivo
