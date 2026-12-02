@@ -21,6 +21,10 @@ on:
         description: "si = solo el diagnóstico de un pedido (no la prueba de varios a la vez)"
         required: false
         default: "no"
+      modo:
+        description: "sol = entrar con Clave SOL (como el robot) · api = entrar con credenciales API (client_id/secret)"
+        required: false
+        default: "sol"
 permissions:
   contents: read
 concurrency:
@@ -37,7 +41,74 @@ jobs:
           sparse-checkout: |
             facturas_descargadas/${{ inputs.ruc }}/resumen.txt
           sparse-checkout-cone-mode: false
+      - name: Entrar con credenciales API (client_id/secret) y pedir XML
+        if: inputs.modo == 'api'
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
+          RUC_PRUEBA: ${{ inputs.ruc }}
+        run: |
+          python3 - << 'PYEOF'
+          import base64, csv, json, os, re, time, urllib.parse, urllib.request, urllib.error
+          ruc = os.environ["RUC_PRUEBA"]
+          ids = []
+          for f in csv.DictReader(open(f"facturas_descargadas/{ruc}/resumen.txt", encoding="utf-8")):
+              m = re.search(r"/(compra|venta)/\d{6}/oficial/(\d{11}-(01|F7|F8)-[^/]+)-XML\.zip$", f.get("archivo_xml") or "")
+              if m: ids.append(m.group(2) + ("-2" if m.group(1) == "compra" else "-1"))
+          ids = ids[::-1][:3]
+          cid, sec = os.environ["SIRE_CLIENT_ID"], os.environ["SIRE_CLIENT_SECRET"]
+          def token(scope, grant):
+              datos = {"grant_type": grant, "scope": scope, "client_id": cid, "client_secret": sec}
+              if grant == "password":
+                  datos.update(username=os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"], password=os.environ["SUNAT_CLAVE"])
+              url = (f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/" if grant == "password"
+                     else f"https://api-seguridad.sunat.gob.pe/v1/clientesextranet/{cid}/oauth2/token/")
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, data=urllib.parse.urlencode(datos).encode(), method="POST",
+                                              headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30) as r:
+                      return json.loads(r.read()).get("access_token"), "ok"
+              except urllib.error.HTTPError as e:
+                  return None, f"HTTP {e.code}: {e.read()[:150].decode('utf-8','replace')}"
+              except Exception as e:
+                  return None, f"error: {str(e)[:100]}"
+          def permisos(tk):   # qué recursos trae el permiso (campo «aud» del token), sin mostrar el token
+              try:
+                  d = json.loads(base64.urlsafe_b64decode(tk.split(".")[1] + "==").decode())
+                  aud = d.get("aud")
+                  aud = json.loads(aud) if isinstance(aud, str) and aud.strip().startswith(("[", "{")) else aud
+                  txt = json.dumps(aud, ensure_ascii=False)
+                  return sorted(set(re.findall(r"api[\w-]*\.sunat\.gob\.pe/v1/contribuyente/([a-z]+)", txt))) or txt[:200]
+              except Exception as e:
+                  return f"(no se pudo leer: {e})"
+          API = "https://api-cpe.sunat.gob.pe/v1/contribuyente/consultacpe/comprobantes"
+          print(f"Facturas de prueba (XML ya conocido): {len(ids)}")
+          for scope, grant in [("https://api-cpe.sunat.gob.pe", "password"), ("https://api.sunat.gob.pe", "password"),
+                               ("https://api-sire.sunat.gob.pe", "password"), ("https://api.sunat.gob.pe/v1/contribuyente/contribuyentes", "client_credentials")]:
+              tk, msg = token(scope, grant)
+              print(f"\n== Permiso con scope {scope} ({grant}): {msg if not tk else 'OK'}")
+              if not tk:
+                  continue
+              print("   recursos que habilita:", permisos(tk))
+              for i in ids:
+                  for suf, que in (("02", "XML"), ("01", "PDF")):
+                      t = time.time()
+                      try:
+                          req = urllib.request.Request(f"{API}/{i}/{suf}?formato=x", headers={"Authorization": "Bearer " + tk,
+                                                       "Accept": "application/json, text/plain, */*"})
+                          with urllib.request.urlopen(req, timeout=90) as r:
+                              cuerpo = r.read(); res = "✅ trae archivo" if b'"valArchivo"' in cuerpo else f"200 sin archivo ({len(cuerpo)} bytes)"
+                      except urllib.error.HTTPError as e:
+                          res = f"HTTP {e.code}"
+                      except Exception as e:
+                          res = "sin respuesta"
+                      print(f"   {que}: {res} en {time.time() - t:.1f} s")
+          PYEOF
+
       - name: Login SUNAT y medir
+        if: inputs.modo != 'api'
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
           SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
