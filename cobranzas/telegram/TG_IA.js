@@ -78,7 +78,7 @@ var TG_SISTEMA_ = [
   '  Si piden un ARCHIVO o bloque por su nombre, la fecha que dicen («archivo del 27 de noviembre de Kathy») es parte del NOMBRE: va en archivo',
   '  («27-11-26 Kathy»), NO en desde/hasta (esas son fechas de DEPÓSITO). Los nombres dictados por voz pueden venir mal escritos (Cati = Kathy): pásalos tal cual.',
   '  Si la herramienta dice que NO encontró vouchers, dilo así; nunca digas que el Excel se está armando si no lo confirmó.',
-  '  Un mes = del 1 al último día. Si no dicen columnas, "todas". Sin filtros no la llames: pregunta el rango o el proveedor. Máx. 500 vouchers.',
+  '  Un mes = del 1 al último día. Si no dicen columnas, "todas". Si piden TODO (p. ej. «todos los Originales») llámala con solo la pestaña; si no dicen nada, pregunta el rango o el proveedor. Máx. 5000 vouchers; los Excel grandes (hasta 2 GB) también llegan al chat de Telegram (por WhatsApp, si pasa de 30 MB, el enlace de Drive).',
 ].join('\n');
 
 // Nombres parecidos que la IA a veces usa para las herramientas nuevas.
