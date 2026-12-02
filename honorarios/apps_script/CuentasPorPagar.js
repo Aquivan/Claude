@@ -509,6 +509,17 @@ function HCP_leerConstancia_(nombre, mime, base64) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nombre || 'constancia');
   if (/\.(xlsx|xls|csv|ods)$/i.test(nombre || '') || /sheet|excel|csv|opendocument\.spreadsheet/i.test(mime || '')) return HCP_leerExcel_(blob, nombre, mime);
+  // 🤖 con clave de Gemini: la IA lee la imagen / PDF entendiendo cada FILA (como una persona). Sin clave o si falla: OCR.
+  if (HCP_geminiKey_()) {
+    try {
+      var ia = HCP_leerConGemini_(blob, mime);
+      if (ia && ia.length) {
+        var f0 = HCP_carpetaConstancias_(ss).createFile(blob.copyBlob().setName('📷 ' + (nombre || 'constancia')));
+        ia.forEach(function (x) { x.foto = f0.getUrl(); });
+        return { items: ia, texto: ia.length + ' fila(s) leídas con IA (Gemini)' };
+      }
+    } catch (e) { console.warn('Gemini: ' + e.message); }
+  }
   var carpeta = HCP_carpetaConstancias_(ss);
   var foto = carpeta.createFile(blob.copyBlob().setName('📷 ' + (nombre || 'constancia')));
   // subir como Documento de Google con OCR (texto de la imagen / PDF), leerlo como texto y borrarlo
@@ -662,4 +673,67 @@ function HCP_menuReverificar() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), ui = SpreadsheetApp.getUi();
   var r = HCP_conLock_(function () { return HCP_verificarSuspensiones_(ss, true, 280000); });
   ui.alert('🔁 Volver a verificar todas', r.texto + (r.pendientes ? '' : '\n\nUse 💸 Actualizar cuentas por pagar para aplicar los resultados.'), ui.ButtonSet.OK);
+}
+
+/* ============================================================ 🤖 lectura con IA (Gemini) */
+// Clave en Propiedades del script (HON_GEMINI_KEY, menú 🔑), nunca en celdas ni en el código. Puede ser la misma clave de
+// Gemini que usan Vouchers o Cobranzas.
+
+var HCP_MODELOS_GEMINI_ = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+
+function HCP_geminiKey_() { return PropertiesService.getScriptProperties().getProperty('HON_GEMINI_KEY') || ''; }
+
+function HCP_guardarGemini() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('🔑 Clave de Gemini (lectura de capturas con IA)', 'Pegue su clave de Gemini (la misma que usa en Vouchers o Cobranzas sirve). Se guarda oculta en el proyecto, no en la hoja. Vacío = borrarla.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var k = r.getResponseText().trim(), props = PropertiesService.getScriptProperties();
+  if (!k) { props.deleteProperty('HON_GEMINI_KEY'); ui.alert('Clave borrada: las capturas se leerán con el lector de texto de Drive.'); return; }
+  props.setProperty('HON_GEMINI_KEY', k);
+  // prueba corta
+  var ok = false, det = '';
+  for (var i = 0; i < HCP_MODELOS_GEMINI_.length && !ok; i++) {
+    var resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + HCP_MODELOS_GEMINI_[i] + ':generateContent?key=' + encodeURIComponent(k),
+      { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ contents: [{ parts: [{ text: 'Responde solo: ok' }] }] }) });
+    ok = resp.getResponseCode() === 200; det = 'HTTP ' + resp.getResponseCode();
+  }
+  ui.alert(ok ? '✅ Clave guardada y probada: las capturas, fotos y PDF se leerán con IA.' : '⚠️ Clave guardada, pero Gemini respondió ' + det + '. Revise la clave.');
+}
+
+/** → [{ruc, nombre, orden, anio, fecha}] (una fila por número; si una persona tiene 2 números, dos filas) */
+function HCP_leerConGemini_(blob, mime) {
+  var prompt = 'Eres un asistente contable en Perú. La imagen o PDF es una constancia o una TABLA de constancias de suspensión de ' +
+    'retenciones de 4ta categoría (Formulario 1609) de SUNAT. Extrae CADA persona con: ruc (11 dígitos, de persona natural, empieza con 10, 15 o 17), ' +
+    'nombre (apellidos y nombres), orden (el número de suspensión / número de orden / número de operación del Formulario 1609, de 6 a 10 dígitos), ' +
+    'orden2 (si en la MISMA fila hay un segundo número de suspensión, si no vacío) y fecha (dd/mm/aaaa si aparece). ' +
+    'Lee fila por fila: cada número va con el RUC de SU MISMA fila. Ignora columnas de numeración correlativa (1, 2, 3…), fechas y textos como «OJO». ' +
+    'No inventes nada: si un dato no se ve con claridad, déjalo vacío. ' +
+    'Responde SOLO JSON: {"filas":[{"ruc":"","nombre":"","orden":"","orden2":"","fecha":""}]}';
+  var payload = JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime || 'image/png', data: Utilities.base64Encode(blob.getBytes()) } }] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 16384 } });
+  var key = HCP_geminiKey_(), ultimo = '';
+  for (var i = 0; i < HCP_MODELOS_GEMINI_.length; i++) {
+    var resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + HCP_MODELOS_GEMINI_[i] + ':generateContent?key=' + encodeURIComponent(key),
+      { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: payload });
+    var code = resp.getResponseCode();
+    if (code !== 200) { ultimo = 'HTTP ' + code; continue; }   // saturado / sin cupo / modelo no disponible: el siguiente
+    var j = JSON.parse(resp.getContentText()), txt = '';
+    try { txt = j.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join(''); } catch (e) {}
+    txt = String(txt).replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+    var datos = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    var out = [];
+    (datos.filas || []).forEach(function (f) {
+      var ruc = String(f.ruc || '').replace(/\D/g, '');
+      if (ruc.length !== 11) return;
+      var anio = (String(f.fecha || '').match(/(20\d\d|\d\d)$/) || [])[1] || '';
+      if (anio.length === 2) anio = '20' + anio;
+      [f.orden, f.orden2].forEach(function (o, k) {
+        o = String(o || '').replace(/\D/g, '');
+        if (k && !o) return;
+        out.push({ ruc: ruc, nombre: String(f.nombre || '').trim(), orden: o, anio: anio, fecha: String(f.fecha || '') });
+      });
+    });
+    return out;
+  }
+  throw new Error('Gemini no respondió (' + ultimo + ')');
 }
