@@ -36,6 +36,12 @@ function RVO_herramienta_(c, a) {
     nota: 'Listo: un robot arma el Excel con las imágenes y lo manda a este chat en unos minutos. En tu respuesta solo confírmalo en una o dos líneas (cuántos vouchers y qué filtros).' };
 }
 
+/** ¿El texto pide un reporte / Excel de vouchers? (para avisar «⏳ Buscando…» al instante) */
+function RVO_esPedido_(t) {
+  t = String(t || '');
+  return /excel|reporte|descarg|export|xlsx/i.test(t) && /voucher|bloque|archivo|pagos/i.test(t);
+}
+
 /* ------------------------------------------------------------ filtrar la hoja de Vouchers (solo lectura) */
 
 function RVO_norm_(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -79,14 +85,18 @@ function RVO_filtrar_(ss, a) {
       iImg = cols.indexOf(iI);
     }
     var n = h.getLastRow() - 1;
-    // se leen solo columnas de datos (la de imágenes en celda hace lenta la lectura)
-    var vals = [], leer = function (x) { if (x < 0) return null; if (!vals[x]) vals[x] = h.getRange(2, x + 1, n, 1).getDisplayValues(); return vals[x]; };
+    // ⚡ dos lecturas por pestaña (las columnas antes y después de la de imágenes, que hace lenta la lectura) en vez de una
+    // por columna: con 32 columnas eran 64 lecturas
+    var bloqueA = iI > 0 ? h.getRange(2, 1, n, iI).getDisplayValues() : iI < 0 ? h.getRange(2, 1, n, nc).getDisplayValues() : null;
+    var bloqueB = iI >= 0 && iI < nc - 1 ? h.getRange(2, iI + 2, n, nc - iI - 1).getDisplayValues() : null;
+    var leer = { };
+    var celda = function (x, i) { if (x < 0 || x === iI) return ''; return iI < 0 || x < iI ? bloqueA[i][x] : bloqueB[i][x - iI - 1]; };
     var fechasRaw = iF >= 0 ? h.getRange(2, iF + 1, n, 1).getValues() : null;
     for (var i = 0; i < n; i++) {
       var f = fechasRaw ? (fechasRaw[i][0] instanceof Date ? fechasRaw[i][0] : RVO_fecha_(fechasRaw[i][0])) : null;
       if (desde && (!f || f < desde)) continue;
       if (hasta && (!f || f > hasta)) continue;
-      var v = function (x) { return x >= 0 ? String(leer(x)[i][0] || '') : ''; };
+      var v = function (x) { return String(celda(x, i) || ''); };
       if (prov && RVO_norm_(v(iB) + ' ' + v(iIdb)).indexOf(prov) < 0 && !(prov.replace(/\D/g, '').length >= 8 && v(iIdb).indexOf(prov.replace(/\D/g, '')) >= 0)) continue;
       if (emp && RVO_norm_(v(iE) + ' ' + v(iRe)).indexOf(emp) < 0) continue;
       if (arch && RVO_norm_(v(iA)).indexOf(arch) < 0) continue;
