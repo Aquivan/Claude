@@ -139,7 +139,7 @@ function TG_manejar_(u) {
   if (ECS_tg_(ctx, texto)) return;   // 📨 «estado de cuenta empresa e» (TG_EstadoCuenta.js)   // ⏱ «última ejecución» · «deshacer tanda» (TG_Tandas.js)
   if (TGRL_tg_(ctx, texto)) return;   // 🔁 "volver a leer Originales 2666" (TG_Releer.js)
   if (CTV_tg_(ctx, texto)) return;   // 🔁 "cambia el último a foto" (TG_CambiarTipo.js)
-  if (TGQ_RX_.test(texto)) return TGQ_tg_(ctx, texto);   // 📋 "procesados hoy sonia" (TG_Procesados.js)
+  if (TGQ_RX_.test(texto) && !RVO_esPedido_(texto)) return TGQ_tg_(ctx, texto);   // 📋 (un «Excel de vouchers procesados…» es reporte 📊) "procesados hoy sonia" (TG_Procesados.js)
   var vivo = TGEV_comando_(texto) || TGPC_comando_(texto);   // 📺 «en vivo sí/no» · 🖥 «en pc sí/no» (TG_EnVivo.js)
   if (vivo) return TG_enviar_(chatId, TG_esc_(vivo));
   if (TGG_datoTG_(ctx, texto)) return;   // 🚚 dato suelto para la guía abierta ("es privado", "peso 30000")
