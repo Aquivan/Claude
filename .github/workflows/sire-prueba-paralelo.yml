@@ -113,16 +113,22 @@ jobs:
           print(f"Facturas con XML ya bajado para probar: {len(ids)}")
           H = {"Authorization": "Bearer " + os.environ["API_TOKEN"], "Accept": "application/json, text/plain, */*",
                "Origin": "https://e-factura.sunat.gob.pe", "Referer": "https://e-factura.sunat.gob.pe/", "User-Agent": os.environ["UA"]}
-          def pedir(i):
+          import subprocess
+          def pedir(i):   # EXACTAMENTE como el robot (curl con los mismos encabezados)
               t = time.time()
               try:
-                  with urllib.request.urlopen(urllib.request.Request(f"{os.environ['API']}/{i}/02?formato=x", headers=H), timeout=60) as r:
-                      cuerpo = r.read()
-                  return ("ok" if b'"valArchivo"' in cuerpo else "sin-archivo"), time.time() - t
-              except urllib.error.HTTPError as e:
-                  return f"HTTP {e.code}", time.time() - t
-              except Exception as e:
+                  r = subprocess.run(["curl", "-sS", "-o", "/tmp/r_" + i, "-w", "%{http_code}", "--max-time", "60",
+                                      "-H", "Authorization: Bearer " + os.environ["API_TOKEN"], "-H", "Accept: application/json, text/plain, */*",
+                                      "-H", "Origin: https://e-factura.sunat.gob.pe", "-H", "Referer: https://e-factura.sunat.gob.pe/",
+                                      "-A", os.environ["UA"], f"{os.environ['API']}/{i}/02?formato=x"], capture_output=True, text=True, timeout=70)
+                  code = r.stdout.strip() or "000"
+                  ok = os.path.exists("/tmp/r_" + i) and b'"valArchivo"' in open("/tmp/r_" + i, "rb").read()
+                  return ("ok" if ok else ("HTTP " + code if code != "000" else "red/tiempo")), time.time() - t
+              except Exception:
                   return "red/tiempo", time.time() - t
+          print("Calentamiento: 3 pedidos de UNO en uno:")
+          for i in ids[:3]:
+              r = pedir(i); print(f"   {r[0]} en {r[1]:.1f} s")
           n = int(os.environ["POR_NIVEL"]); usados = 0
           print(f"{'a la vez':>9} | {'pedidos':>7} | {'ok':>4} | {'429':>4} | {'otros':>5} | {'total s':>7} | {'s/factura':>9} | {'lento s':>7}")
           for nivel in [int(x) for x in os.environ["NIVELES"].split()]:
