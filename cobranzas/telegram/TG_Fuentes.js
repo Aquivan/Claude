@@ -198,6 +198,8 @@ var TGH_ = {
       nota: 'Listo: el sistema los manda al chat. En tu respuesta solo confírmalo en una línea.' };
   },
 
+  reporte_vouchers: function (c, a) { return RVO_herramienta_(c, a); },   // 📊 Excel con imágenes (TG_ReporteVouchers.js)
+
   enviar_archivo: function (c, a) {
     var id = TG_idDrive_(a.enlace || a.url || a.link || a.id || a.pdf);
     if (!id) throw new Error('falta el enlace de Drive del archivo (columna PDF/enlace de la fila)');
