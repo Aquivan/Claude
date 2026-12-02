@@ -236,6 +236,9 @@ function SDIR_get_(url, params, token, accept) {
     try { r = UrlFetchApp.fetch(u, { method: 'get', muteHttpExceptions: true, headers: { 'Content-Type': 'application/json', Accept: accept || 'application/json', Authorization: 'Bearer ' + token } }); }
     catch (e) { ultimo = 'red: ' + e.message; Utilities.sleep(i * 3000); continue; }
     var cod = r.getResponseCode();
+    if (cod === 200 && (accept || 'application/json') === 'application/json' && /^\s*</.test(r.getContentText().slice(0, 50))) {   // página de mantenimiento con 200
+      ultimo = 'SUNAT respondió una página web en vez de datos (posible mantenimiento)'; Utilities.sleep(i * 3000); continue;
+    }
     if (cod === 200) return r;
     if (cod === 429) { ultimo = 'límite 429'; Utilities.sleep(i * 10000); continue; }
     if (cod >= 500) { ultimo = 'HTTP ' + cod; Utilities.sleep(i * 3000); continue; }
