@@ -26,6 +26,7 @@ jobs:
   medir:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: ${{ inputs.ruc }}   # las claves de SOL de ESA empresa (como sire-cadena-completa.yml)
     steps:
       - uses: actions/checkout@v4
         with:
