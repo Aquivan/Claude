@@ -1,0 +1,143 @@
+# 🧪 Prueba de velocidad: cuántas facturas (XML oficiales) se pueden pedir A LA VEZ a la API de SUNAT sin que frene.
+# SOLO LEE de SUNAT: no guarda archivos, no hace commit y no muestra datos de facturas (solo cantidades y tiempos).
+# Mismo login que sire-cadena-completa.yml. Se lanza a mano (workflow_dispatch).
+name: SIRE - prueba de pedidos a la vez (solo mide)
+on:
+  workflow_dispatch:
+    inputs:
+      ruc:
+        description: "RUC de la empresa cuyas facturas ya bajadas se vuelven a pedir"
+        required: true
+        default: "20447623669"
+      niveles:
+        description: "Pedidos a la vez a probar, separados por espacio"
+        required: true
+        default: "5 8 12 20"
+      por_nivel:
+        description: "Facturas pedidas en cada nivel"
+        required: true
+        default: "40"
+permissions:
+  contents: read
+concurrency:
+  group: sire-prueba-paralelo
+  cancel-in-progress: false
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            facturas_descargadas/${{ inputs.ruc }}/resumen.txt
+          sparse-checkout-cone-mode: false
+      - name: Login SUNAT y medir
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          RUC_PRUEBA: ${{ inputs.ruc }}
+          NIVELES: ${{ inputs.niveles }}
+          POR_NIVEL: ${{ inputs.por_nivel }}
+        run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+          CID="4f3b88b3-d9d6-402a-b85d-6a0bc857746a"
+          SEC="https://api-seguridad.sunat.gob.pe/v1/clientessol/$CID/oauth2"
+          ORIG="https://e-menu.sunat.gob.pe/cl-ti-itmenu/AutenticaMenuInternet.htm"
+          MENU="https://e-menu.sunat.gob.pe/cl-ti-itmenu/MenuInternet.htm"
+          CD="https://ww1.sunat.gob.pe/ol-ti-itconscpegem/consultar.do"
+          API="https://api-cpe.sunat.gob.pe/v1/contribuyente/consultacpe/comprobantes"
+          STATE='rO0ABXNyABFqYXZhLnV0aWwuSGFzaE1hcAUH2sHDFmDRAwACRgAKbG9hZEZhY3RvckkACXRocmVzaG9sZHhwP0AAAAAAAAx3CAAAABAAAAADdAADZXhlcHQABnBhcmFtc3QASyomKiYvY2wtdGktaXRtZW51L01lbnVJbnRlcm5ldC5odG0mYjY0ZDI2YThiNWFmMDkxOTIzYjIzYjY0MDdhMWMxZGI0MWU3MzNhNnQABGV4ZWNweA=='
+          JAR=jar.txt
+          LOGIN_OK=0
+          API_TOKEN=""
+          for intento_login in 1 2 3 4; do
+            echo "=== LOGIN (intento $intento_login/4) ==="
+            rm -f "$JAR" login.html
+            curl -sS -c "$JAR" -b "$JAR" --connect-timeout 10 --max-time 20 -A "$UA" \
+              "$SEC/loginMenuSol?lang=es-PE&showDni=true&showLanguages=false&originalUrl=$ORIG&state=$STATE" -o /dev/null || true
+            curl -sS -c "$JAR" -b "$JAR" --connect-timeout 15 --max-time 30 -A "$UA" -L \
+              -H "Content-Type: application/x-www-form-urlencoded" \
+              --data-urlencode "tipo=2" --data-urlencode "dni=" \
+              --data-urlencode "custom_ruc=$SUNAT_RUC" --data-urlencode "j_username=$SUNAT_USUARIO" \
+              --data-urlencode "j_password=$SUNAT_CLAVE" --data-urlencode "captcha=" \
+              --data-urlencode "originalUrl=$ORIG" --data-urlencode "state=$STATE" \
+              "$SEC/j_security_check" -o login.html || true
+
+            if [ -f login.html ] && grep -q "Men" login.html; then
+              echo "Login OK."
+              LOGIN_OK=1
+
+              echo "=== Obteniendo token de la API moderna (XML/PDF oficiales) ==="
+              curl -sS -A "$UA" -c "$JAR" -b "$JAR" --connect-timeout 10 --max-time 20 --data "action=prevApp" "$MENU" -o /dev/null || true
+              EXEC_LOC=$(curl -sS -A "$UA" -c "$JAR" -b "$JAR" --connect-timeout 10 --max-time 20 -D - -o /dev/null \
+                "$MENU?action=execute&code=11.38.1.1.1" 2>/dev/null | grep -i "^location:" | sed 's/[Ll]ocation: //' | tr -d '\r')
+              API_TOKEN=$(echo "$EXEC_LOC" | grep -oE 'token=[^&]*' | cut -d= -f2)
+              if [ -z "$API_TOKEN" ]; then
+                echo "AVISO: no se pudo obtener el token de la API moderna. Solo se usara el metodo clasico."
+              else
+                echo "Token moderno obtenido (${#API_TOKEN} caracteres)."
+              fi
+              break
+            fi
+
+            echo "AVISO: Intento $intento_login de login con SUNAT no completo (posible demora o microcorte del portal SOL)."
+            if [ "$intento_login" -lt 4 ]; then
+              espera=$((intento_login * 3))
+              echo "Reintentando login en ${espera}s..."
+              sleep "$espera"
+            fi
+          done
+
+          if [ "$LOGIN_OK" -ne 1 ]; then
+            echo "!! LOGIN FALLIDO tras 4 intentos contra SUNAT"
+            exit 1
+          fi
+          [ -n "$API_TOKEN" ] || { echo "Sin token de la API: no se puede medir."; exit 1; }
+          echo "::add-mask::$API_TOKEN"
+          export API_TOKEN UA API
+          python3 - << 'PYEOF'
+          import csv, os, re, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+          ruc = os.environ["RUC_PRUEBA"]
+          ruta = f"facturas_descargadas/{ruc}/resumen.txt"
+          ids = []
+          for f in csv.DictReader(open(ruta, encoding="utf-8")):
+              x = (f.get("archivo_xml") or "")
+              m = re.search(r"/(compra|venta)/\d{6}/oficial/(\d{11}-(01|F7|F8)-[^/]+)-XML\.zip$", x)
+              if m:
+                  ids.append(m.group(2) + ("-2" if m.group(1) == "compra" else "-1"))
+          ids = ids[::-1]   # las más recientes primero
+          print(f"Facturas con XML ya bajado para probar: {len(ids)}")
+          H = {"Authorization": "Bearer " + os.environ["API_TOKEN"], "Accept": "application/json, text/plain, */*",
+               "Origin": "https://e-factura.sunat.gob.pe", "Referer": "https://e-factura.sunat.gob.pe/", "User-Agent": os.environ["UA"]}
+          def pedir(i):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(f"{os.environ['API']}/{i}/02?formato=x", headers=H), timeout=60) as r:
+                      cuerpo = r.read()
+                  return ("ok" if b'"valArchivo"' in cuerpo else "sin-archivo"), time.time() - t
+              except urllib.error.HTTPError as e:
+                  return f"HTTP {e.code}", time.time() - t
+              except Exception as e:
+                  return "red/tiempo", time.time() - t
+          n = int(os.environ["POR_NIVEL"]); usados = 0
+          print(f"{'a la vez':>9} | {'pedidos':>7} | {'ok':>4} | {'429':>4} | {'otros':>5} | {'total s':>7} | {'s/factura':>9} | {'lento s':>7}")
+          for nivel in [int(x) for x in os.environ["NIVELES"].split()]:
+              lote = ids[usados:usados + n] or ids[:n]
+              usados += n
+              t0 = time.time()
+              with ThreadPoolExecutor(max_workers=nivel) as ex:
+                  res = list(ex.map(pedir, lote))
+              tot = time.time() - t0
+              ok = sum(1 for r in res if r[0] == "ok"); f429 = sum(1 for r in res if r[0] == "HTTP 429")
+              otros = {}
+              for r in res:
+                  if r[0] not in ("ok", "HTTP 429"): otros[r[0]] = otros.get(r[0], 0) + 1
+              print(f"{nivel:>9} | {len(lote):>7} | {ok:>4} | {f429:>4} | {sum(otros.values()):>5} | {tot:>7.1f} | {tot/max(1,len(lote)):>9.2f} | {max(r[1] for r in res):>7.1f}" + (f"   otros: {otros}" if otros else ""))
+              if f429 or (otros and sum(otros.values()) > len(lote) // 4):
+                  print("SUNAT empezó a frenar o fallar: se detiene la prueba aquí.")
+                  break
+              time.sleep(15)   # respiro entre niveles
+          PYEOF
