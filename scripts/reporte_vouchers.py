@@ -60,10 +60,11 @@ def imagen_de(token, info, cache):
     """PNG/JPEG (bytes) del voucher: la foto, o la página del PDF de donde salió."""
     from PIL import Image
     fid = info["id"]
-    if fid not in cache:
+    datos = cache.get(fid)
+    if datos is None:
         datos, _ = drive(token, "GET", "https://www.googleapis.com/drive/v3/files/%s?alt=media&supportsAllDrives=true" % fid)
-        cache[fid] = datos
-    datos = cache[fid]
+        if "pdf" in (info.get("mime") or "").lower():   # un PDF suele tener varios vouchers: se guarda para las otras páginas
+            cache[fid] = datos
     if "pdf" in (info.get("mime") or "").lower() or datos[:4] == b"%PDF":
         import fitz  # PyMuPDF
         doc = fitz.open(stream=datos, filetype="pdf")
@@ -93,6 +94,24 @@ def armar_excel(d, token, ruta):
     ws.freeze_panes(1, 0)
     i_img = d.get("iImg", -1)
     cache, n_img, t0 = {}, 0, time.time()
+    # ⚡ las imágenes se preparan de 8 en 8 (bajar de Drive + achicar) antes de escribir el Excel
+    listas = {}
+    if i_img >= 0:
+        from concurrent.futures import ThreadPoolExecutor
+        def preparar(k):
+            info = d["imgs"][k] if k < len(d["imgs"]) else None
+            if not info:
+                return k, None
+            try:
+                return k, imagen_de(token, info, cache)
+            except Exception as e:  # noqa: BLE001
+                return k, e
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for n, (k, b) in enumerate(ex.map(preparar, range(len(d["filas"])))):
+                listas[k] = b
+                if n % 100 == 0:
+                    print("Imágenes listas: %d de %d · %d s" % (n + 1, len(d["filas"]), time.time() - t0))
+        cache.clear()
     for k, fila in enumerate(d["filas"]):
         r = k + 1
         for j, v in enumerate(list(fila) + [d["origen"][k]]):
@@ -107,14 +126,13 @@ def armar_excel(d, token, ruta):
                 except ValueError:
                     num = None
             ws.write(r, j, num if num is not None else v, normal)
-        info = d["imgs"][k] if k < len(d["imgs"]) else None
-        if i_img >= 0 and info:
-            try:
-                b = imagen_de(token, info, cache)
+        b = listas.get(k)
+        if i_img >= 0 and b is not None:
+            if isinstance(b, Exception):
+                ws.write(r, i_img, "(sin imagen: %s)" % str(b)[:60])
+            else:
                 ws.embed_image(r, i_img, "voucher_%d.jpg" % (k + 1), {"image_data": io.BytesIO(b)})
                 n_img += 1
-            except Exception as e:  # noqa: BLE001
-                ws.write(r, i_img, "(sin imagen: %s)" % str(e)[:60])
         if k % 25 == 0:
             print("Fila %d de %d · %d imágenes · %d s" % (k + 1, len(d["filas"]), n_img, time.time() - t0))
     for j, nombre in enumerate(cols):
@@ -125,6 +143,22 @@ def armar_excel(d, token, ruta):
     return n_img
 
 
+def mandar_por_telegram(d, ruta, caption):
+    """Excel grande: el bot lo manda él mismo por la vía de la app (MTProto, hasta 2 GB; la API de bots solo deja 50 MB)."""
+    import asyncio
+    from telethon import TelegramClient
+    from telethon.sessions import StringSession
+
+    async def _m():
+        cli = TelegramClient(StringSession(), int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"])
+        await cli.start(bot_token=d["bot"])
+        try:
+            await cli.send_file(int(d["chat"]), ruta, caption=caption, force_document=True)
+        finally:
+            await cli.disconnect()
+    asyncio.run(_m())
+
+
 def main():
     t0 = time.time()
     try:
@@ -132,6 +166,8 @@ def main():
         if not d.get("ok"):
             raise RuntimeError(d.get("error") or "el bot no entregó los datos")
         print("::add-mask::" + d["drive"])
+        if d.get("bot"):
+            print("::add-mask::" + d["bot"])
         print("Filas: %d · columnas: %d · con imagen: %s" % (len(d["filas"]), len(d["cols"]), d.get("iImg", -1) >= 0))
         with tempfile.TemporaryDirectory() as tmp:
             ruta = os.path.join(tmp, "reporte.xlsx")
@@ -146,8 +182,16 @@ def main():
             fid = json.loads(cuerpo.decode() or "{}").get("id")
             if not fid:
                 raise RuntimeError("Drive no devolvió el archivo subido")
-        print("Excel subido: %.1f MB · %d imágenes · %d s" % (peso / 1048576, n_img, time.time() - t0))
-        bot({"accion": "rvo_fin", "ok": True, "id": fid, "imgs": n_img, "seg": int(time.time() - t0)})
+            print("Excel subido: %.1f MB · %d imágenes · %d s" % (peso / 1048576, n_img, time.time() - t0))
+            enviado = False
+            if peso > 45 * 1048576 and d.get("bot") and d.get("chat") and os.environ.get("TG_API_ID"):
+                try:
+                    mandar_por_telegram(d, ruta, "📊 Reporte de vouchers: %s voucher(s) · %s · %d imagen(es) · %.0f MB" % (d.get("n", ""), d.get("resumen", ""), n_img, peso / 1048576))
+                    enviado = True
+                    print("Mandado a Telegram por la vía de la app (%.0f MB)" % (peso / 1048576))
+                except Exception as e:  # noqa: BLE001
+                    print("::warning::No se pudo mandar por la vía de la app (%s): el bot mandará el enlace de Drive" % str(e)[:150])
+        bot({"accion": "rvo_fin", "ok": True, "id": fid, "imgs": n_img, "seg": int(time.time() - t0), "enviado": enviado})
         return 0
     except Exception as e:  # noqa: BLE001
         msg = str(e)[:300]

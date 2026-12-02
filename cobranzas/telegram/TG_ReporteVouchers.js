@@ -14,7 +14,7 @@
 
 var RVO_WF_ = 'reporte-vouchers.yml';
 var RVO_PROP_ = 'RVO_L_';
-var RVO_MAX_ = 500;            // filas por reporte (más: se pide acotar)
+var RVO_MAX_ = 5000;           // filas por reporte (más: se pide acotar). Más de 45 MB va por la vía de la app (hasta 2 GB)
 var RVO_DIAS_GUARDAR_ = 30;
 
 /** Herramienta del asistente: a = {desde, hasta, proveedor, empresa, archivo, pestana, columnas, texto, imagenes} */
@@ -168,8 +168,8 @@ function RVO_leerFilas_(lote) {
 /** ID de Drive de cada archivo de voucher (por su nombre), por tandas de 25 nombres. */
 function RVO_ids_(nombres) {
   var mapa = {}, lista = Object.keys(nombres);
-  for (var i = 0; i < lista.length; i += 25) {
-    var q = lista.slice(i, i + 25).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
+  for (var i = 0; i < lista.length; i += 40) {
+    var q = lista.slice(i, i + 40).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
     try { var it = DriveApp.searchFiles('(' + q + ') and trashed = false'); while (it.hasNext()) { var f = it.next(); if (!mapa[f.getName()]) mapa[f.getName()] = { id: f.getId(), mime: f.getMimeType() }; } }
     catch (e) { console.warn('Archivos de vouchers: ' + e.message); }
   }
@@ -203,7 +203,10 @@ function RVO_gh_(q) {
     sel.meta.forEach(function (m) { if (m.archivo) nombres[m.archivo] = 1; });
     var ids = sel.iImg >= 0 ? RVO_ids_(nombres) : {};
     var carpeta = RVO_carpeta_(ss);
+    // 🔑 Telegram: el robot manda él mismo el Excel si pasa de 45 MB (vía de la app, MTProto, hasta 2 GB); token enmascarado
+    var tg = /^\d+$/.test(L.chat) ? { bot: TG_token_(), chat: L.chat } : {};
     return { ok: true, drive: ScriptApp.getOAuthToken(), carpeta: carpeta.getId(), titulo: L.titulo, cols: sel.cols, filas: sel.filas, iImg: sel.iImg,
+      bot: tg.bot || '', chat: tg.chat || '', resumen: L.resumen, n: L.n,
       imgs: sel.meta.map(function (m) { var x = ids[m.archivo]; return x ? { id: x.id, mime: x.mime, pag: Number(m.pag) || 1 } : null; }),
       origen: sel.meta.map(function (m) { return m.hoja + '!' + m.fila; }) };
   }
@@ -218,6 +221,11 @@ function RVO_gh_(q) {
   }
   var f = DriveApp.getFileById(String(q.id)), mb = Math.round(f.getSize() / 104857.6) / 10;
   var texto = '📊 Reporte de vouchers: ' + L.n + ' voucher(s) · ' + L.resumen + (q.imgs != null ? ' · ' + q.imgs + ' imagen(es)' : '') + ' · ' + mb + ' MB';
+  if (q.enviado) {   // el robot ya lo mandó al chat por la vía de la app (archivo grande): aquí solo queda el registro
+    try { RVO_limpiar_(f.getParents().next()); } catch (e) {}
+    try { REG_anotar_('Telegram', 'reporte de vouchers · enviado (robot)', String(q.seg || ''), L.n + ' fila(s) · ' + mb + ' MB'); } catch (e) {}
+    return { ok: true };
+  }
   try {
     if (mb > (esWA ? 30 : 48)) throw new Error('muy grande para el chat');
     if (esWA) TGC_wa_({ tipo: 'documento', base64: Utilities.base64Encode(f.getBlob().getBytes()), mime: f.getMimeType(), nombre: f.getName(), texto: texto, numero: numero });
