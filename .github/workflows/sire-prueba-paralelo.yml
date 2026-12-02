@@ -52,6 +52,7 @@ jobs:
           RUC_PRUEBA: ${{ inputs.ruc }}
           NIVELES: ${{ inputs.niveles }}
           POR_NIVEL: ${{ inputs.por_nivel }}
+          SONDEO_PDF: ${{ inputs.solo_diag }}
         run: |
           python3 - << 'PYEOF'
           # Mismo pedido que Darwin IA (capturado el 02/12/2026): token «clientessol» grant password con scope consultaxml;
@@ -100,6 +101,48 @@ jobs:
                   return f"HTTP {e.code}" + (f" (codError {cod.group(1)})" if cod else ""), time.time() - t
               except Exception as e:
                   return "sin respuesta (" + type(e).__name__ + ")", time.time() - t
+          # 🔎 ¿y el PDF / CDR por el mismo servicio? (02/12/2026) — se sondean las direcciones posibles y se muestra solo QUÉ
+          # devuelve cada una (código, tipo de archivo, tamaño, nombres de campos), nunca su contenido.
+          if os.environ.get("SONDEO_PDF") == "si":
+              def ver(url, tk):
+                  t = time.time()
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Bearer " + tk, "User-Agent": UA}), timeout=60) as r:
+                          b = r.read(); ct = r.headers.get("Content-Type", "")
+                      que = "PDF" if b[:4] == b"%PDF" else "ZIP" if b[:2] == b"PK" else "XML" if b.lstrip()[:1] == b"<" else ""
+                      if not que:
+                          try:
+                              d = json.loads(b); que = "JSON campos " + (str(sorted(d.keys()))[:250] if isinstance(d, dict) else type(d).__name__)
+                          except Exception: que = "otro"
+                      return f"200 {que} ({ct}, {len(b)} bytes) · {time.time()-t:.1f} s"
+                  except urllib.error.HTTPError as e:
+                      c = e.read()[:250].decode("utf-8", "replace")
+                      return f"HTTP {e.code}: " + re.sub(r"\b\d{11}\b", "RUC", re.sub(r"\b[EFB]\w{3}-\d+\b", "SERIE-NUM", c)) + f" · {time.time()-t:.1f} s"
+                  except Exception as e:
+                      return f"sin respuesta ({type(e).__name__}) · {time.time()-t:.1f} s"
+              def token_scope(scope):
+                  d = urllib.parse.urlencode({"grant_type": "password", "username": os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"],
+                      "password": os.environ["SUNAT_CLAVE"], "client_id": cid, "client_secret": os.environ["SIRE_CLIENT_SECRET"], "scope": scope}).encode()
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/",
+                              data=d, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30) as r:
+                          return json.loads(r.read())["access_token"]
+                  except Exception as e:
+                      return None
+              B = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
+              for i in ids[:2]:
+                  ru, tp, se, nu = i.split("-")
+                  palabra = {"01": "factura", "07": "notacredito", "08": "notadebito"}.get(tp, "factura")
+                  rutas = [f"comprobantes/{palabra}/{ru}-{se}-{nu}", f"consultapdf/{i}", f"consultacdr/{i}", f"consultaxml/{i}/pdf",
+                           f"comprobantes/{palabra}/{ru}-{se}-{nu}/pdf", f"comprobantes/{palabra}/{ru}-{se}-{nu}/01", f"comprobantes/{i}", f"consultarepresentacion/{i}"]
+                  for scope in (B + "/consultaxml", B, "https://api-cpe.sunat.gob.pe"):
+                      tk = token_scope(scope)
+                      print(f"\n== token con scope {scope.replace(B, 'controlcpe')}: {'OK' if tk else 'NO'}")
+                      if not tk: continue
+                      for rta in rutas:
+                          print(f"   {re.sub(chr(92)+'d{11}', 'RUC', re.sub(r'[EFB]'+chr(92)+'w{3}-'+chr(92)+'d+', 'SERIE-NUM', rta)):<55} → {ver(B + '/' + rta, tk)}")
+                  break
+              raise SystemExit(0)
           print("\nCalentamiento: 3 de UNO en uno")
           for i in ids[:3]:
               r = pedir(i); print(f"   {r[0]} en {r[1]:.2f} s")
