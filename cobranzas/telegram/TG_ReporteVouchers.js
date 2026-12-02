@@ -21,6 +21,10 @@ var RVO_DIAS_GUARDAR_ = 30;
 function RVO_herramienta_(c, a) {
   var ctx = c.op && c.op.tg && c.op.tg.ctx;
   if (!ctx || !ctx.chatId) throw new Error('solo desde Telegram o WhatsApp');
+  // 🔁 el mismo pedido del mismo chat en 15 min no se repite (la IA a veces llama dos veces la herramienta)
+  var firma = 'rvo_f_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(ctx.chatId) + JSON.stringify(a || {}))).slice(0, 20);
+  if (CacheService.getScriptCache().get(firma)) return { columnas: ['reporte', 'estado'], filas: [['(mismo pedido)', 'ya se está preparando: llega en unos minutos']],
+    nota: 'Este mismo reporte ya se pidió hace un momento: NO lo pidas de nuevo. Solo di que ya está en camino.' };
   var sel = RVO_filtrar_(c.ss, a || {});
   if (!sel.filas.length) return { columnas: ['resultado'], filas: [['No hay vouchers con esos filtros (' + sel.resumen + ').']] };
   if (sel.filas.length > RVO_MAX_) return { columnas: ['resultado'], filas: [['Son ' + sel.filas.length + ' vouchers (' + sel.resumen + '): el máximo por reporte es ' + RVO_MAX_ + '. Pide un rango de fechas más corto o un proveedor.']] };
@@ -31,6 +35,7 @@ function RVO_herramienta_(c, a) {
   PropertiesService.getScriptProperties().setProperty(RVO_PROP_ + lote, JSON.stringify(datos));
   var cfg = c.op.tg.cfg || TG_cfg_(c.ss);
   TG_gh_(cfg, '/actions/workflows/' + RVO_WF_ + '/dispatches', 'post', { ref: cfg.rama, inputs: { lote: lote } });
+  CacheService.getScriptCache().put(firma, lote, 900);
   try { REG_anotar_('Telegram', 'reporte de vouchers · pedido', '', sel.filas.length + ' fila(s) · ' + sel.cols.length + ' columna(s)'); } catch (e) {}
   return { columnas: ['reporte', 'vouchers', 'estado'], filas: [[sel.resumen, sel.filas.length, 'preparando el Excel con imágenes (llega en unos minutos)']],
     nota: 'Listo: un robot arma el Excel con las imágenes y lo manda a este chat en unos minutos. En tu respuesta solo confírmalo en una o dos líneas (cuántos vouchers y qué filtros).' };
@@ -43,6 +48,29 @@ function RVO_esPedido_(t) {
 }
 
 /* ------------------------------------------------------------ filtrar la hoja de Vouchers (solo lectura) */
+
+/** Fecha dicha («27 de noviembre de 2026», «27/11/2026») → como en los nombres de archivo («27-11-26»). */
+function RVO_fechaArchivo_(s) {
+  var M = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+  var t = RVO_norm_(s), dd = function (n) { return ('0' + n).slice(-2); };
+  t = t.replace(/\b(\d{1,2}) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?: (?:de |del )?(\d{2,4}))?/,
+    function (m, d, mes, a) { return dd(d) + ' ' + dd(M[mes]) + ' ' + (a ? String(a).slice(-2) : String(new Date().getFullYear()).slice(-2)); });
+  t = t.replace(/\b(\d{1,2}) (\d{1,2}) (\d{2,4})\b/, function (m, d, me, a) { return dd(d) + ' ' + dd(me) + ' ' + String(a).slice(-2); });
+  return t;
+}
+/** Cómo «suena» un texto (para nombres mal escuchados o escritos: Cati = Kathy = Katy, Ivan = Iván). */
+function RVO_sonido_(s) {
+  return RVO_norm_(s).replace(/qu/g, 'k').replace(/c([aou])/g, 'k$1').replace(/th/g, 't').replace(/ph/g, 'f').replace(/[yi]/g, 'i')
+    .replace(/h/g, '').replace(/v/g, 'b').replace(/z/g, 's').replace(/(.)\1+/g, '$1');
+}
+/** ¿El archivo corresponde al pedido? Exacto, o con la fecha hablada y los nombres por sonido. */
+function RVO_archivoCoincide_(nombreArchivo, pedido) {
+  var a = RVO_norm_(nombreArchivo), p = RVO_norm_(pedido);
+  if (!p || a.indexOf(p) >= 0) return true;
+  var pf = RVO_fechaArchivo_(pedido), as = RVO_sonido_(a);
+  return pf.split(' ').filter(function (w) { return w && !/^(de|del|el|la|archivo|bloque|todo)$/.test(w); })
+    .every(function (w) { return /^\d+$/.test(w) ? a.indexOf(w) >= 0 : as.indexOf(RVO_sonido_(w)) >= 0; });
+}
 
 function RVO_norm_(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
@@ -99,7 +127,7 @@ function RVO_filtrar_(ss, a) {
       var v = function (x) { return String(celda(x, i) || ''); };
       if (prov && RVO_norm_(v(iB) + ' ' + v(iIdb)).indexOf(prov) < 0 && !(prov.replace(/\D/g, '').length >= 8 && v(iIdb).indexOf(prov.replace(/\D/g, '')) >= 0)) continue;
       if (emp && RVO_norm_(v(iE) + ' ' + v(iRe)).indexOf(emp) < 0) continue;
-      if (arch && RVO_norm_(v(iA)).indexOf(arch) < 0) continue;
+      if (arch && !RVO_archivoCoincide_(v(iA), a.archivo)) continue;
       if (!v(iF) && !v(iA) && !v(iB)) continue;   // fila vacía
       if (txt) { var todo = ''; for (var y = 0; y < nc; y++) if (y !== iI) todo += ' ' + v(y); if (RVO_norm_(todo).indexOf(txt) < 0) continue; }
       filas.push(cols.map(function (x) { return x === iI ? '' : v(x); }));
