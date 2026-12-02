@@ -260,7 +260,7 @@ function RVO_extraer_(texto) {
   var sistema = 'Extrae los filtros de un pedido de reporte (Excel) de vouchers. Hoy es ' + hoy + '. Responde SOLO JSON: ' +
     '{"hay_filtro":true|false, "desde":"dd/mm/yyyy"|"", "hasta":"dd/mm/yyyy"|"", "proveedor":"", "empresa":"", "archivo":"", "pestana":"Originales"|"Fotos"|"ambas", "columnas":"A:O"|"hasta Anotación"|"todas", "texto":""}. ' +
     'Un mes = del 1 al último día. «Todo el bloque del archivo 27-11-26 Kathy» → archivo:"27-11-26 Kathy" (esa fecha es del NOMBRE del archivo, no va en desde/hasta). ' +
-    '«toda la pestaña Originales» → pestana:"Originales" y hay_filtro:true. «desde la columna A hasta Anotación» → columnas:"hasta Anotación". hay_filtro:false solo si no dice qué vouchers.';
+    '«toda la pestaña Originales» → pestana:"Originales" y hay_filtro:true. «desde la columna A hasta Anotación» → columnas:"hasta Anotación". hay_filtro:false solo si no dice qué vouchers. «vouchers procesados» = vouchers ya registrados en la hoja: NO es un filtro.';
   var clave = PropertiesService.getScriptProperties().getProperty('CIA_KEY_GEMINIGOOGLE') || IA_clave_('Gemini (Google)'), ult = null;
   ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'].some(function (m) {
     try { ult = IA_llamar_({ proveedor: 'Gemini (Google)', clave: clave, modelo: m, sistema: sistema, texto: String(texto || ''), maxTokens: 1500 }); return true; }
@@ -275,7 +275,8 @@ function RVO_extraer_(texto) {
 
 /** Después de la respuesta de la IA: si era un pedido de reporte y NO se lanzó, se lanza aquí; y el texto dice lo que de verdad pasó. */
 function RVO_asegurar_(ss, op, texto, respuesta) {
-  if (!RVO_esPedido_(texto)) return respuesta;
+  var cx = op.tg.ctx || {};
+  if (cx.tgdSin || (!cx.tgdReporte && !RVO_esPedido_(texto))) return respuesta;   // 🤔 eligió «otra cosa» / «Excel» (TG_Duda.js)
   if (!op.tg.rvo) {
     try { var f = RVO_extraer_(texto); if (f) RVO_herramienta_({ ss: ss, op: op }, f); }
     catch (e) { op.tg.rvoError = e.message; }
