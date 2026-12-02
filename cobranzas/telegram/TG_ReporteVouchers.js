@@ -160,12 +160,32 @@ function RVO_filtrar_(ss, a) {
 
 /** ID de Drive de cada archivo de voucher (por su nombre), por tandas de 25 nombres. */
 function RVO_ids_(nombres) {
-  var mapa = {}, lista = Object.keys(nombres);
-  for (var i = 0; i < lista.length; i += 40) {
-    var q = lista.slice(i, i + 40).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
-    try { var it = DriveApp.searchFiles('(' + q + ') and trashed = false'); while (it.hasNext()) { var f = it.next(); if (!mapa[f.getName()]) mapa[f.getName()] = { id: f.getId(), mime: f.getMimeType() }; } }
-    catch (e) { console.warn('Archivos de vouchers: ' + e.message); }
-  }
+  // ⚠️ (02/12/2026: faltaban 185 imágenes de 2955) si una tanda de 40 nombres falla (consulta muy larga o un nombre raro),
+  // antes se perdían los 40: ahora se parte en mitades hasta el nombre suelto, y lo que no aparece por nombre exacto se busca
+  // por «contiene» (sin la extensión).
+  var mapa = {}, lista = Object.keys(nombres), t0 = Date.now();
+  var poner = function (f) { if (!mapa[f.getName()]) mapa[f.getName()] = { id: f.getId(), mime: f.getMimeType() }; };
+  var buscar = function (grupo) {
+    if (!grupo.length || Date.now() - t0 > 120000) return;
+    var q = grupo.map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
+    try { var it = DriveApp.searchFiles('(' + q + ') and trashed = false'); while (it.hasNext()) poner(it.next()); }
+    catch (e) {
+      if (grupo.length === 1) { console.warn('Archivo de voucher «' + grupo[0] + '»: ' + e.message); return; }
+      var m = Math.ceil(grupo.length / 2); buscar(grupo.slice(0, m)); buscar(grupo.slice(m));
+    }
+  };
+  for (var i = 0; i < lista.length; i += 40) buscar(lista.slice(i, i + 40));
+  lista.filter(function (n) { return !mapa[n]; }).forEach(function (n) {
+    if (Date.now() - t0 > 150000) return;
+    var base = n.replace(/\.[a-z0-9]{2,5}$/i, '').trim();
+    if (base.length < 6) return;
+    try {
+      var it = DriveApp.searchFiles("title contains '" + base.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "' and trashed = false");
+      while (it.hasNext()) { var f = it.next(); if (/^(image|application\/pdf)/.test(f.getMimeType())) { mapa[n] = { id: f.getId(), mime: f.getMimeType() }; break; } }
+    } catch (e) {}
+  });
+  var faltan = lista.filter(function (n) { return !mapa[n]; });
+  if (faltan.length) try { REG_anotar_('Telegram', 'reporte de vouchers · archivos no encontrados', '', faltan.length + ' de ' + lista.length); } catch (e) {}
   return mapa;
 }
 
@@ -212,7 +232,7 @@ function RVO_gh_(q) {
     var tg = /^\d+$/.test(L.chat) ? { bot: TG_token_(), chat: L.chat } : {};
     return { ok: true, drive: ScriptApp.getOAuthToken(), carpeta: carpeta.getId(), titulo: L.titulo, cols: sel.cols, filas: sel.filas, iImg: sel.iImg,
       bot: tg.bot || '', chat: tg.chat || '', resumen: L.resumen, n: L.n,
-      imgs: sel.meta.map(function (m) { var x = ids[m.archivo]; return x ? { id: x.id, mime: x.mime, pag: Number(m.pag) || 1 } : null; }),
+      imgs: sel.meta.map(function (m) { var x = ids[m.archivo]; return x ? { id: x.id, mime: x.mime, pag: Number(m.pag) || 1 } : (sel.iImg >= 0 ? { falta: m.archivo ? 'no encontré «' + m.archivo + '» en Drive' : 'la fila no dice de qué archivo es' } : null); }),
       origen: sel.meta.map(function (m) { return m.hoja + '!' + m.fila; }) };
   }
   if (q.accion === 'rvo_avance') {   // ⏳ el robot va avanzando: se edita un mismo mensaje del chat (Telegram)
