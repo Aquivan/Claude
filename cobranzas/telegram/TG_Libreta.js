@@ -60,11 +60,73 @@ function TGL_pagina_(tk) {
   return t.evaluate().setTitle('📝 Libreta').addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
 }
 
-/** google.script.run: celdas de la libreta (mínimo 40 × 8). */
+/** google.script.run: celdas de la libreta (mínimo 40 × 8) + miniaturas de las celdas con imagen + enlace a Sheets. */
 function TGL_leer(tk) {
   var h = TGL_hoja_(TGL_chat_(tk));
   var nf = Math.max(TGL_FILAS_, h.getLastRow()), nc = Math.max(TGL_COLS_, h.getLastColumn());
-  return { titulo: h.getName(), datos: h.getRange(1, 1, nf, nc).getDisplayValues(), guardado: PropertiesService.getScriptProperties().getProperty('TGL_G_' + h.getSheetId()) || '' };
+  var rg = h.getRange(1, 1, nf, nc), datos = rg.getDisplayValues(), notas = rg.getNotes(), imgs = {};
+  notas.forEach(function (r, i) { r.forEach(function (n, j) {
+    var id = TGL_idImagen_(n);
+    if (!id) return;
+    datos[i][j] = '';
+    try { imgs[i + ',' + j] = { id: id, mini: 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(id).getThumbnail().getBytes()) }; } catch (e) {}
+  }); });
+  return { titulo: h.getName(), datos: datos, imgs: imgs, sheets: TG_ss_().getUrl().replace(/\/edit.*$/, '') + '/edit#gid=' + h.getSheetId(),
+    guardado: PropertiesService.getScriptProperties().getProperty('TGL_G_' + h.getSheetId()) || '' };
+}
+
+/* 🖼 imágenes en celdas: el archivo queda PRIVADO en Drive («📝 Libreta · imágenes», junto a esta hoja); en la hoja de Google
+ * la celda lleva la imagen DENTRO (CellImage desde los datos, sin compartir nada) y una nota «🖼 libreta:ID» que la ubica. */
+function TGL_idImagen_(nota) { var m = String(nota || '').match(/🖼 libreta:([-\w]{20,})/); return m ? m[1] : ''; }
+
+function TGL_carpetaImg_() {
+  var padre = DriveApp.getFileById(TG_ss_().getId()).getParents();
+  padre = padre.hasNext() ? padre.next() : DriveApp.getRootFolder();
+  var it = padre.getFoldersByName('📝 Libreta · imágenes');
+  return it.hasNext() ? it.next() : padre.createFolder('📝 Libreta · imágenes');
+}
+
+function TGL_ponerImagen_(h, fila, col, id) {
+  var f = DriveApp.getFileById(id), b = f.getBlob(), c = h.getRange(fila, col);
+  try {
+    var img = SpreadsheetApp.newCellImage().setSourceUrl('data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes()))
+      .setAltTextTitle(f.getName()).build();
+    c.setValue(img);
+  } catch (e) {   // si Google no acepta la imagen desde los datos: enlace a la foto (privada) en Drive
+    console.warn('Imagen en celda: ' + e.message);
+    c.setRichTextValue(SpreadsheetApp.newRichTextValue().setText('🖼 Ver imagen').setLinkUrl(f.getUrl()).build());
+  }
+  c.setNote('🖼 libreta:' + id);
+}
+
+/** google.script.run: guarda una foto (ya achicada en el teléfono) en la celda f,c (base 0). → miniatura */
+function TGL_subirImagen(tk, f, c, base64, mime) {
+  var chat = TGL_chat_(tk), h = TGL_hoja_(chat);
+  var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime || 'image/jpeg', 'libreta ' + Utilities.formatDate(new Date(), 'America/Lima', 'yyyy-MM-dd HHmmss') + '.jpg');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var previo = TGL_idImagen_(h.getRange(f + 1, c + 1).getNote());
+    var file = TGL_carpetaImg_().createFile(blob);
+    TGL_ponerImagen_(h, f + 1, c + 1, file.getId());
+    if (previo) { try { DriveApp.getFileById(previo).setTrashed(true); } catch (e) {} }
+    try { REG_anotar_('Telegram', 'libreta · imagen', '', h.getName() + ' · ' + String.fromCharCode(65 + (c % 26)) + (f + 1)); } catch (e) {}
+    return { id: file.getId(), mini: 'data:image/jpeg;base64,' + Utilities.base64Encode(file.getThumbnail().getBytes()) };
+  } finally { lock.releaseLock(); }
+}
+
+/** google.script.run: quita la imagen de la celda (el archivo va a la papelera de Drive, recuperable 30 días). */
+function TGL_quitarImagen(tk, f, c) {
+  var h = TGL_hoja_(TGL_chat_(tk)), cel = h.getRange(f + 1, c + 1), id = TGL_idImagen_(cel.getNote());
+  cel.clearContent(); cel.clearNote();
+  if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+  return true;
+}
+
+/** google.script.run: la imagen en grande (para verla al tocarla). */
+function TGL_verImagen(tk, id) {
+  TGL_chat_(tk);
+  var b = DriveApp.getFileById(id).getBlob();
+  return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
 }
 
 /** google.script.run: guarda TODA la tabla (texto tal cual). */
@@ -75,10 +137,15 @@ function TGL_guardar(tk, datos) {
   var m = datos.map(function (r) { var x = r.slice(0, nc).map(function (v) { return String(v == null ? '' : v).slice(0, 5000); }); while (x.length < nc) x.push(''); return x; });
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    // 🖼 celdas con imagen: se recuerdan por su nota y se vuelven a poner después de escribir el texto
+    var nAnt = Math.min(h.getMaxRows(), Math.max(m.length, h.getLastRow(), 1)), cAnt = Math.min(h.getMaxColumns(), Math.max(nc, h.getLastColumn(), 1));
+    var conImg = [];
+    h.getRange(1, 1, nAnt, cAnt).getNotes().forEach(function (r, i) { r.forEach(function (n, j) { var id = TGL_idImagen_(n); if (id) conImg.push([i + 1, j + 1, id]); }); });
     h.getRange(1, 1, Math.max(h.getMaxRows(), m.length), Math.max(h.getMaxColumns(), nc)).clearContent();
     if (h.getMaxRows() < m.length) h.insertRowsAfter(h.getMaxRows(), m.length - h.getMaxRows());
     if (h.getMaxColumns() < nc) h.insertColumnsAfter(h.getMaxColumns(), nc - h.getMaxColumns());
     h.getRange(1, 1, m.length, nc).setNumberFormat('@').setValues(m);
+    conImg.forEach(function (x) { try { TGL_ponerImagen_(h, x[0], x[1], x[2]); } catch (e) { console.warn('Imagen de la libreta: ' + e.message); } });
   } finally { lock.releaseLock(); }
   var cuando = Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm');
   PropertiesService.getScriptProperties().setProperty('TGL_G_' + h.getSheetId(), cuando);
