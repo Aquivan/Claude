@@ -213,6 +213,7 @@ function TG_reintentarRun_(ctx, datos) {
 function TG_asistenteDescarga_(ctx, paso) {
   var cfg = TG_cfg_(ctx.ss);
   var p = String(paso || '').split(':');
+  if (!paso && TGDM_activo_()) { try { return TGDM_menu_(ctx); } catch (eM) { console.warn('Menú nuevo de descargas: ' + eM.message); } }   // ⬇ TG_Descargas.js
   if (!paso) {
     return TG_enviar_(ctx.chatId, '⬇ <b>¿Qué descargo de SUNAT?</b>', Object.keys(TG_PROYECTOS_).map(function (k) {
       return [{ text: TG_PROYECTOS_[k].nombre, callback_data: 'dw:p:' + k }];
@@ -226,7 +227,11 @@ function TG_asistenteDescarga_(ctx, paso) {
       if (fila.length === 3) { filas.push(fila); fila = []; }
     });
     if (fila.length) filas.push(fila);
+    if (TGDM_activo_()) filas.push([{ text: '⬅ Menú de descargas', callback_data: 'dm:menu' }]);
     return TG_editarOEnviar_(ctx, TG_PROYECTOS_[p[1]].nombre + '\n<b>¿De qué empresa?</b>', filas);
+  }
+  if (p[0] === 'e' && p[1] !== 'notificaciones' && TGDM_activo_()) {   // 📅 calendario de meses (TG_Descargas.js)
+    try { return TGDM_calendario_(ctx, p[1], p[2], new Date().getFullYear(), 'c'); } catch (eC) { console.warn('Calendario: ' + eC.message); }
   }
   if (p[0] === 'e') {
     var proy = TG_PROYECTOS_[p[1]];
@@ -245,6 +250,7 @@ function TG_asistenteDescarga_(ctx, paso) {
   if (p[0] === 't') {
     var per = p[3], desde = '', hasta = '';
     if (/^\d{6}$/.test(per)) desde = per;
+    else if (/^\d{6}-\d{6}$/.test(per)) { desde = per.slice(0, 6); hasta = per.slice(7); }   // 📅 calendario: un mes (X-X) o desde–hasta
     else if (per === 'm0') desde = TG_mes_(0);
     else if (per === 'm1') { desde = TG_mes_(1); hasta = TG_mes_(1); }
     else if (per === 'm3') desde = TG_mes_(2);
@@ -252,6 +258,7 @@ function TG_asistenteDescarga_(ctx, paso) {
     if (p[1] === 'notificaciones' && per === 'm0') desde = TG_mes_(0);
     var acc = { t: 'descarga', proyecto: p[1], empresa: p[2], desde: desde, hasta: hasta };
     if (p[1] === 'notificaciones' && !desde) acc.nuevas = per !== 'todo';
+    if (TG_PROYECTOS_[p[1]] && TG_PROYECTOS_[p[1]].unPeriodo) acc.hasta = '';
     TG_llamar_('editMessageReplyMarkup', { chat_id: ctx.chatId, message_id: ctx.msgId, reply_markup: { inline_keyboard: [] } });
     return TG_proponerDescarga_(ctx, acc);
   }
@@ -298,7 +305,9 @@ function TG_confirmarDescarga_(ctx, acc, op) {
   }
   var msgD = TG_enviar_(ctx.chatId, '✅ <b>Descarga pedida</b>: ' + TG_esc_(TG_textoDescarga_(acc, cfg.cob)) + '\n⏳ Este mensaje muestra el avance (se actualiza cada minuto). Mientras tanto puede seguir preguntándome.',
     [[{ text: '⚙️ Ver estado', callback_data: 'c:estado' }]]);
-  TG_seguir_(ctx.chatId, p.wf, null, TG_textoDescarga_(acc, cfg.cob), acc.proyecto === 'sire_rapido' ? { tipo: 'sire_rapido', titulo: TGS_titulo_(inputs) } : null, msgD);
+  var extra = acc.proyecto === 'sire_rapido' ? { tipo: 'sire_rapido', titulo: TGS_titulo_(inputs) } : {};
+  extra.dm = { p: acc.proyecto, e: acc.empresa, d: acc.desde || '', h: acc.hasta || '' };   // ✅ meses bajados (calendario, TG_Descargas.js)
+  TG_seguir_(ctx.chatId, p.wf, null, TG_textoDescarga_(acc, cfg.cob), extra, msgD);
 }
 
 /* ============================================================ seguimiento (avisar al terminar) */
@@ -329,11 +338,16 @@ function TG_avanceRun_(cfg, s, r) {
     lineas = [Object.keys(cuenta).map(function (i) { return i + ' ' + cuenta[i]; }).join(' · ')]
       .concat(jobs.filter(function (j) { return j.status === 'in_progress'; }).slice(0, 6).map(function (j) { return '⏳ ' + TG_esc_(j.name + paso(j)); }));
   }
-  var hechos = jobs.filter(function (j) { return j.status === 'completed'; }).length;
-  var pct = jobs.length ? Math.round(100 * hechos / jobs.length) : 0;
+  var hechos = jobs.filter(function (j) { return j.status === 'completed'; }).length, de = jobs.length, que = '';
+  if (jobs.length === 1 && (jobs[0].steps || []).length) {   // una sola máquina: el avance va por sus pasos
+    var st = jobs[0].steps; hechos = st.filter(function (x) { return x.status === 'completed'; }).length; de = st.length; que = ' pasos';
+  }
+  var pct = de ? Math.round(100 * hechos / de) : 0;
+  if (r.status === 'completed') pct = 100;
   TG_editar_(s.chat, s.msg, (r.status === 'completed' ? TG_iconoRun_(r) + ' <b>Terminó</b>: ' : '⏳ <b>En curso</b> · ' + min + ' min: ') + TG_esc_(s.texto) + '\n' +
-    (jobs.length > 1 ? '▓'.repeat(Math.round(pct / 10)) + '░'.repeat(10 - Math.round(pct / 10)) + ' ' + hechos + ' de ' + jobs.length + '\n' : '') + lineas.join('\n') +
-    '\n<a href="' + r.html_url + '">ver en GitHub</a>', [[{ text: '⚙️ Ver estado', callback_data: 'c:estado' }]]);
+    (de > 1 ? '▓'.repeat(Math.round(pct / 10)) + '░'.repeat(10 - Math.round(pct / 10)) + ' ' + pct + ' % · ' + hechos + ' de ' + de + que + '\n' : '') + lineas.join('\n') +
+    (TGDM_activo_() ? TGDM_eta_(cfg, s, r, pct) : '') +   // ⏱ cuánto falta (TG_Descargas.js)
+    '\n<a href="' + r.html_url + '">ver en GitHub</a>', TGDM_activo_() ? TGDM_botonesAvance_(r) : [[{ text: '⚙️ Ver estado', callback_data: 'c:estado' }]]);
 }
 
 function TG_programarSeguimiento_(min) {
@@ -369,6 +383,7 @@ function TG_seguirDescargas__reg() {
         return;
       }
       try { TG_avanceRun_(cfg, s, r); } catch (eA) {}   // ⏳ el mensaje de avance queda con el estado final
+      if (r.conclusion === 'success' && s.extra && s.extra.dm) TGDM_anotarHecho_(s.extra.dm);   // ✅ para el calendario
       if (s.extra && s.extra.tipo === 'cre') return TGR_avisarFin_(cfg, s, r);
       if (s.extra && s.extra.tipo === 'constancia') return TGR_constanciaFin_(cfg, s, r);   // 📄 constancia bajada de SUNAT (TG_Retener.js)   // 🧾 comprobante de retención (TG_Retener.js)
       if (s.extra && s.extra.tipo === 'sire_rapido') return TGS_avisarFin_(cfg, s, r);   // ⚡ SIRE solo reporte (TG_SireRapido.js)
