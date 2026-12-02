@@ -92,6 +92,8 @@ function TGW_responder_(q) {
     origen: '📲 whatsapp ' + (q.nombre || q.numero), modelo: cfg.modelo || '', tg: { ctx: ctx, archivos: [], acciones: [], cfg: cfg }
   };
   var texto = String(q.texto || '').trim();
+  // 📊 pedido de reporte de vouchers: aviso al instante (la respuesta tarda 1-2 min)
+  if (RVO_esPedido_(texto)) { try { TGC_wa_({ tipo: 'texto', texto: '⏳ Buscando los vouchers para el reporte en Excel… Le aviso cuántos encontré y el archivo llega en unos minutos.', numero: String(q.numero || '') }); } catch (e) {} }
   // 🧩 "1 6 9" mientras el robot de Quesito espera la respuesta de un captcha.
   var capt = TGC_respuesta_(texto);
   if (capt) return { ok: true, respuesta: capt, tablas: [], sugerencias: [], archivos: [], avisos: [] };

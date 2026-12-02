@@ -137,7 +137,10 @@ function TG_preguntar_(ctx, texto, adjs) {
     if (!rd.ok) draftId = 0;
     return rd.ok;
   };
-  if (/^\d+$/.test(String(chatId)) && !ctx.efimeroMsg) { draftId = 1 + Math.floor(Math.random() * 2000000000); borrador(txt0); }
+  // 📊 pedido de reporte de vouchers: aviso VISIBLE al instante (un mensaje normal, no borrador) porque tarda 1-2 min
+  var esReporte = RVO_esPedido_(texto);
+  if (esReporte) txt0 = '⏳ <i>Buscando los vouchers para el reporte en Excel… (le aviso cuántos encontré y el archivo llega en unos minutos)</i>';
+  if (!esReporte && /^\d+$/.test(String(chatId)) && !ctx.efimeroMsg) { draftId = 1 + Math.floor(Math.random() * 2000000000); borrador(txt0); }
   if (!draftId) estadoId = TG_enviar_(chatId, txt0, null, { silencioso: true });
   var ultimoAviso = Date.now();
   var cfg;
