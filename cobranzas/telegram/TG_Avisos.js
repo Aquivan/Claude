@@ -15,7 +15,11 @@
  * TGV_t_(nombre) marca el fin de un paso; al terminar, el 🩺 Registro técnico recibe una línea con los pasos de más de 5 s.
  * TGV_hay_() = ¿queda tiempo? Si ya pasaron 4½ min, los pasos que faltan se saltan (siguen en la próxima hora). */
 var TGV_T0_ = 0, TGV_PASOS_ = [], TGV_ULT_ = 0;
-function TGV_t_(nombre) { var a = Date.now(); if (a - TGV_ULT_ >= 5000) TGV_PASOS_.push(nombre + ' ' + Math.round((a - TGV_ULT_) / 1000) + 's'); TGV_ULT_ = a; }
+function TGV_t_(nombre) {
+  var a = Date.now(); if (a - TGV_ULT_ >= 5000) TGV_PASOS_.push(nombre + ' ' + Math.round((a - TGV_ULT_) / 1000) + 's'); TGV_ULT_ = a;
+  // 📍 último paso terminado: si Google corta el vigía, la próxima vuelta anota dónde se quedó (el 01/12/2026 21:29 se trabó 8 min sin rastro)
+  try { PropertiesService.getScriptProperties().setProperty('TGV_EN_CURSO', JSON.stringify({ t0: TGV_T0_, paso: nombre, t: a })); } catch (e) {}
+}
 function TGV_hay_(nombre) { if (Date.now() - TGV_T0_ < 270000) return true; TGV_PASOS_.push('⏭ ' + nombre + ' (sin tiempo)'); return false; }
 function TGV_fin_() {
   try { if (TGV_PASOS_.length) REG_anotar_('Cobranzas', 'vigía · pasos lentos', Math.round((Date.now() - TGV_T0_) / 1000), TGV_PASOS_.join(' · ')); } catch (e) {}
@@ -23,7 +27,14 @@ function TGV_fin_() {
 
 function TG_vigia__reg() {
   TGV_T0_ = TGV_ULT_ = Date.now(); TGV_PASOS_ = [];
-  try { TG_vigiaPasos_(); } finally { TGV_fin_(); }
+  var props = PropertiesService.getScriptProperties();
+  try {   // ¿la vuelta anterior no terminó? → se anota en el 🩺 Registro técnico después de qué paso se trabó
+    var prev = JSON.parse(props.getProperty('TGV_EN_CURSO') || 'null');
+    if (prev && Date.now() - prev.t > 7 * 60000) REG_anotar_('Cobranzas', '⚠️ vigía cortado por Google', Math.round((prev.t - prev.t0) / 1000),
+      'se trabó DESPUÉS de: ' + prev.paso + ' (el paso siguiente no terminó)');
+  } catch (e) {}
+  try { props.setProperty('TGV_EN_CURSO', JSON.stringify({ t0: TGV_T0_, paso: 'inicio', t: TGV_T0_ })); } catch (e) {}
+  try { TG_vigiaPasos_(); } finally { TGV_fin_(); try { props.deleteProperty('TGV_EN_CURSO'); } catch (e) {} }
 }
 
 function TG_vigiaPasos_() {
