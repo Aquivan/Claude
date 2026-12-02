@@ -156,6 +156,7 @@ function TGW_responder_(q) {
   // ↩️ Respondió (citó) un mensaje: la app de WhatsApp manda su texto en q.citado.
   var r = CHAT_enviarEn_(ss, { texto: q.citado ? TG_conCita_(texto, q.citado) : texto, nuevos: q.adjuntos || [], anteriores: (ses.adj || []).slice(-4), historial: ses.hist || [] }, op);
   if (r.error) return { ok: false, error: r.error };
+  try { r.respuesta = RVO_asegurar_(ss, op, texto, r.respuesta); } catch (eR) { console.warn('Reporte: ' + eR.message); }   // 📊 TG_ReporteVouchers.js
 
   if (!op.tg.vouchers && TG_pideFotoVoucher_(texto)) {
     var filasV = TG_filasVoucherEn_(ss, r.respuesta);

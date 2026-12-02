@@ -24,8 +24,8 @@ function RVO_herramienta_(c, a) {
   a = a || {};
   // 🔁 el mismo pedido del mismo chat en 15 min no se repite (la IA a veces llama dos veces la herramienta)
   var firma = 'rvo_f_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(ctx.chatId) + JSON.stringify(a))).slice(0, 20);
-  if (CacheService.getScriptCache().get(firma)) return { columnas: ['reporte', 'estado'], filas: [['(mismo pedido)', 'ya se está preparando: llega en unos minutos']],
-    nota: 'Este mismo reporte ya se pidió hace un momento: NO lo pidas de nuevo. Solo di que ya está en camino.' };
+  if (CacheService.getScriptCache().get(firma)) { c.op.tg.rvo = { resumen: RVO_resumen_(a), repetido: true }; return { columnas: ['reporte', 'estado'], filas: [['(mismo pedido)', 'ya se está preparando: llega en unos minutos']],
+    nota: 'Este mismo reporte ya se pidió hace un momento: NO lo pidas de nuevo. Solo di que ya está en camino.' }; }
   // ⚡ (02/12/2026) Aquí ya NO se busca en la hoja (con «todos los Originales» la conversación pasaba de los 6 min de Google y se
   // cortaba sin respuesta): solo se anotan los filtros y se lanza el robot. La búsqueda se hace cuando el robot pide los datos
   // (rvo_datos, otra ejecución) y el avance le dice al usuario cuántos encontró.
@@ -35,6 +35,7 @@ function RVO_herramienta_(c, a) {
   var cfg = c.op.tg.cfg || TG_cfg_(c.ss);
   TG_gh_(cfg, '/actions/workflows/' + RVO_WF_ + '/dispatches', 'post', { ref: cfg.rama, inputs: { lote: lote } });
   CacheService.getScriptCache().put(firma, lote, 900);
+  c.op.tg.rvo = { lote: lote, resumen: resumen };   // ✅ el bot sabe que de verdad se lanzó (TG_IA.js / TG_WhatsApp.js)
   try { REG_anotar_('Telegram', 'reporte de vouchers · pedido', '', resumen); } catch (e) {}
   return { columnas: ['reporte', 'estado'], filas: [[resumen, 'pedido al robot: busca los vouchers, avisa cuántos encontró y manda el Excel']],
     nota: 'Listo: el pedido ya está en manos del robot. En tu respuesta di en una o dos líneas qué filtros entendiste y que en un momento le llega un mensaje con el avance (cuántos vouchers encontró) y luego el Excel. NO digas un número de vouchers: aún no se contaron.' };
@@ -56,7 +57,7 @@ function RVO_resumen_(a) {
 /** ¿El texto pide un reporte / Excel de vouchers? (para avisar «⏳ Buscando…» al instante) */
 function RVO_esPedido_(t) {
   t = String(t || '');
-  return /excel|reporte|descarg|export|xlsx/i.test(t) && /voucher|bloque|archivo|pagos/i.test(t);
+  return /excel|reporte|descarg|export|xlsx/i.test(t) && /voucher|bloque|archivo|pagos|dep[oó]sito|originales|fotos|pesta[nñ]a|anotaci[oó]n/i.test(t);
 }
 
 /* ------------------------------------------------------------ filtrar la hoja de Vouchers (solo lectura) */
@@ -250,4 +251,37 @@ function RVO_gh_(q) {
   try { RVO_limpiar_(f.getParents().next()); } catch (e) {}
   try { REG_anotar_('Telegram', 'reporte de vouchers · enviado', String(q.seg || ''), L.n + ' fila(s) · ' + mb + ' MB'); } catch (e) {}
   return { ok: true };
+}
+
+/** Filtros del pedido sacados del texto con una consulta corta a la IA (cuando la IA de la conversación no lanzó el robot).
+ * → {desde, hasta, proveedor, empresa, archivo, pestana, columnas, texto} o null si el texto no dice qué vouchers. */
+function RVO_extraer_(texto) {
+  var hoy = Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy');
+  var sistema = 'Extrae los filtros de un pedido de reporte (Excel) de vouchers. Hoy es ' + hoy + '. Responde SOLO JSON: ' +
+    '{"hay_filtro":true|false, "desde":"dd/mm/yyyy"|"", "hasta":"dd/mm/yyyy"|"", "proveedor":"", "empresa":"", "archivo":"", "pestana":"Originales"|"Fotos"|"ambas", "columnas":"A:O"|"hasta Anotación"|"todas", "texto":""}. ' +
+    'Un mes = del 1 al último día. «Todo el bloque del archivo 27-11-26 Kathy» → archivo:"27-11-26 Kathy" (esa fecha es del NOMBRE del archivo, no va en desde/hasta). ' +
+    '«toda la pestaña Originales» → pestana:"Originales" y hay_filtro:true. «desde la columna A hasta Anotación» → columnas:"hasta Anotación". hay_filtro:false solo si no dice qué vouchers.';
+  var clave = PropertiesService.getScriptProperties().getProperty('CIA_KEY_GEMINIGOOGLE') || IA_clave_('Gemini (Google)'), ult = null;
+  ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'].some(function (m) {
+    try { ult = IA_llamar_({ proveedor: 'Gemini (Google)', clave: clave, modelo: m, sistema: sistema, texto: String(texto || ''), maxTokens: 1500 }); return true; }
+    catch (e) { console.warn('Extraer filtros (' + m + '): ' + e.message); return false; }
+  });
+  if (!ult || ult.hay_filtro === false) return null;
+  var a = {};
+  ['desde', 'hasta', 'proveedor', 'empresa', 'archivo', 'pestana', 'columnas', 'texto'].forEach(function (k) { if (ult[k]) a[k] = String(ult[k]); });
+  if (a.pestana === 'ambas') delete a.pestana;
+  return a;
+}
+
+/** Después de la respuesta de la IA: si era un pedido de reporte y NO se lanzó, se lanza aquí; y el texto dice lo que de verdad pasó. */
+function RVO_asegurar_(ss, op, texto, respuesta) {
+  if (!RVO_esPedido_(texto)) return respuesta;
+  if (!op.tg.rvo) {
+    try { var f = RVO_extraer_(texto); if (f) RVO_herramienta_({ ss: ss, op: op }, f); }
+    catch (e) { op.tg.rvoError = e.message; }
+  }
+  if (op.tg.rvo) return '📊 ' + (op.tg.rvo.repetido ? 'Ese reporte ya está en camino' : 'Pedido enviado al robot') + ': ' + op.tg.rvo.resumen +
+    '.\nEn un momento le llega un mensaje con el avance (cuántos vouchers encontró) y luego el Excel.';
+  if (op.tg.rvoError) return '⚠️ No pude lanzar el reporte de vouchers: ' + op.tg.rvoError;
+  return respuesta;   // no dijo qué vouchers: queda la respuesta de la IA (que pregunta)
 }
