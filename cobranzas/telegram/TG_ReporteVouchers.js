@@ -210,7 +210,16 @@ function RVO_gh_(q) {
       imgs: sel.meta.map(function (m) { var x = ids[m.archivo]; return x ? { id: x.id, mime: x.mime, pag: Number(m.pag) || 1 } : null; }),
       origen: sel.meta.map(function (m) { return m.hoja + '!' + m.fila; }) };
   }
+  if (q.accion === 'rvo_avance') {   // ⏳ el robot va avanzando: se edita un mismo mensaje del chat (Telegram)
+    var txt = '⏳ <b>Reporte de vouchers</b> · ' + TG_esc_(L.resumen) + '\n' + TG_esc_(String(q.texto || '').slice(0, 300));
+    if (/^\d+$/.test(L.chat)) {
+      if (L.aviso) TG_editar_(L.chat, L.aviso, txt);
+      else { L.aviso = TG_enviar_(L.chat, txt, null, { silencioso: true }); p.setProperty(k, JSON.stringify(L)); }
+    } else if (!L.avisoWA) { L.avisoWA = 1; p.setProperty(k, JSON.stringify(L)); TGC_wa_({ tipo: 'texto', texto: '⏳ Armando el reporte de vouchers (' + L.n + ')…', numero: L.chat.replace(/^wa/, '') }); }
+    return { ok: true };
+  }
   if (q.accion !== 'rvo_fin') return { ok: false, error: 'accion desconocida' };
+  if (L.aviso) { try { TG_editar_(L.chat, L.aviso, (q.ok ? '✅' : '⚠️') + ' <b>Reporte de vouchers</b> · ' + TG_esc_(L.resumen) + '\n' + (q.ok ? 'Listo' + (q.seg ? ' en ' + Math.round(q.seg / 60 * 10) / 10 + ' min' : '') + '.' : 'No se pudo terminar.')); } catch (e) {} }
   p.deleteProperty(k);
   var esWA = /^wa\d+/.test(L.chat), numero = L.chat.replace(/^wa/, '');
   if (!q.ok || !q.id) {
