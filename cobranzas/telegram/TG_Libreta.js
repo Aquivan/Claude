@@ -55,7 +55,7 @@ function TGL_pagina_(tk) {
   try { TGL_chat_(tk); } catch (e) {
     return HtmlService.createHtmlOutput('<p style="font:15px Arial;padding:20px">⏰ ' + e.message.replace(/</g, '&lt;') + '</p>').setTitle('📝 Libreta');
   }
-  var t = HtmlService.createTemplateFromFile('TG_LibretaVista');
+  var t = HtmlService.createTemplateFromFile('telegram/TG_LibretaVista');
   t.TK = tk;
   return t.evaluate().setTitle('📝 Libreta').addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
 }
