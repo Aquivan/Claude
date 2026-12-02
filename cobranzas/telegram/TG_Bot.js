@@ -35,6 +35,7 @@ function TG_ok_() {
 function doGet(e) {
   if (e && e.parameter && e.parameter.mesa) return MESA_pagina_(e.parameter.mesa);   // 🧩 Mesa de conciliación (Mesa.js)
   if (e && e.parameter && e.parameter.vivo) return TGEV_pagina_(e.parameter.vivo);   // 📺 el robot en vivo (TG_EnVivo.js)
+  if (e && e.parameter && e.parameter.libreta) return TGL_pagina_(e.parameter.libreta);   // 📝 libreta dentro de Telegram (TG_Libreta.js)
   return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">🤖 Asistente de Cuentas por Cobrar y Pagar: activo.</p>');
 }
 
@@ -289,6 +290,7 @@ function TG_comando_(ctx, texto) {
       var ses = TG_sesion_(chatId); ses.esperando = { tipo: 'recordar' }; TG_guardarSesion_(chatId, ses);
       return TG_enviar_(chatId, '⏰ ¿Qué le recuerdo y cuándo? Ej.: <i>"el 20 a las 9am declarar IGV de EMPRESA E"</i>');
     case 'avisos': return TG_enviarAvisos_(ctx, null);
+    case 'libreta': case 'tabla': case 'hoja': return TGL_tg_(ctx);   // 📝 tabla de celdas dentro de Telegram (TG_Libreta.js)
     case 'cancelar': case 'detener': case 'parar': case 'stop':   // ✖ cancela todo lo pendiente (TG_Cancelar.js)
       return TG_enviar_(chatId, TGK_texto_(TGK_cancelar_(ctx.ss, chatId)));
     case 'olvidar': case 'nuevo': case 'reset':
@@ -323,7 +325,7 @@ function TG_textoAyuda_() {
     '📊 Las listas largas se las mando también en <b>Excel</b>.\n' +
     '⬇ <b>/descargar</b> pide a SUNAT (SIRE, retenciones, honorarios, buzón, detracciones) · <b>/estado</b> dice si las automáticas corrieron.\n' +
     '⚡ <b>/sire</b> baja solo el reporte del SIRE, rápido (ej. <code>/sire empresa e 202601-202609</code>, <code>/sire todas mes anterior</code>).\n' +
-    '🔔 <b>/avisos</b> elige qué le aviso solo · ⏰ <b>/recordatorios</b> · 🧹 <b>/olvidar</b> empieza de cero · ✖ <b>/cancelar</b> detiene todo lo pendiente.\n\n' +
+    '🔔 <b>/avisos</b> elige qué le aviso solo · ⏰ <b>/recordatorios</b> · 📝 <b>/libreta</b> tabla de celdas aquí mismo · 🧹 <b>/olvidar</b> empieza de cero · ✖ <b>/cancelar</b> detiene todo lo pendiente.\n\n' +
     '🔒 Solo consulto y propongo: nunca pago ni presento nada en SUNAT, y lo que se escribe en las hojas siempre se lo pregunto antes.';
 }
 
