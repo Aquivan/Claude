@@ -85,7 +85,8 @@ function HCO_leerVouchers_(id, empresas) {
       };
       var c = { fecha: col('Fecha de depos', 'Fecha deposito'), op: col('Numero de oper', 'N° operación', 'N operacion'), banco: col('Banco'), moneda: col('Moneda'), monto: col('Monto'),
         nombre: col('Proveedor (Beneficiario)', 'Beneficiario'), idb: col('ID Beneficiario', 'RUC beneficiario'), empresa: col('Empresa'), idu: col('ID Usuario', 'RUC empresa'),
-        idc: col('idCliente', 'Doc. depositante'), refs: col('Tipo y N Doc', 'Tipo y Nro Doc', 'Comprobantes'), desc: col('Descripcion') };
+        idc: col('idCliente', 'Doc. depositante'), refs: col('Tipo y N Doc', 'Tipo y Nro Doc', 'Comprobantes'), desc: col('Descripcion'),
+        archivo: col('Archivo', 'Archivo original'), pag: col('Pag', 'Pagina') };
       if (c.monto < 0 || c.fecha < 0) return;
       var n = h.getLastRow() - 1, cols = {};
       // solo las columnas de datos (las de imágenes hacen lenta la lectura)
@@ -103,7 +104,8 @@ function HCO_leerVouchers_(id, empresas) {
         if (pagador && !empresas[pagador]) pagador = '';
         out.push({ id: h.getName() + '!' + (i + 2), url: base + h.getSheetId() + '&range=A' + (i + 2), fecha: f, monto: monto, moneda: /USD|DOL|\$/i.test(String(val('moneda', i))) ? 'USD' : 'PEN',
           op: op, banco: banco, pagador: pagador, idb: String(val('idb', i) || '').replace(/\D/g, ''), nombre: String(val('nombre', i) || ''),
-          texto: String(val('refs', i) || '') + ' ' + String(val('desc', i) || '') });
+          texto: String(val('refs', i) || '') + ' ' + String(val('desc', i) || ''),
+          archivo: String(val('archivo', i) || '').trim(), pag: String(val('pag', i) || '').trim() });
       }
     });
   return out;
@@ -297,7 +299,24 @@ function HCO_txtVoucher_(v) {
   return [v.banco, v.op ? 'op ' + v.op : '', v.moneda + ' ' + v.monto.toFixed(2), v.id].filter(Boolean).join(' · ');
 }
 
+/** 🖼 Enlace al archivo ORIGINAL del voucher (foto o PDF en Drive, por su nombre en la columna «Archivo» de la hoja de
+ * Vouchers), en vez de la fila de la hoja. Se buscan por tandas de 25 nombres; si no se encuentra, queda la fila. */
+function HCO_urlsArchivos_(recibos) {
+  var nombres = {};
+  recibos.forEach(function (rc) { var v = rc.pagos[0]; if (v && !v.manual && v.archivo) nombres[v.archivo] = ''; });
+  var lista = Object.keys(nombres);
+  for (var i = 0; i < lista.length; i += 25) {
+    var q = lista.slice(i, i + 25).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
+    try {
+      var it = DriveApp.searchFiles('(' + q + ') and trashed = false');
+      while (it.hasNext()) { var f = it.next(); if (!nombres[f.getName()]) nombres[f.getName()] = f.getUrl(); }
+    } catch (e) { console.warn('Archivos de vouchers: ' + e.message); }
+  }
+  recibos.forEach(function (rc) { var v = rc.pagos[0]; if (v && !v.manual && nombres[v.archivo]) { v.urlFila = v.urlFila || v.url; v.url = nombres[v.archivo]; v.esArchivo = true; } });
+}
+
 function HCO_escribirConciliacion_(recibos, nota) {
+  try { HCO_urlsArchivos_(recibos); } catch (e) { console.warn('Enlaces a vouchers: ' + e.message); }
   var orden = { '⏰': 0, '🔴': 1, '⚠': 2, '🟡': 3, '💡': 4, '✅': 5 };
   recibos = recibos.slice().sort(function (a, b) {
     return (orden[a.estado.slice(0, 1)] != null ? orden[a.estado.slice(0, 1)] : 9) - (orden[b.estado.slice(0, 1)] != null ? orden[b.estado.slice(0, 1)] : 9) ||
@@ -305,7 +324,8 @@ function HCO_escribirConciliacion_(recibos, nota) {
   });
   var filas = recibos.map(function (rc) {
     var v0 = rc.pagos[0];
-    var ver = v0 && v0.url ? (v0.manual ? '📎 Sustento' : '🖼 Voucher') + (rc.pagos.length > 1 ? ' (+' + (rc.pagos.length - 1) + ')' : '') : '';
+    var ver = v0 && v0.url ? (v0.manual ? '📎 Sustento' : v0.esArchivo ? (/\.pdf$/i.test(v0.archivo) ? '📄 Voucher PDF' + (v0.pag ? ' pág. ' + v0.pag : '') : '🖼 Voucher') : '📋 Fila del voucher') +
+      (rc.pagos.length > 1 ? ' (+' + (rc.pagos.length - 1) + ')' : '') : '';
     var per = rc.r.periodo ? HON_periodoTexto_(rc.r.periodo) : (rc.fecha instanceof Date ? Utilities.formatDate(rc.fecha, 'America/Lima', 'yyyy-MM') : '');
     return [rc.r.empresa, per, rc.nombre, rc.emisor, rc.comp, rc.fecha, rc.bruta, rc.ret, rc.neto, rc.pagado, rc.saldo, rc.estado, rc.dias === '' ? '' : rc.dias,
       rc.susp || '', rc.retTxt || '', rc.como, rc.pagos.map(HCO_txtVoucher_).join('\n'), ver, rc.fechaPago || '', false, false,
