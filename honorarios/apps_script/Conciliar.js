@@ -216,12 +216,24 @@ function HCO_conciliar_(ss) {
     var vs = candidatos(rc).filter(function (v) { return rx.test(v.texto) && !rechazado(rc, v); });
     if (vs.length === 1) aplicar([rc], vs, 'el voucher menciona el recibo', true);
   });
-  // 2. Un voucher por el neto exacto
-  libres().forEach(function (rc) {
-    var vs = candidatos(rc).filter(function (v) { return igual(v.monto, rc.neto) && !rechazado(rc, v); })
-      .sort(function (a, b) { return Math.abs(a.fecha - rc.fecha) - Math.abs(b.fecha - rc.fecha); });
-    if (vs.length) aplicar([rc], [vs[0]], 'monto exacto (neto)');
-  });
+  // 2. Un voucher por el neto exacto. Se arman TODAS las parejas recibo–voucher posibles (misma persona, mismo monto) y se
+  // asignan empezando por la de fecha más cercana: así, si una persona tiene varios recibos iguales (p. ej. S/ 3,360 cada
+  // mes), cada voucher va al recibo de su mismo mes y ninguno se usa dos veces.
+  var parejas = function (monto, etiqueta) {
+    var ps = [];
+    libres().forEach(function (rc) {
+      candidatos(rc).forEach(function (v) {
+        if (!igual(v.monto, monto(rc)) || rechazado(rc, v)) return;
+        var d = rc.fecha instanceof Date && v.fecha instanceof Date ? Math.abs(v.fecha - rc.fecha) : 9e15;
+        ps.push({ rc: rc, v: v, d: d });
+      });
+    });
+    ps.sort(function (a, b) { return a.d - b.d; }).forEach(function (p) {
+      if (p.rc.pagos.length || usados[p.v.id]) return;
+      etiqueta(p.rc, p.v);
+    });
+  };
+  parejas(function (rc) { return rc.neto; }, function (rc, v) { aplicar([rc], [v], 'monto exacto (neto)'); });
   // 3. Un voucher que paga varios recibos del mismo emisor
   var porEmisor = {};
   libres().forEach(function (rc) { (porEmisor[rc.empresa + '|' + rc.emisor] = porEmisor[rc.empresa + '|' + rc.emisor] || []).push(rc); });
@@ -241,12 +253,8 @@ function HCO_conciliar_(ss) {
     var combo = HCO_subconjunto_(vs, function (v) { return v.monto; }, rc.neto);
     if (combo && combo.length >= 2) aplicar([rc], combo, 'pagado en ' + combo.length + ' partes');
   });
-  // 5. Pagado por la renta BRUTA: falta descontar la retención
-  libres().forEach(function (rc) {
-    if (!rc.ret) return;
-    var vs = candidatos(rc).filter(function (v) { return igual(v.monto, rc.bruta) && !rechazado(rc, v); });
-    if (vs.length) { aplicar([rc], [vs[0]], 'monto = renta BRUTA'); rc.sinRetener = true; }
-  });
+  // 5. Pagado por la renta BRUTA: falta descontar la retención (también por cercanía de fecha)
+  parejas(function (rc) { return rc.ret ? rc.bruta : -1; }, function (rc, v) { aplicar([rc], [v], 'monto = renta BRUTA'); rc.sinRetener = true; });
   // 6. Lo que queda: pagos parciales (un voucher menor al neto) para que se vea el saldo
   libres().forEach(function (rc) {
     var vs = candidatos(rc).filter(function (v) { return v.monto < rc.neto - HCO_TOL_ && !rechazado(rc, v); });
