@@ -379,13 +379,15 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
             h.getRange(m.fila, c('Verificado el')).setValue('');   // vacío: la próxima pasada la consulta otra vez y guarda su PDF
             h.getRange(m.fila, c('Nota')).setValue((m.nota ? m.nota + ' · ' : '') + '🔀 corregido: tenía el N° ' + m.orden + ' (era de otra fila)');
             h.getRange(m.fila, c('Fuente')).setValue('🤖 Consulta SUNAT').setNote(r3.texto);
-            m.corregido = true; res.ok++; res.no--;
+            m.corregido = true; res.ok++; res.no--; res.corregidos = (res.corregidos || 0) + 1;
             break;
           }
           Utilities.sleep(500);
         }
       });
     }
+    // los corregidos quedan sin «Verificado el»: otra pasada al minuto los consulta de nuevo, guarda su PDF y el año real
+    if (res.corregidos) pend++;
   } catch (e) { console.warn('Cruce de N° de orden: ' + e.message); }
   try { REG_anotar_('Honorarios', 'suspensiones verificadas', Math.round((Date.now() - t0) / 1000), hechas + ' consultadas · ' + res.ok + ' autorizadas · ' + res.rech + ' rechazadas · ' + res.no + ' no encontradas'); } catch (e) {}
   return { hechas: hechas, pendientes: pend, texto: hechas + ' consultada(s) en SUNAT: ✅ ' + res.ok + ' autorizada(s) · ❌ ' + res.rech + ' rechazada(s) · ⚠️ ' + res.no +
