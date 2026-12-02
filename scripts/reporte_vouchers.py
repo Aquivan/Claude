@@ -16,7 +16,30 @@ import urllib.request
 
 
 
-def bot(cuerpo):
+TRANSITORIO = ("address unavailable", "dirección no disponible", "direccion no disponible", "timed out", "timeout",
+               "temporarily", "service invoked too many times", "try again", "503", "502", "500", "ocupada")
+
+
+def bot(cuerpo, intentos=5):
+    """Pide al bot; si la respuesta (o la conexión) falla por algo pasajero de Google, reintenta (10, 20, 30, 40 s)."""
+    ultimo = None
+    for n in range(intentos):
+        try:
+            r = bot_una(cuerpo)
+            err = str(r.get("error") or "").lower()
+            if r.get("ok") or not any(t in err for t in TRANSITORIO):
+                return r
+            ultimo = r
+        except Exception as e:  # noqa: BLE001
+            if not any(t in str(e).lower() for t in TRANSITORIO + ("urlopen", "connection", "reset")):
+                raise
+            ultimo = {"ok": False, "error": str(e)}
+        print("Reintento %d (falla pasajera: %s)" % (n + 1, str(ultimo.get("error"))[:80]))
+        time.sleep(10 * (n + 1))
+    return ultimo
+
+
+def bot_una(cuerpo):
     url = os.environ["BOT_URL"]
     cuerpo = dict(cuerpo, run=os.environ.get("GITHUB_RUN_ID", ""), lote=os.environ["LOTE"])
     req = urllib.request.Request(url + ("&" if "?" in url else "?") + "canal=gh", data=json.dumps(cuerpo).encode(),
