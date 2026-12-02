@@ -59,7 +59,7 @@ function leer(f,nombre){tab(2);var d=document.createElement('div');d.className='
         var html='<b>'+esc(nombre)+'</b> <span class="muted">'+esc(/fila/.test(x.texto||'')?x.texto:'')+'</span>';
         x.items.forEach(function(it){var k=leidos.length;it.foto=it.foto||'';leidos.push(it);
           html+='<div class="row"><input type="text" id="r'+k+'" value="'+esc(it.ruc)+'" placeholder="RUC"><input type="text" id="n'+k+'" value="'+esc(it.orden)+'" placeholder="N° de orden"></div>'+
-            (it.nombre?'<div class="muted">'+esc(it.nombre)+'</div>':'')+((!it.ruc||!it.orden)?'<div class="warn">Falta un dato: complételo a mano.</div>':'');});
+            (it.nombre?'<div class="muted">'+esc(it.nombre)+'</div>':'')+(it.enLista?'<div class="'+(/^✅/.test(it.enLista)?'ok':'warn')+'">Ya está en la lista: '+esc(it.enLista)+'</div>':((!it.ruc||!it.orden)?'<div class="warn">Falta el N° de orden: escríbalo o déjelo vacío.</div>':''));});
         if(x.items[0]&&x.items[0].foto)html+='<div class="muted"><a href="'+esc(x.items[0].foto)+'" target="_blank">ver archivo</a></div>';
         d.innerHTML=html;document.getElementById('agregarTodo').style.display='block';})
       .withFailureHandler(function(e){d.innerHTML='❌ '+esc(nombre)+': '+esc(e.message);}).HCP_leerConstancia(nombre,f.type||'image/png',b64);};

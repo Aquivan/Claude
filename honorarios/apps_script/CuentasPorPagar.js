@@ -480,6 +480,23 @@ function HCP_buscarEmisores(q) {
 
 /** 📷 Lee una foto o PDF de constancia con el OCR de Google Drive. → { ruc, nombre, orden, anio, foto (url), texto } */
 function HCP_leerConstancia(nombre, mime, base64) {
+  var r = HCP_leerConstancia_(nombre, mime, base64);
+  // lo que ya está en 🛡: se avisa «✅ ya está» con su N° (no «falta un dato»)
+  try {
+    var ya = HCP_leerSuspensiones_(SpreadsheetApp.getActiveSpreadsheet()).filas, porRuc = {};
+    ya.forEach(function (x) { if (!porRuc[x.ruc] || x.anio > porRuc[x.ruc].anio) porRuc[x.ruc] = x; });
+    (r.items || []).forEach(function (it) {
+      var x = porRuc[it.ruc];
+      if (!x) return;
+      it.enLista = x.estado + (x.orden ? ' · orden ' + x.orden : '');
+      if (!it.orden && x.orden) it.orden = x.orden;
+      if (!it.nombre) it.nombre = x.nombre;
+    });
+  } catch (e) {}
+  return r;
+}
+
+function HCP_leerConstancia_(nombre, mime, base64) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, nombre || 'constancia');
   if (/\.(xlsx|xls|csv|ods)$/i.test(nombre || '') || /sheet|excel|csv|opendocument\.spreadsheet/i.test(mime || '')) return HCP_leerExcel_(blob, nombre, mime);
