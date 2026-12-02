@@ -272,15 +272,14 @@ function HCO_conciliar_(ss) {
       if (!(igual(v.monto, rc.neto) || (rc.ret && igual(v.monto, rc.bruta)))) return false;
       return v.idb ? (v.idb === rc.emisor || v.idb === dni) : HCO_parecido_(v.nombre, rc.nombre) >= 85;
     });
-    if (!cand.length) {   // ninguno de esa persona: ¿hay del mismo monto y casi la misma fecha? → qué persona / RUC dicen
-      var mismo = vouchers.filter(function (v) {
-        return (igual(v.monto, rc.neto) || (rc.ret && igual(v.monto, rc.bruta))) && v.fecha instanceof Date && rc.fecha instanceof Date && Math.abs(v.fecha - rc.fecha) <= 3 * DIA;
-      }).slice(0, 3);
-      if (mismo.length) rc.como = '🔎 mismo monto y fecha, pero otra persona según el voucher: ' + mismo.map(function (v) {
-        return v.id + ' («' + v.nombre + '»' + (v.idb ? ', RUC/DNI ' + v.idb : '') + (quien[v.id] ? ', ya usado' : '') + ')';
-      }).join(' · ') + ' — si es este recibo, corrija el beneficiario o RUC en la hoja de Vouchers, o márquelo ✔';
-      return;
-    }
+    // ¿hay del mismo monto y casi la misma fecha que NO se reconocen como de esta persona? → qué persona / RUC dicen
+    var mismo = vouchers.filter(function (v) {
+      return cand.indexOf(v) < 0 && (igual(v.monto, rc.neto) || (rc.ret && igual(v.monto, rc.bruta))) && v.fecha instanceof Date && rc.fecha instanceof Date && Math.abs(v.fecha - rc.fecha) <= 3 * DIA;
+    }).slice(0, 3);
+    var otros = mismo.length ? ' · 🔎 mismo monto y fecha, pero otra persona según el voucher: ' + mismo.map(function (v) {
+      return v.id + ' («' + v.nombre + '»' + (v.idb ? ', RUC/DNI ' + v.idb : '') + (quien[v.id] ? ', ya usado' : '') + ')';
+    }).join(' · ') + ' — si es de este recibo, corrija el beneficiario o el RUC en la hoja de Vouchers' : '';
+    if (!cand.length) { if (otros) rc.como = otros.slice(3); return; }
     var v = cand.sort(function (a, b) { return Math.abs((a.fecha || 0) - rc.fecha) - Math.abs((b.fecha || 0) - rc.fecha); })[0], por = [];
     if (quien[v.id]) por.push('ya se usó para ' + quien[v.id].map(function (k) { return k.split('|')[2]; }).join(', '));
     if (v.pagador && v.pagador !== rc.empresa) por.push('el voucher dice otra empresa (' + v.pagador + ')');
@@ -289,7 +288,7 @@ function HCO_conciliar_(ss) {
     else if (rc.fecha instanceof Date && (v.fecha < rc.fecha.getTime() - HCO_ANTES_ * DIA || v.fecha > rc.fecha.getTime() + HCO_DESPUES_ * DIA)) por.push('fecha fuera de rango');
     if (rechazado(rc, v)) por.push('lo marcó ✖');
     rc.como = '🔎 posible pago: ' + v.id + ' (' + v.monto.toFixed(2) + ', ' + (v.fecha instanceof Date ? Utilities.formatDate(v.fecha, 'America/Lima', 'dd/MM/yyyy') : 's/f') + ')' +
-      (por.length ? ' — no se tomó: ' + por.join('; ') : ' — no se tomó (revisar)');
+      (por.length ? ' — no se tomó: ' + por.join('; ') : ' — no se tomó (revisar)') + otros;
   });
 
   var hoy = new Date(), comparte = {};
