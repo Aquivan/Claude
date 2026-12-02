@@ -485,3 +485,35 @@ var SDIR_HTML_ = [
   ' $("out").innerHTML=h}',
   '</script></body></html>'
 ].join('\n');
+
+/* ------------------------------------------------ ⚡ puente con el bot (Telegram / WhatsApp) — 02/12/2026 */
+
+/**
+ * El bot de Cobranzas pide aquí el SIRE directo (lo mismo que el menú «⚡ Actualizar SIRE directo», sin GitHub).
+ * b = {accion:'sdir', k, ruc, periodos:[AAAAMM], tipo:'ambos'|'compra'|'venta', tope:segundos}
+ * La llave k la pone el bot en los metadatos de ESTA hoja ('SIRE_PUENTE'); sin ella no se hace nada.
+ * Cada llamada trabaja como mucho «tope» segundos (el bot las repite): lo que SUNAT no terminó vuelve como pendiente y,
+ * en la siguiente llamada, se retoma el MISMO pedido (ticket) de SUNAT.
+ * → {ok, res:[{periodo, ok, pendiente, filas, modo, error, aviso, s}], faltan:[AAAAMM]}
+ */
+function SDIR_puente_(b) {
+  var ss = SpreadsheetApp.getActive();
+  var m = ss ? ss.createDeveloperMetadataFinder().withKey('SIRE_PUENTE').find() : [];
+  var k = m.length ? String(m[0].getValue() || '') : '';
+  if (k.length < 40 || String(b.k || '') !== k) return { ok: false, error: 'llave incorrecta' };
+  var ruc = String(b.ruc || '').replace(/\D/g, ''), tipo = /^(compra|venta)$/.test(b.tipo) ? b.tipo : 'ambos';
+  var pers = (b.periodos || []).map(String).filter(function (p) { return /^\d{6}$/.test(p); });
+  if (ruc.length !== 11 || !pers.length) return { ok: false, error: 'falta RUC o periodo' };
+  if (!PropertiesService.getUserProperties().getProperty('SDIR_' + ruc)) return { ok: false, sinCred: true, error: 'esta empresa no tiene guardadas las credenciales del SIRE directo' };
+  var t0 = Date.now(), tope = Math.min(Math.max(Number(b.tope) || 45, 20), 240) * 1000, res = [], faltan = [];
+  pers.forEach(function (per) {
+    if (Date.now() - t0 > tope - 15000) { faltan.push(per); return; }
+    SDIR_TOPE_MS_ = Math.max(15000, tope - (Date.now() - t0));   // lo que queda de esta llamada
+    var t1 = Date.now(), r = SDIR_probar(ruc, per, tipo, '', null, true) || {};
+    if (r.pendiente) faltan.push(per);
+    res.push({ periodo: per, ok: !!r.ok, pendiente: !!r.pendiente, filas: r.filas || 0, modo: r.modo || '', error: r.error || '', aviso: r.aviso || '',
+      s: Math.round((Date.now() - t1) / 1000) });
+  });
+  try { registrarEnBitacora_('⚡ SIRE directo pedido por el bot: ' + ruc + ' ' + pers.join(',') + ' → ' + res.map(function (x) { return x.periodo + (x.ok ? ' ok ' + x.filas : x.pendiente ? ' pendiente' : ' error'); }).join(' · ')); } catch (e) {}
+  return { ok: true, res: res, faltan: faltan };
+}
