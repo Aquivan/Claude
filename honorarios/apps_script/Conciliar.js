@@ -261,6 +261,29 @@ function HCO_conciliar_(ss) {
     if (vs.length === 1) { aplicar([rc], vs, 'pago parcial'); rc.parcial = true; }
   });
 
+  // 🔎 Recibos sin pago: ¿hay un voucher de la MISMA persona y el MISMO monto que no se tomó? Se dice cuál y por qué
+  // (otra empresa, fuera de fecha, otra moneda, ya usado en otro recibo…), para corregirlo en la hoja de Vouchers.
+  var quien = {};
+  Object.keys(usados).forEach(function (id) { quien[id] = usados[id]; });
+  recibos.forEach(function (rc) {
+    if (rc.pagos.length) return;
+    var dni = rc.emisor.slice(2, 10);
+    var cand = vouchers.filter(function (v) {
+      if (!(igual(v.monto, rc.neto) || (rc.ret && igual(v.monto, rc.bruta)))) return false;
+      return v.idb ? (v.idb === rc.emisor || v.idb === dni) : HCO_parecido_(v.nombre, rc.nombre) >= 85;
+    });
+    if (!cand.length) return;
+    var v = cand.sort(function (a, b) { return Math.abs((a.fecha || 0) - rc.fecha) - Math.abs((b.fecha || 0) - rc.fecha); })[0], por = [];
+    if (quien[v.id]) por.push('ya se usó para ' + quien[v.id].map(function (k) { return k.split('|')[2]; }).join(', '));
+    if (v.pagador && v.pagador !== rc.empresa) por.push('el voucher dice otra empresa (' + v.pagador + ')');
+    if (v.moneda !== rc.moneda) por.push('otra moneda');
+    if (!(v.fecha instanceof Date)) por.push('el voucher no tiene fecha legible');
+    else if (rc.fecha instanceof Date && (v.fecha < rc.fecha.getTime() - HCO_ANTES_ * DIA || v.fecha > rc.fecha.getTime() + HCO_DESPUES_ * DIA)) por.push('fecha fuera de rango');
+    if (rechazado(rc, v)) por.push('lo marcó ✖');
+    rc.como = '🔎 posible pago: ' + v.id + ' (' + v.monto.toFixed(2) + ', ' + (v.fecha instanceof Date ? Utilities.formatDate(v.fecha, 'America/Lima', 'dd/MM/yyyy') : 's/f') + ')' +
+      (por.length ? ' — no se tomó: ' + por.join('; ') : ' — no se tomó (revisar)');
+  });
+
   var hoy = new Date(), comparte = {};
   var vence = Number(HCP_param_(ss, 'Días para vencido', '30', 'Un recibo sin pagar pasa a ⏰ Vencido después de estos días desde su emisión.')) || 30;
   recibos.forEach(function (rc) { rc.pagos.forEach(function (v) { comparte[v.id] = (comparte[v.id] || 0) + 1; }); });
