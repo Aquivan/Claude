@@ -134,8 +134,8 @@ function HCO_palabras_(s) {
 }
 
 /** 0–100: palabras del voucher dentro del nombre de SUNAT (APELLIDOS NOMBRES), iniciales y cortes valen como prefijo. */
-function HCO_parecido_(voucher, sunat) {
-  var q = HCO_palabras_(voucher), c = HCO_palabras_(sunat);
+function HCO_parecido_(voucher, sunat) { return HCO_parecidoPal_(HCO_palabras_(voucher), HCO_palabras_(sunat)); }
+function HCO_parecidoPal_(q, c) {
   if (!q.length || !c.length) return 0;
   var usadas = {}, total = 0, peso = 0;
   q.forEach(function (w) {
@@ -176,13 +176,19 @@ function HCO_conciliar_(ss) {
   var usados = {};   // voucher id → recibos que paga
 
   // ¿Este voucher es para este emisor? 'id' (RUC/DNI en el voucher) · 'nombre' (solo por nombre) · ''
+  // ⚡ (02/12/2026: con 376 recibos × 3353 vouchers se pasaba de los 6 min) el parecido de nombres se calcula UNA vez por
+  // par voucher–emisor (memoria) y las palabras de cada nombre una sola vez
+  var memoQ = {}, palabras = function (s) { return memoQ[s] || (memoQ[s] = HCO_palabras_(s)); }, memoP = {};
   var paraQuien = function (v, rc) {
     var dni = rc.emisor.slice(2, 10);
     if (v.idb) return v.idb === rc.emisor || v.idb === dni ? 'id' : '';
-    return HCO_parecido_(v.nombre, rc.nombre) >= 85 ? 'nombre' : '';
+    var k = v.nombre + '|' + rc.emisor;
+    if (memoP[k] == null) memoP[k] = HCO_parecidoPal_(palabras(v.nombre), palabras(rc.nombre)) >= 85 ? 'nombre' : '';
+    return memoP[k];
   };
-  var candidatos = function (rc) {
+  var candidatos = function (rc, monto) {   // monto (opcional): solo los de ese monto (lo más barato se mira primero)
     return vouchers.filter(function (v) {
+      if (monto != null && !igual(v.monto, monto)) return false;
       if (usados[v.id] || v.moneda !== rc.moneda) return false;
       if (v.pagador && v.pagador !== rc.empresa) return false;
       if (rc.fecha instanceof Date && v.fecha instanceof Date &&
@@ -222,8 +228,10 @@ function HCO_conciliar_(ss) {
   var parejas = function (monto, etiqueta) {
     var ps = [];
     libres().forEach(function (rc) {
-      candidatos(rc).forEach(function (v) {
-        if (!igual(v.monto, monto(rc)) || rechazado(rc, v)) return;
+      var m = monto(rc);
+      if (!(m > 0)) return;
+      candidatos(rc, m).forEach(function (v) {
+        if (rechazado(rc, v)) return;
         var d = rc.fecha instanceof Date && v.fecha instanceof Date ? Math.abs(v.fecha - rc.fecha) : 9e15;
         ps.push({ rc: rc, v: v, d: d });
       });
@@ -270,7 +278,7 @@ function HCO_conciliar_(ss) {
     var dni = rc.emisor.slice(2, 10);
     var cand = vouchers.filter(function (v) {
       if (!(igual(v.monto, rc.neto) || (rc.ret && igual(v.monto, rc.bruta)))) return false;
-      return v.idb ? (v.idb === rc.emisor || v.idb === dni) : HCO_parecido_(v.nombre, rc.nombre) >= 85;
+      return v.idb ? (v.idb === rc.emisor || v.idb === dni) : paraQuien(v, rc) === 'nombre';
     });
     // ¿hay del mismo monto y casi la misma fecha que NO se reconocen como de esta persona? → qué persona / RUC dicen
     var mismo = vouchers.filter(function (v) {
