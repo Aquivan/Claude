@@ -3,7 +3,7 @@ cobranzas/telegram/TG_ReporteVouchers.js + .github/workflows/reporte-vouchers.ym
 
 El bot de Telegram / WhatsApp deja un «lote»; este robot le pide (canal=gh, accion rvo_datos) las filas filtradas de la hoja
 Sistema de Vouchers, el archivo de Drive de cada voucher y un permiso temporal de Drive (enmascarado). Baja cada foto (o la
-página del PDF de ese voucher), arma el Excel con openpyxl (la imagen anclada a su celda y del tamaño de la celda) y lo sube
+página del PDF de ese voucher), arma el Excel con XlsxWriter (la imagen DENTRO de su celda, «Colocar en celda» de Excel) y lo sube
 a Drive («Reportes de vouchers»); luego avisa (rvo_fin) y el bot lo manda al chat. No guarda nada en el repositorio.
 """
 import io
@@ -14,9 +14,6 @@ import tempfile
 import time
 import urllib.request
 
-ALTO_FILA_PT = 105          # alto de la fila con imagen (puntos)
-ANCHO_COL_IMG = 26          # ancho de la columna de imagen (caracteres)
-MAX_IMG_PX = (180, 138)     # la imagen entra en la celda
 
 
 def bot(cuerpo):
@@ -60,50 +57,48 @@ def imagen_de(token, info, cache):
 
 
 def armar_excel(d, token, ruta):
-    from openpyxl import Workbook
-    from openpyxl.drawing.image import Image as XLImage
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.utils import get_column_letter
-    from PIL import Image
+    """Excel con XlsxWriter: la imagen va DENTRO de su celda («Colocar en celda» de Excel 365, embed_image), con el alto
+    de fila normal; al tocarla se agranda. (openpyxl solo pone imágenes flotantes, que agrandaban las filas.)"""
+    import xlsxwriter
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Vouchers"
+    wb = xlsxwriter.Workbook(ruta)
+    ws = wb.add_worksheet("Vouchers")
+    cab = wb.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": "#1A237E", "text_wrap": True, "valign": "vcenter"})
+    normal = wb.add_format({"valign": "vcenter"})
     cols = d["cols"] + ["Fila en la hoja"]
-    ws.append(cols)
-    for c in ws[1]:
-        c.font = Font(bold=True, color="FFFFFF")
-        c.fill = PatternFill("solid", fgColor="1A237E")
-        c.alignment = Alignment(wrap_text=True, vertical="center")
-    ws.freeze_panes = "A2"
+    ws.write_row(0, 0, cols, cab)
+    ws.freeze_panes(1, 0)
     i_img = d.get("iImg", -1)
     cache, n_img, t0 = {}, 0, time.time()
     for k, fila in enumerate(d["filas"]):
-        r = k + 2
-        ws.append(list(fila) + [d["origen"][k]])
-        for c in ws[r]:
-            c.alignment = Alignment(wrap_text=True, vertical="top")
+        r = k + 1
+        for j, v in enumerate(list(fila) + [d["origen"][k]]):
+            if j == i_img:
+                continue
+            num = None
+            if isinstance(v, str) and v and j != i_img:
+                t = v.replace(",", "")
+                try:
+                    if t.replace(".", "", 1).isdigit() and ("." in t or len(t) < 9) and not v.startswith("0"):
+                        num = float(t)
+                except ValueError:
+                    num = None
+            ws.write(r, j, num if num is not None else v, normal)
         info = d["imgs"][k] if k < len(d["imgs"]) else None
         if i_img >= 0 and info:
             try:
                 b = imagen_de(token, info, cache)
-                im = Image.open(io.BytesIO(b))
-                esc = min(MAX_IMG_PX[0] / im.width, MAX_IMG_PX[1] / im.height, 1)
-                xi = XLImage(io.BytesIO(b))
-                xi.width, xi.height = int(im.width * esc), int(im.height * esc)
-                ws.add_image(xi, "%s%d" % (get_column_letter(i_img + 1), r))
-                ws.row_dimensions[r].height = ALTO_FILA_PT
+                ws.embed_image(r, i_img, "voucher_%d.jpg" % (k + 1), {"image_data": io.BytesIO(b)})
                 n_img += 1
             except Exception as e:  # noqa: BLE001
-                ws.cell(row=r, column=i_img + 1, value="(sin imagen: %s)" % str(e)[:60])
+                ws.write(r, i_img, "(sin imagen: %s)" % str(e)[:60])
         if k % 25 == 0:
             print("Fila %d de %d · %d imágenes · %d s" % (k + 1, len(d["filas"]), n_img, time.time() - t0))
     for j, nombre in enumerate(cols):
-        ancho = ANCHO_COL_IMG if j == i_img else min(45, max(10, len(str(nombre)) + 2,
-                                                              *[len(str(f[j])) * 0.9 for f in d["filas"][:200] if j < len(f)] or [10]))
-        ws.column_dimensions[get_column_letter(j + 1)].width = ancho
-    ws.auto_filter.ref = ws.dimensions
-    wb.save(ruta)
+        largos = [len(str(f[j])) for f in d["filas"][:200] if j < len(f)] or [10]
+        ws.set_column(j, j, 14 if j == i_img else min(45, max(10, len(str(nombre)) + 2, max(largos) * 0.9)))
+    ws.autofilter(0, 0, len(d["filas"]), len(cols) - 1)
+    wb.close()
     return n_img
 
 
