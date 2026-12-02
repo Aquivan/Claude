@@ -1,0 +1,187 @@
+/**
+ * 📊 REPORTE DE VOUCHERS EN EXCEL, CON LAS IMÁGENES (pedido del usuario, 01/12/2026) — Telegram y WhatsApp.
+ *
+ * Se pide escribiendo normal («mándame los vouchers del 01/11 al 30/11», «vouchers de REQUINA de octubre, columnas A
+ * hasta O», «todo el bloque del archivo 27-11-26 Kathy») y el asistente llama la herramienta reporte_vouchers:
+ *   1. aquí se filtran las filas de la hoja Sistema de Vouchers (Originales y/o Fotos) — solo se LEE —, se eligen las
+ *      columnas y se guarda un «lote»; se lanza reporte-vouchers.yml (solo el lote va a GitHub: el repo es público);
+ *   2. el robot pide aquí (doPost ?canal=gh&accion=rvo_datos, solo una corrida de ese workflow en curso) las filas, los
+ *      archivos de cada voucher y un permiso temporal de Drive (enmascarado); baja la foto o la página del PDF de cada voucher
+ *      y arma un Excel con openpyxl, con la IMAGEN dentro de su celda (Google no exporta las imágenes en celdas a Excel);
+ *   3. lo sube a Drive («Reportes de vouchers», junto a esta hoja) y avisa (rvo_fin): el Excel se manda al chat.
+ * Los reportes se borran solos (papelera) a los 30 días. Funciones RVO_.
+ */
+
+var RVO_WF_ = 'reporte-vouchers.yml';
+var RVO_PROP_ = 'RVO_L_';
+var RVO_MAX_ = 500;            // filas por reporte (más: se pide acotar)
+var RVO_DIAS_GUARDAR_ = 30;
+
+/** Herramienta del asistente: a = {desde, hasta, proveedor, empresa, archivo, pestana, columnas, texto, imagenes} */
+function RVO_herramienta_(c, a) {
+  var ctx = c.op && c.op.tg && c.op.tg.ctx;
+  if (!ctx || !ctx.chatId) throw new Error('solo desde Telegram o WhatsApp');
+  var sel = RVO_filtrar_(c.ss, a || {});
+  if (!sel.filas.length) return { columnas: ['resultado'], filas: [['No hay vouchers con esos filtros (' + sel.resumen + ').']] };
+  if (sel.filas.length > RVO_MAX_) return { columnas: ['resultado'], filas: [['Son ' + sel.filas.length + ' vouchers (' + sel.resumen + '): el máximo por reporte es ' + RVO_MAX_ + '. Pide un rango de fechas más corto o un proveedor.']] };
+  var lote = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  var datos = { chat: String(ctx.chatId), t: Date.now(), resumen: sel.resumen, n: sel.filas.length, titulo: sel.titulo };
+  // las filas van en CacheService (pueden pesar): el lote en Propiedades solo guarda lo mínimo
+  RVO_guardarFilas_(lote, sel);
+  PropertiesService.getScriptProperties().setProperty(RVO_PROP_ + lote, JSON.stringify(datos));
+  var cfg = c.op.tg.cfg || TG_cfg_(c.ss);
+  TG_gh_(cfg, '/actions/workflows/' + RVO_WF_ + '/dispatches', 'post', { ref: cfg.rama, inputs: { lote: lote } });
+  try { REG_anotar_('Telegram', 'reporte de vouchers · pedido', '', sel.filas.length + ' fila(s) · ' + sel.cols.length + ' columna(s)'); } catch (e) {}
+  return { columnas: ['reporte', 'vouchers', 'estado'], filas: [[sel.resumen, sel.filas.length, 'preparando el Excel con imágenes (llega en unos minutos)']],
+    nota: 'Listo: un robot arma el Excel con las imágenes y lo manda a este chat en unos minutos. En tu respuesta solo confírmalo en una o dos líneas (cuántos vouchers y qué filtros).' };
+}
+
+/* ------------------------------------------------------------ filtrar la hoja de Vouchers (solo lectura) */
+
+function RVO_norm_(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+function RVO_fecha_(s, fin) {
+  if (!s) return null;
+  if (s instanceof Date) return s;
+  var m = String(s).match(/(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/);
+  if (m) { var a = m[3] ? (+m[3] < 100 ? 2000 + (+m[3]) : +m[3]) : new Date().getFullYear(); return new Date(a, +m[2] - 1, +m[1], fin ? 23 : 0, fin ? 59 : 0); }
+  m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], fin ? 23 : 0, fin ? 59 : 0) : null;
+}
+
+/** Letra(s) de columna → índice (A=0). */
+function RVO_colLetra_(l) { var n = 0; String(l).toUpperCase().replace(/[^A-Z]/g, '').split('').forEach(function (ch) { n = n * 26 + ch.charCodeAt(0) - 64; }); return n - 1; }
+
+function RVO_filtrar_(ss, a) {
+  var libro = SpreadsheetApp.openById(leerConfig_(ss).idVouchers);
+  var pest = /foto/i.test(a.pestana || '') && !/original/i.test(a.pestana || '') ? ['Fotos'] : /original/i.test(a.pestana || '') && !/foto/i.test(a.pestana || '') ? ['Originales'] : ['Originales', 'Fotos'];
+  var desde = RVO_fecha_(a.desde), hasta = RVO_fecha_(a.hasta, true);
+  var prov = RVO_norm_(a.proveedor), emp = RVO_norm_(a.empresa), arch = RVO_norm_(a.archivo), txt = RVO_norm_(a.texto);
+  var cabRef = null, filas = [], meta = [], cols = null, iImg = -1;
+  pest.forEach(function (nom) {
+    var h = libro.getSheetByName(nom);
+    if (!h || h.getLastRow() < 2) return;
+    var nc = h.getLastColumn(), enc = h.getRange(1, 1, 1, nc).getDisplayValues()[0];
+    var E = enc.map(RVO_norm_), c = function (rx) { for (var i = 0; i < E.length; i++) if (rx.test(E[i])) return i; return -1; };
+    var iF = c(/^fecha (de )?dep/), iB = c(/beneficiario|proveedor/), iIdb = c(/^(id|ruc) beneficiario/), iE = c(/^empresa/), iRe = c(/^(ruc empresa|id usuario)/),
+      iA = c(/^archivo/), iP = c(/^pag/), iI = c(/^imagen|^voucher$/);
+    // columnas pedidas: «A:O», «A hasta O», «hasta Anotación», «todas»
+    if (!cols) {
+      var pedido = String(a.columnas || 'todas'), m = pedido.match(/\b([A-Z]{1,2})\s*(?::|-|a|hasta)\s*([A-Z]{1,2})\b/i), hastaNom = pedido.match(/hasta\s+(?:la\s+)?(?:columna\s+)?(.+)/i);
+      var ini = 0, fin = nc - 1;
+      if (m) { ini = RVO_colLetra_(m[1]); fin = RVO_colLetra_(m[2]); }
+      else if (hastaNom && !/^[a-z]{1,2}$/i.test(hastaNom[1].trim())) { var k = E.findIndex(function (x) { return x.indexOf(RVO_norm_(hastaNom[1])) === 0; }); if (k >= 0) fin = k; }
+      else if (hastaNom) fin = RVO_colLetra_(hastaNom[1]);
+      fin = Math.min(fin, nc - 1); ini = Math.max(0, Math.min(ini, fin));
+      cols = []; for (var x = ini; x <= fin; x++) cols.push(x);
+      if (a.imagenes !== false && iI >= 0 && cols.indexOf(iI) < 0) cols.push(iI);   // con imágenes aunque no esté en el rango
+      cabRef = cols.map(function (x) { return enc[x]; });
+      iImg = cols.indexOf(iI);
+    }
+    var n = h.getLastRow() - 1;
+    // se leen solo columnas de datos (la de imágenes en celda hace lenta la lectura)
+    var vals = [], leer = function (x) { if (x < 0) return null; if (!vals[x]) vals[x] = h.getRange(2, x + 1, n, 1).getDisplayValues(); return vals[x]; };
+    var fechasRaw = iF >= 0 ? h.getRange(2, iF + 1, n, 1).getValues() : null;
+    for (var i = 0; i < n; i++) {
+      var f = fechasRaw ? (fechasRaw[i][0] instanceof Date ? fechasRaw[i][0] : RVO_fecha_(fechasRaw[i][0])) : null;
+      if (desde && (!f || f < desde)) continue;
+      if (hasta && (!f || f > hasta)) continue;
+      var v = function (x) { return x >= 0 ? String(leer(x)[i][0] || '') : ''; };
+      if (prov && RVO_norm_(v(iB) + ' ' + v(iIdb)).indexOf(prov) < 0 && !(prov.replace(/\D/g, '').length >= 8 && v(iIdb).indexOf(prov.replace(/\D/g, '')) >= 0)) continue;
+      if (emp && RVO_norm_(v(iE) + ' ' + v(iRe)).indexOf(emp) < 0) continue;
+      if (arch && RVO_norm_(v(iA)).indexOf(arch) < 0) continue;
+      if (!v(iF) && !v(iA) && !v(iB)) continue;   // fila vacía
+      if (txt) { var todo = ''; for (var y = 0; y < nc; y++) if (y !== iI) todo += ' ' + v(y); if (RVO_norm_(todo).indexOf(txt) < 0) continue; }
+      filas.push(cols.map(function (x) { return x === iI ? '' : v(x); }));
+      meta.push({ hoja: nom, fila: i + 2, archivo: v(iA), pag: v(iP) });
+    }
+  });
+  var partes = [];
+  if (desde || hasta) partes.push((desde ? Utilities.formatDate(desde, 'America/Lima', 'dd/MM/yyyy') : '…') + ' al ' + (hasta ? Utilities.formatDate(hasta, 'America/Lima', 'dd/MM/yyyy') : '…'));
+  if (a.proveedor) partes.push('proveedor «' + a.proveedor + '»');
+  if (a.empresa) partes.push('empresa «' + a.empresa + '»');
+  if (a.archivo) partes.push('archivo «' + a.archivo + '»');
+  if (a.texto) partes.push('«' + a.texto + '»');
+  partes.push(pest.join(' + '));
+  var titulo = 'Vouchers ' + Utilities.formatDate(new Date(), 'America/Lima', 'yyyy-MM-dd HHmm') + (a.proveedor ? ' ' + a.proveedor : '') + (a.archivo ? ' ' + a.archivo : '');
+  return { cols: cabRef || [], filas: filas, meta: meta, iImg: iImg, resumen: partes.join(' · '), titulo: titulo.replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 90) };
+}
+
+/* ------------------------------------------------------------ lote (filas en caché, en trozos de 90 KB) */
+
+function RVO_guardarFilas_(lote, sel) {
+  var txt = JSON.stringify({ cols: sel.cols, filas: sel.filas, meta: sel.meta, iImg: sel.iImg }), c = CacheService.getScriptCache(), n = 0;
+  for (var i = 0; i < txt.length; i += 90000) c.put('rvo_' + lote + '_' + (n++), txt.slice(i, i + 90000), 21600);
+  c.put('rvo_' + lote + '_n', String(n), 21600);
+}
+function RVO_leerFilas_(lote) {
+  var c = CacheService.getScriptCache(), n = Number(c.get('rvo_' + lote + '_n') || 0), txt = '';
+  for (var i = 0; i < n; i++) { var p = c.get('rvo_' + lote + '_' + i); if (p == null) return null; txt += p; }
+  return n ? JSON.parse(txt) : null;
+}
+
+/** ID de Drive de cada archivo de voucher (por su nombre), por tandas de 25 nombres. */
+function RVO_ids_(nombres) {
+  var mapa = {}, lista = Object.keys(nombres);
+  for (var i = 0; i < lista.length; i += 25) {
+    var q = lista.slice(i, i + 25).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
+    try { var it = DriveApp.searchFiles('(' + q + ') and trashed = false'); while (it.hasNext()) { var f = it.next(); if (!mapa[f.getName()]) mapa[f.getName()] = { id: f.getId(), mime: f.getMimeType() }; } }
+    catch (e) { console.warn('Archivos de vouchers: ' + e.message); }
+  }
+  return mapa;
+}
+
+function RVO_carpeta_(ss) {
+  var padre = DriveApp.getFileById(ss.getId()).getParents();
+  padre = padre.hasNext() ? padre.next() : DriveApp.getRootFolder();
+  var it = padre.getFoldersByName('Reportes de vouchers');
+  return it.hasNext() ? it.next() : padre.createFolder('Reportes de vouchers');
+}
+
+/** 🧹 Reportes de más de 30 días a la papelera (se puede recuperar 30 días más). */
+function RVO_limpiar_(carpeta) {
+  var lim = Date.now() - RVO_DIAS_GUARDAR_ * 86400000, it = carpeta.getFiles();
+  while (it.hasNext()) { var f = it.next(); if (f.getDateCreated().getTime() < lim) f.setTrashed(true); }
+}
+
+/* ------------------------------------------------------------ robot (doPost ?canal=gh&accion=rvo_*, ya validado en TG_Captcha.js) */
+
+function RVO_gh_(q) {
+  var p = PropertiesService.getScriptProperties(), lote = String(q.lote || '').replace(/\W/g, ''), k = RVO_PROP_ + lote;
+  var L = JSON.parse(p.getProperty(k) || 'null');
+  if (!L) return { ok: false, error: 'lote desconocido o ya terminado' };
+  var ss = TG_ss_();
+  if (q.accion === 'rvo_datos') {
+    var sel = RVO_leerFilas_(lote);
+    if (!sel) return { ok: false, error: 'el pedido venció (más de 6 h)' };
+    var nombres = {};
+    sel.meta.forEach(function (m) { if (m.archivo) nombres[m.archivo] = 1; });
+    var ids = sel.iImg >= 0 ? RVO_ids_(nombres) : {};
+    var carpeta = RVO_carpeta_(ss);
+    return { ok: true, drive: ScriptApp.getOAuthToken(), carpeta: carpeta.getId(), titulo: L.titulo, cols: sel.cols, filas: sel.filas, iImg: sel.iImg,
+      imgs: sel.meta.map(function (m) { var x = ids[m.archivo]; return x ? { id: x.id, mime: x.mime, pag: Number(m.pag) || 1 } : null; }),
+      origen: sel.meta.map(function (m) { return m.hoja + '!' + m.fila; }) };
+  }
+  if (q.accion !== 'rvo_fin') return { ok: false, error: 'accion desconocida' };
+  p.deleteProperty(k);
+  var esWA = /^wa\d+/.test(L.chat), numero = L.chat.replace(/^wa/, '');
+  if (!q.ok || !q.id) {
+    var err = '⚠️ No pude armar el reporte de vouchers (' + L.resumen + '): ' + String(q.error || 'error del robot').slice(0, 200);
+    if (esWA) TGC_wa_({ tipo: 'texto', texto: err.replace(/<[^>]+>/g, ''), numero: numero }); else TG_enviar_(L.chat, TG_esc_(err));
+    try { REG_anotar_('Telegram', 'reporte de vouchers · ERROR', '', String(q.error || '').slice(0, 300)); } catch (e) {}
+    return { ok: true };
+  }
+  var f = DriveApp.getFileById(String(q.id)), mb = Math.round(f.getSize() / 104857.6) / 10;
+  var texto = '📊 Reporte de vouchers: ' + L.n + ' voucher(s) · ' + L.resumen + (q.imgs != null ? ' · ' + q.imgs + ' imagen(es)' : '') + ' · ' + mb + ' MB';
+  try {
+    if (mb > (esWA ? 30 : 48)) throw new Error('muy grande para el chat');
+    if (esWA) TGC_wa_({ tipo: 'documento', base64: Utilities.base64Encode(f.getBlob().getBytes()), mime: f.getMimeType(), nombre: f.getName(), texto: texto, numero: numero });
+    else TG_enviarArchivo_(L.chat, f.getBlob(), TG_esc_(texto));
+  } catch (e) {
+    var enl = texto + '\nNo pude adjuntarlo (' + e.message + '). Ábralo aquí: ' + f.getUrl();
+    if (esWA) TGC_wa_({ tipo: 'texto', texto: enl, numero: numero }); else TG_enviar_(L.chat, TG_esc_(enl));
+  }
+  try { RVO_limpiar_(f.getParents().next()); } catch (e) {}
+  try { REG_anotar_('Telegram', 'reporte de vouchers · enviado', String(q.seg || ''), L.n + ' fila(s) · ' + mb + ' MB'); } catch (e) {}
+  return { ok: true };
+}

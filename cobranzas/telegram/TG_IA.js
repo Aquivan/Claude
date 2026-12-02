@@ -71,10 +71,15 @@ var TG_SISTEMA_ = [
   '  herramienta vouchers (un voucher, los de un proveedor, los de un mes…) y luego llama enviar_voucher con esas filas. No respondas solo con texto.',
   '  NUNCA digas "te envío / te envié / te mando" un archivo o voucher si no llamaste enviar_voucher o enviar_archivo en ESTA respuesta',
   '  (aunque en la conversación anterior ya se haya enviado: si lo vuelven a pedir, vuelve a llamar la herramienta).',
+  '- reporte_vouchers {desde:"dd/mm/yyyy", hasta:"dd/mm/yyyy", proveedor, empresa, archivo, pestana:"Originales"|"Fotos"|"ambas", columnas:"A:O"|"hasta Anotación"|"todas", texto, imagenes:true}:',
+  '  arma un EXCEL de la hoja Sistema de Vouchers con las filas filtradas y la IMAGEN de cada voucher dentro de su celda, y lo manda a este chat',
+  '  (lo hace un robot, llega en unos minutos). Úsala cuando pidan «reporte / Excel / descargar / exportar los vouchers» de un rango de fechas,',
+  '  de un proveedor o beneficiario (nombre o RUC), de una empresa, o «todo el bloque» de un archivo (archivo: parte de su nombre, p. ej. «27-11-26 Kathy»).',
+  '  Un mes = del 1 al último día. Si no dicen columnas, "todas". Sin filtros no la llames: pregunta el rango o el proveedor. Máx. 500 vouchers.',
 ].join('\n');
 
 // Nombres parecidos que la IA a veces usa para las herramientas nuevas.
-var TG_ALIAS_ = { emitir_retencion: 'proponer_retencion', emitir_cre: 'proponer_retencion', retencion_emitir: 'proponer_retencion', crear_retencion: 'proponer_retencion', buzon: 'notificaciones', notificacion: 'notificaciones', mensajes: 'notificaciones', retencion_sunat: 'retenciones_sunat', cre: 'retenciones_sunat',
+var TG_ALIAS_ = { reporte: 'reporte_vouchers', excel_vouchers: 'reporte_vouchers', exportar_vouchers: 'reporte_vouchers', descargar_vouchers: 'reporte_vouchers', reporte_voucher: 'reporte_vouchers', emitir_retencion: 'proponer_retencion', emitir_cre: 'proponer_retencion', retencion_emitir: 'proponer_retencion', crear_retencion: 'proponer_retencion', buzon: 'notificaciones', notificacion: 'notificaciones', mensajes: 'notificaciones', retencion_sunat: 'retenciones_sunat', cre: 'retenciones_sunat',
   honorario: 'honorarios', rhe: 'honorarios', recibos: 'honorarios', liquidacion: 'sire_liquidacion', sire: 'sire_liquidacion', igv: 'sire_liquidacion',
   libro: 'leer_libro', estado: 'estado_descargas', corridas: 'estado_descargas', descargar: 'lanzar_descarga', descarga: 'lanzar_descarga',
   cambio: 'tipo_cambio', tc: 'tipo_cambio', padron: 'padron_ruc', recordar: 'recordatorio', archivo_enviar: 'enviar_archivo', enviar: 'enviar_archivo', mandar_archivo: 'enviar_archivo',
