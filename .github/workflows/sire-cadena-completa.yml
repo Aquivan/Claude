@@ -1113,6 +1113,19 @@ jobs:
             python3 /tmp/migrar_estructura.py "$DIR_DESCARGAS" "$FACTURAS_CSV"
           fi
           rm -rf /tmp/estado; mkdir -p /tmp/estado
+          # ⚡ (02/12/2026) XML que SUNAT no tiene: antes se preguntaba TODOS los días 5 veces (4 s entre intentos) por cada
+          # uno (~3 min perdidos por empresa). Ahora se anotan en .xml_no_disponible.txt (id,AAAAMMDD) y se vuelven a
+          # preguntar recién a los 7 días, con un solo intento.
+          NODISP="$DIR_DESCARGAS/.xml_no_disponible.txt"
+          rm -rf /tmp/nodisp /tmp/nodisp_viejo /tmp/nodisp_nuevo /tmp/xml_ok; mkdir -p /tmp/nodisp /tmp/nodisp_viejo /tmp/nodisp_nuevo /tmp/xml_ok
+          if [ -s "$NODISP" ]; then
+            LIM=$(date -u -d '7 days ago' +%Y%m%d)
+            while IFS=',' read -r nid nfec; do
+              [ -z "$nid" ] && continue
+              if [ "${nfec:-0}" -ge "$LIM" ]; then : > "/tmp/nodisp/$nid"; else : > "/tmp/nodisp_viejo/$nid"; fi
+            done < "$NODISP"
+            echo "XML no disponibles anotados: $(ls /tmp/nodisp | wc -l) se saltan hoy · $(ls /tmp/nodisp_viejo | wc -l) se reintentan (1 vez)"
+          fi
           # CHROMIUM_BIN lo deja el paso "Ubicar Chromium" (normalmente el
           # Chrome que ya viene en el runner). El find es solo por si acaso.
           CHROMIUM="${CHROMIUM_BIN:-$(find ~/.cache/ms-playwright -name "chrome" -path "*chrome-linux*" 2>/dev/null | head -1)}"
@@ -1152,8 +1165,8 @@ jobs:
           export -f computar_carpeta_destino
 
           descargar_api_moderna() {
-            id="$1"; accion="$2"; destdir="$3"; modo="$4"; resp_file="$5"
-            for intento in 1 2 3 4 5; do
+            id="$1"; accion="$2"; destdir="$3"; modo="$4"; resp_file="$5"; maxint="${6:-4}"
+            for intento in $(seq 1 "$maxint"); do
               curl -sS -H "Authorization: Bearer $API_TOKEN" \
                 -H "Accept: application/json, text/plain, */*" \
                 -H "Origin: https://e-factura.sunat.gob.pe" \
@@ -1166,7 +1179,9 @@ jobs:
                   return 0
                 fi
               fi
-              sleep 4
+              [ "$intento" -ge "$maxint" ] && break
+              # ⚡ si SUNAT frena por exceso de pedidos (429), se espera más; si no, 3 s
+              if grep -qiE '"?(cod|status)"?[: ]*"?429|too many' "$resp_file" 2>/dev/null; then sleep 10; else sleep 3; fi
             done
             return 1
           }
@@ -1216,10 +1231,18 @@ jobs:
 
               id_api="${id}-${direccion}"
 
+              if [ -n "$archivo_xml" ]; then : > "/tmp/xml_ok/$id"; fi
               if [ "$METODO_PDF" != "clasico" ] && [ -z "$archivo_xml" ] && [ -n "$API_TOKEN" ]; then
-                nombre_xml=$(descargar_api_moderna "$id_api" "02" "$carpeta_base/oficial" "raw" "/tmp/api_resp_${base_safe}_xml.json")
-                if [ -n "$nombre_xml" ]; then
-                  estado_xml="OK"; archivo_xml="$carpeta_rel/oficial/$nombre_xml"
+                if [ -f "/tmp/nodisp/$id" ]; then
+                  estado_xml="no-disponible"   # ⚡ SUNAT no lo tenía hace menos de 7 días: no se pregunta hoy
+                else
+                  if [ -f "/tmp/nodisp_viejo/$id" ]; then intentos_xml=1; else intentos_xml=3; fi
+                  nombre_xml=$(descargar_api_moderna "$id_api" "02" "$carpeta_base/oficial" "raw" "/tmp/api_resp_${base_safe}_xml.json" "$intentos_xml")
+                  if [ -n "$nombre_xml" ]; then
+                    estado_xml="OK"; archivo_xml="$carpeta_rel/oficial/$nombre_xml"; : > "/tmp/xml_ok/$id"
+                  else
+                    : > "/tmp/nodisp_nuevo/$id"
+                  fi
                 fi
               fi
 
@@ -1240,7 +1263,35 @@ jobs:
           }
           export -f procesar_linea
 
-          tail -n +2 "$FACTURAS_CSV" | xargs -P 5 -I {} bash -c 'procesar_linea "$1"' _ {}
+          # ⚡ 8 a la vez (antes 5); si SUNAT frena (429), descargar_api_moderna espera más
+          tail -n +2 "$FACTURAS_CSV" | xargs -P 8 -I {} bash -c 'procesar_linea "$1"' _ {}
+
+          # ⚡ Se actualiza la lista de XML no disponibles: salen los que ya se bajaron; los que fallaron hoy quedan con la
+          # fecha de hoy (se vuelven a preguntar en 7 días); los demás conservan su fecha.
+          python3 - "$NODISP" << 'PYEOF'
+          import os, sys, datetime
+          ruta = sys.argv[1]
+          viejos = {}
+          if os.path.exists(ruta):
+              for l in open(ruta, encoding="utf-8"):
+                  p = l.strip().split(",")
+                  if p and p[0]:
+                      viejos[p[0]] = p[1] if len(p) > 1 else "0"
+          hoy = datetime.datetime.utcnow().strftime("%Y%m%d")
+          ok = set(os.listdir("/tmp/xml_ok"))
+          nuevos = set(os.listdir("/tmp/nodisp_nuevo"))
+          for i in ok:
+              viejos.pop(i, None)
+          for i in nuevos:
+              viejos[i] = hoy
+          if viejos:
+              with open(ruta, "w", encoding="utf-8") as f:
+                  for i in sorted(viejos):
+                      f.write(f"{i},{viejos[i]}\n")
+          elif os.path.exists(ruta):
+              os.remove(ruta)
+          print(f"XML no disponibles: {len(viejos)} anotados ({len(nuevos)} sin XML hoy; {len(ok)} con XML)")
+          PYEOF
 
           echo ""
           echo "=== Fallback clasico (representacion impresa) para lo que quedo pendiente ==="
@@ -1694,7 +1745,19 @@ jobs:
                   return "application/xml"
               return "application/octet-stream"
 
-          subidos = errores = 0
+          # ⚡ (02/12/2026) Antes se subía TODO el mes cada día (cientos de archivos, uno por uno). Ahora se mira qué hay
+          # ya en R2 (una lista por prefijo) y se suben solo los que faltan o cambiaron de tamaño, 8 a la vez.
+          from concurrent.futures import ThreadPoolExecutor
+          existentes = {}
+          try:
+              for pag in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{ruc}/"):
+                  for o in pag.get("Contents", []):
+                      existentes[o["Key"]] = o["Size"]
+          except Exception as e:
+              print(f"AVISO: no se pudo listar R2 ({e}); se sube todo como antes.")
+              existentes = None
+
+          pendientes = []
           with open(resumen_path, newline="", encoding="utf-8") as f:
               for fila in csv.DictReader(f):
                   for campo in ("archivo_pdf", "archivo_xml"):
@@ -1705,15 +1768,26 @@ jobs:
                       if not os.path.isfile(local):
                           continue
                       key = f"{ruc}/{rel}"
-                      try:
-                          s3.upload_file(local, bucket, key, ExtraArgs={"ContentType": content_type(rel)})
-                          subidos += 1
-                      except Exception as e:
-                          print(f"  ERROR subiendo {rel}: {e}")
-                          errores += 1
+                      if existentes is not None and existentes.get(key) == os.path.getsize(local):
+                          continue
+                      pendientes.append((local, key, rel))
 
-          print(f"OK: {subidos} archivo(s) subido(s) a R2 (bucket {bucket}, prefijo {ruc}/)."
-                + (f" {errores} error(es)." if errores else ""))
+          def subir(x):
+              local, key, rel = x
+              try:
+                  s3.upload_file(local, bucket, key, ExtraArgs={"ContentType": content_type(rel)})
+                  return None
+              except Exception as e:
+                  return f"  ERROR subiendo {rel}: {e}"
+
+          errores = 0
+          with ThreadPoolExecutor(max_workers=8) as ex:
+              for msg in ex.map(subir, pendientes):
+                  if msg:
+                      print(msg); errores += 1
+          ya = 0 if existentes is None else len(existentes)
+          print(f"OK: {len(pendientes) - errores} archivo(s) subido(s) a R2 (bucket {bucket}, prefijo {ruc}/); "
+                f"{ya} ya estaban." + (f" {errores} error(es)." if errores else ""))
           PYEOF
           python3 /tmp/subir_r2.py "$RUC" "$DIR_DESCARGAS"
 
