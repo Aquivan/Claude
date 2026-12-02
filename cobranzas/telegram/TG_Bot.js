@@ -124,6 +124,7 @@ function TG_manejar_(u) {
   if (texto.charAt(0) === '/') return TG_comando_(ctx, texto);
   var atajo = TG_ATAJOS_[texto];
   if (atajo) return TG_comando_(ctx, atajo);
+  if (TGD_tg_(ctx, texto)) return;   // 🤔 el mensaje puede ser dos cosas: pregunta con botones (TG_Duda.js)
   if (TGM_RX_.test(texto)) {   // ⏱ «minutos»: consumo de GitHub del mes (TG_Minutos.js)
     try { return TG_enviar_(chatId, TG_esc_(TGM_respuesta_(TG_cfg_(ss)))); } catch (err) { return TG_enviar_(chatId, '⚠️ ' + TG_esc_(err.message)); }
   }
@@ -606,6 +607,7 @@ function TG_alBoton_(ss, q) {
       }
       return TG_preguntar_(ctx, '', adjs);
     case 'sug': return TG_preguntar_(ctx, datos.texto, []);
+    case 'duda': return TGD_alBotonTG_(ctx, datos, op);   // 🤔 eligió qué quería decir (TG_Duda.js)
     case 'rlee': return TGRL_botonTG_(ctx, datos, op);   // 🔁 volver a leer una página (TG_Releer.js)
     case 'tgqruc': return TGQ_tg_(ctx, 'procesados', datos.filas || []);
     case 'tgx': return TGX_alBoton_(ctx, datos);
