@@ -189,13 +189,16 @@ def main():
         d = bot({"accion": "rvo_datos"})
         if not d.get("ok"):
             raise RuntimeError(d.get("error") or "el bot no entregó los datos")
+        if d.get("vacio"):   # sin vouchers (o demasiados): el bot ya se lo dijo a la persona
+            print("Sin vouchers que reportar (ya avisado en el chat)")
+            return 0
         print("::add-mask::" + d["drive"])
         if d.get("bot"):
             print("::add-mask::" + d["bot"])
         print("Filas: %d · columnas: %d · con imagen: %s" % (len(d["filas"]), len(d["cols"]), d.get("iImg", -1) >= 0))
         with tempfile.TemporaryDirectory() as tmp:
             ruta = os.path.join(tmp, "reporte.xlsx")
-            avance("📋 Buscando los vouchers: %d encontrados…" % len(d["filas"]), True)
+            avance("📋 Encontré %d voucher(s). Preparando el Excel…" % len(d["filas"]), True)
             n_img = armar_excel(d, d["drive"], ruta)
             avance("📊 Excel armado (%.0f MB). Subiéndolo a Drive…" % (os.path.getsize(ruta) / 1048576), True)
             peso = os.path.getsize(ruta)

@@ -14,7 +14,7 @@
 var ORIGEN_DETRACCION_SUNAT_ = '🏦 Detracción SUNAT';
 
 /** Devuelve { pagos: [...], avisos: [...], filas: [...] } (vacío si no hay hoja configurada). */
-function leerDetraccionesSunat_(cfg, manual) {
+function leerDetraccionesSunat_(cfg, manual, opc) {
   var res = { pagos: [], avisos: [], filas: [] };
   if (!cfg.idDetracciones) return res;
   var sh;
@@ -39,7 +39,7 @@ function leerDetraccionesSunat_(cfg, manual) {
   }
   // Enlace a la constancia en PDF (la columna "Constancia PDF" es un texto con enlace).
   var enlaces = [];
-  if (c.pdf >= 0) {
+  if (c.pdf >= 0 && !(opc && opc.sinEnlaces)) {   // (el aviso de cada hora no los necesita: es lo más lento de leer)
     enlaces = sh.getRange(4, c.pdf + 1, v.length - 1, 1).getRichTextValues().map(function (r) {
       var url = r[0] && r[0].getLinkUrl();
       return url || '';
