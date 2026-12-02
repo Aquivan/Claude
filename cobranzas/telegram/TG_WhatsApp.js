@@ -102,6 +102,14 @@ function TGW_responder_(q) {
       return TGW_responder_(Object.assign({}, q, { texto: el.texto, _tgd: el._tgd === 'reporte' ? 'reporte' : 'ia' }));
     }
   }
+  if (!q._tgd && !(q.adjuntos || []).length) {   // ⬇ menú de descargas con números (TG_Descargas.js)
+    try {
+      var dmp = TGDM_waPaso_(ss, texto, clave);
+      if (dmp && dmp.reescribir) { texto = dmp.reescribir; ses = TG_sesion_(clave); } else if (dmp) return dmp;
+      var dmw = TGDM_wa_(ss, texto, clave); if (dmw) return dmw;
+      ses = TG_sesion_(clave);
+    } catch (eDM) { console.warn('Menú de descargas WA: ' + eDM.message); }
+  }
   if (!q._tgd && !(q.adjuntos || []).length) { var dd = TGD_wa_(texto, clave); if (dd) return dd; }   // 🤔 puede ser dos cosas: pregunta
   if (/^\/?(libreta|mi libreta)$/i.test(texto)) { var lb = TGL_wa_(clave); if (lb) return { ok: true, respuesta: lb, tablas: [], sugerencias: [], archivos: [], avisos: [] }; }   // 📝 TG_Libreta.js
   // 📊 pedido de reporte de vouchers: aviso al instante (la respuesta tarda 1-2 min)

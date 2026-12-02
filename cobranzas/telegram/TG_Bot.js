@@ -124,6 +124,7 @@ function TG_manejar_(u) {
   if (texto.charAt(0) === '/') return TG_comando_(ctx, texto);
   var atajo = TG_ATAJOS_[texto];
   if (atajo) return TG_comando_(ctx, atajo);
+  var dmOO = TGDM_onOff_(texto); if (dmOO) return TG_enviar_(chatId, TG_esc_(dmOO));   // ⬇ menú de descargas sí/no (TG_Descargas.js)
   if (TGD_tg_(ctx, texto)) return;   // 🤔 (abajo: 📊 pedido de Excel directo al robot, TG_ReporteVouchers.js)
   if (RVO_esPedido_(texto) && !TGQ_RX_.test(texto) && RVO_directoTG_(ctx, texto)) return;
   // el mensaje puede ser dos cosas: pregunta con botones (TG_Duda.js)
@@ -339,6 +340,7 @@ function TG_alEsperado_(ctx, ses, texto) {
   TG_guardarSesion_(ctx.chatId, ses);
   if (e.tipo === 'recordar') return TG_preguntar_(ctx, 'Crea un recordatorio: ' + texto, []);
   if (e.tipo === 'lect_agregar') return LECT_altaTG_(ctx, texto);
+  if (e.tipo === 'dm_comp') return SCP_tg_(ctx, '/comprobante ' + texto) || TG_preguntar_(ctx, 'Consulta en SUNAT el comprobante ' + texto, []);   // 🔎 TG_Descargas.js
   if (e.tipo === 'ecs_q') return ECS_buscarTG_(ctx, texto);   // 📨 nombre o RUC para el estado de cuenta   // ➕ IA nueva para leer vouchers (TG_LectoresExtra.js)
   if (e.tipo === 'pregunta_adj') return TG_preguntar_(ctx, texto, e.adj || []);
   if (e.tipo === 'entrega') return TGE_alTextoTG_(ctx, e, texto);
@@ -553,6 +555,7 @@ function TG_alBoton_(ss, q) {
   if (d.indexOf('m:') === 0) { TG_responderBoton_(q.id); return TG_menuBoton_(ctx, d.slice(2)); }   // 🪪 navegación del menú
 
   if (d.indexOf('av:') === 0) { TG_responderBoton_(q.id); return TG_enviarAvisos_(ctx, d.slice(3)); }
+  if (d.indexOf('dm:') === 0) { TG_responderBoton_(q.id, d === 'dm:no' ? 'Ese mes todavía no se puede' : undefined); return TGDM_boton_(ctx, d.slice(3)); }   // ⬇ TG_Descargas.js
   if (d.indexOf('dw:') === 0) { TG_responderBoton_(q.id); return TG_asistenteDescarga_(ctx, d.slice(3)); }
   if (d.indexOf('f:') === 0) { TG_responderBoton_(q.id, '📎 Enviando…'); return TG_mandarArchivo_(ctx, d.slice(2), ''); }
   if (d.indexOf('v:') === 0) { TG_responderBoton_(q.id, '🖼 Enviando el voucher…'); return TG_mandarVoucher_(ctx, d.slice(2), 'imagen'); }
