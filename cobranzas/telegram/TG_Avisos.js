@@ -184,7 +184,13 @@ function TG_avisoMensajes_(c, V) {
 }
 
 function TG_avisoDetracciones_(c, V) {
-  var filas = leerDetraccionesSunat_(c.cfg, []).filas;
+  // ⚡ (02/12/2026: tardaba 225 s) si la hoja de Detracciones no cambió desde la vuelta anterior, no hay nada nuevo que avisar;
+  // si cambió, se lee sin los enlaces de los PDF (lo más lento)
+  var props = PropertiesService.getScriptProperties(), mod = '';
+  try { mod = String(DriveApp.getFileById(c.cfg.idDetracciones).getLastUpdated().getTime()); } catch (e) {}
+  if (mod && V.mapa.det && props.getProperty('TGV_DET_MOD') === mod) return [];
+  var filas = leerDetraccionesSunat_(c.cfg, [], { sinEnlaces: true }).filas;
+  if (mod) props.setProperty('TGV_DET_MOD', mod);
   var nuevas = TG_nuevos_(V, 'det', filas, function (d) { return d.constancia; });
   if (!nuevas.length) return [];
   var total = nuevas.reduce(function (s, d) { return s + d.monto; }, 0);

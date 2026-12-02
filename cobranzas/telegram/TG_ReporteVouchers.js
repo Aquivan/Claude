@@ -21,31 +21,36 @@ var RVO_DIAS_GUARDAR_ = 30;
 function RVO_herramienta_(c, a) {
   var ctx = c.op && c.op.tg && c.op.tg.ctx;
   if (!ctx || !ctx.chatId) throw new Error('solo desde Telegram o WhatsApp');
+  a = a || {};
   // 🔁 el mismo pedido del mismo chat en 15 min no se repite (la IA a veces llama dos veces la herramienta)
-  var firma = 'rvo_f_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(ctx.chatId) + JSON.stringify(a || {}))).slice(0, 20);
+  var firma = 'rvo_f_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(ctx.chatId) + JSON.stringify(a))).slice(0, 20);
   if (CacheService.getScriptCache().get(firma)) return { columnas: ['reporte', 'estado'], filas: [['(mismo pedido)', 'ya se está preparando: llega en unos minutos']],
     nota: 'Este mismo reporte ya se pidió hace un momento: NO lo pidas de nuevo. Solo di que ya está en camino.' };
-  var sel = RVO_filtrar_(c.ss, a || {});
-  // la fecha del NOMBRE del archivo («27-11-26 Kathy») no es la fecha del depósito: si con fechas no sale nada, se prueba sin ellas
-  if (!sel.filas.length && a && a.archivo && (a.desde || a.hasta)) {
-    var sinF = JSON.parse(JSON.stringify(a)); delete sinF.desde; delete sinF.hasta;
-    var otra = RVO_filtrar_(c.ss, sinF);
-    if (otra.filas.length) sel = otra;
-  }
-  if (!sel.filas.length) return { columnas: ['resultado'], filas: [['NO SE ENCONTRÓ NINGÚN VOUCHER con esos filtros (' + sel.resumen + '). No se arma ningún Excel.']],
-    nota: 'NO hay reporte: dile claramente que no encontraste vouchers con esos filtros y pregúntale cómo se llama el archivo o qué fechas/proveedor quiere. NUNCA digas que lo estás armando.' };
-  if (sel.filas.length > RVO_MAX_) return { columnas: ['resultado'], filas: [['Son ' + sel.filas.length + ' vouchers (' + sel.resumen + '): el máximo por reporte es ' + RVO_MAX_ + '. Pide un rango de fechas más corto o un proveedor.']] };
+  // ⚡ (02/12/2026) Aquí ya NO se busca en la hoja (con «todos los Originales» la conversación pasaba de los 6 min de Google y se
+  // cortaba sin respuesta): solo se anotan los filtros y se lanza el robot. La búsqueda se hace cuando el robot pide los datos
+  // (rvo_datos, otra ejecución) y el avance le dice al usuario cuántos encontró.
+  var resumen = RVO_resumen_(a);
   var lote = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
-  var datos = { chat: String(ctx.chatId), t: Date.now(), resumen: sel.resumen, n: sel.filas.length, titulo: sel.titulo };
-  // las filas van en CacheService (pueden pesar): el lote en Propiedades solo guarda lo mínimo
-  RVO_guardarFilas_(lote, sel);
-  PropertiesService.getScriptProperties().setProperty(RVO_PROP_ + lote, JSON.stringify(datos));
+  PropertiesService.getScriptProperties().setProperty(RVO_PROP_ + lote, JSON.stringify({ chat: String(ctx.chatId), t: Date.now(), a: a, resumen: resumen, n: 0 }));
   var cfg = c.op.tg.cfg || TG_cfg_(c.ss);
   TG_gh_(cfg, '/actions/workflows/' + RVO_WF_ + '/dispatches', 'post', { ref: cfg.rama, inputs: { lote: lote } });
   CacheService.getScriptCache().put(firma, lote, 900);
-  try { REG_anotar_('Telegram', 'reporte de vouchers · pedido', '', sel.filas.length + ' fila(s) · ' + sel.cols.length + ' columna(s)'); } catch (e) {}
-  return { columnas: ['reporte', 'vouchers', 'estado'], filas: [[sel.resumen, sel.filas.length, 'preparando el Excel con imágenes (llega en unos minutos)']],
-    nota: 'Listo: un robot arma el Excel con las imágenes y lo manda a este chat en unos minutos. En tu respuesta solo confírmalo en una o dos líneas (cuántos vouchers y qué filtros).' };
+  try { REG_anotar_('Telegram', 'reporte de vouchers · pedido', '', resumen); } catch (e) {}
+  return { columnas: ['reporte', 'estado'], filas: [[resumen, 'pedido al robot: busca los vouchers, avisa cuántos encontró y manda el Excel']],
+    nota: 'Listo: el pedido ya está en manos del robot. En tu respuesta di en una o dos líneas qué filtros entendiste y que en un momento le llega un mensaje con el avance (cuántos vouchers encontró) y luego el Excel. NO digas un número de vouchers: aún no se contaron.' };
+}
+
+/** Texto corto de los filtros pedidos (sin leer la hoja). */
+function RVO_resumen_(a) {
+  var partes = [];
+  if (a.desde || a.hasta) partes.push((a.desde || '…') + ' al ' + (a.hasta || '…'));
+  if (a.proveedor) partes.push('proveedor «' + a.proveedor + '»');
+  if (a.empresa) partes.push('empresa «' + a.empresa + '»');
+  if (a.archivo) partes.push('archivo «' + a.archivo + '»');
+  if (a.texto) partes.push('«' + a.texto + '»');
+  partes.push(/foto/i.test(a.pestana || '') && !/original/i.test(a.pestana || '') ? 'Fotos' : /original/i.test(a.pestana || '') && !/foto/i.test(a.pestana || '') ? 'Originales' : 'Originales + Fotos');
+  if (a.columnas && !/todas/i.test(a.columnas)) partes.push('columnas ' + a.columnas);
+  return partes.join(' · ');
 }
 
 /** ¿El texto pide un reporte / Excel de vouchers? (para avisar «⏳ Buscando…» al instante) */
@@ -152,19 +157,6 @@ function RVO_filtrar_(ss, a) {
   return { cols: cabRef || [], filas: filas, meta: meta, iImg: iImg, resumen: partes.join(' · '), titulo: titulo.replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 90) };
 }
 
-/* ------------------------------------------------------------ lote (filas en caché, en trozos de 90 KB) */
-
-function RVO_guardarFilas_(lote, sel) {
-  var txt = JSON.stringify({ cols: sel.cols, filas: sel.filas, meta: sel.meta, iImg: sel.iImg }), c = CacheService.getScriptCache(), n = 0;
-  for (var i = 0; i < txt.length; i += 90000) c.put('rvo_' + lote + '_' + (n++), txt.slice(i, i + 90000), 21600);
-  c.put('rvo_' + lote + '_n', String(n), 21600);
-}
-function RVO_leerFilas_(lote) {
-  var c = CacheService.getScriptCache(), n = Number(c.get('rvo_' + lote + '_n') || 0), txt = '';
-  for (var i = 0; i < n; i++) { var p = c.get('rvo_' + lote + '_' + i); if (p == null) return null; txt += p; }
-  return n ? JSON.parse(txt) : null;
-}
-
 /** ID de Drive de cada archivo de voucher (por su nombre), por tandas de 25 nombres. */
 function RVO_ids_(nombres) {
   var mapa = {}, lista = Object.keys(nombres);
@@ -197,8 +189,20 @@ function RVO_gh_(q) {
   if (!L) return { ok: false, error: 'lote desconocido o ya terminado' };
   var ss = TG_ss_();
   if (q.accion === 'rvo_datos') {
-    var sel = RVO_leerFilas_(lote);
-    if (!sel) return { ok: false, error: 'el pedido venció (más de 6 h)' };
+    var a = L.a || {}, sel = RVO_filtrar_(ss, a);
+    // la fecha del NOMBRE del archivo («27-11-26 Kathy») no es la fecha del depósito: si con fechas no sale nada, sin ellas
+    if (!sel.filas.length && a.archivo && (a.desde || a.hasta)) {
+      var sinF = JSON.parse(JSON.stringify(a)); delete sinF.desde; delete sinF.hasta;
+      var otra = RVO_filtrar_(ss, sinF); if (otra.filas.length) sel = otra;
+    }
+    var esWA0 = !/^\d+$/.test(L.chat), decir = function (t) { if (esWA0) TGC_wa_({ tipo: 'texto', texto: t.replace(/<[^>]+>/g, ''), numero: L.chat.replace(/^wa/, '') }); else TG_enviar_(L.chat, t); };
+    if (!sel.filas.length || sel.filas.length > RVO_MAX_) {
+      p.deleteProperty(k);
+      decir(!sel.filas.length ? '🔎 No encontré vouchers con esos filtros (' + TG_esc_(sel.resumen) + '). Dígame cómo se llama el archivo, el mes o el proveedor.'
+        : '⚠️ Son ' + sel.filas.length + ' vouchers (' + TG_esc_(sel.resumen) + '): el máximo por reporte es ' + RVO_MAX_ + '. Pídalo por mes o por proveedor.');
+      return { ok: true, vacio: true };
+    }
+    L.n = sel.filas.length; L.resumen = sel.resumen; L.titulo = sel.titulo; p.setProperty(k, JSON.stringify(L));
     var nombres = {};
     sel.meta.forEach(function (m) { if (m.archivo) nombres[m.archivo] = 1; });
     var ids = sel.iImg >= 0 ? RVO_ids_(nombres) : {};
