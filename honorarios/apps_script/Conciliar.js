@@ -32,7 +32,7 @@ var HCO_ENC_ = ['Empresa', 'Periodo', 'Emisor', 'RUC emisor', 'Recibo', 'Emisió
 
 function HCO_menuConciliar() {
   HCP_asegurarDisparador_();
-  var r = HCO_conciliar_(SpreadsheetApp.getActiveSpreadsheet());
+  var r = HCP_conLock_(function () { return HCO_conciliar_(SpreadsheetApp.getActiveSpreadsheet()); });
   SpreadsheetApp.getUi().alert('🤝 Conciliar con Vouchers', r.texto, SpreadsheetApp.getUi().ButtonSet.OK);
 }
 

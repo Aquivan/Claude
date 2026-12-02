@@ -145,9 +145,11 @@ function HCP_aplicarSuspensiones_(ss, recibos, empresas) {
     var p = porAnio[k];
     if (!mapa[k] && p.n) { mapa[k] = { ruc: p.ruc, anio: p.anio, orden: '', estado: '', desde: '', constancia: '', verificado: '', fuente: '', nota: '', nombre: p.nombre }; leido.filas.push(mapa[k]); }
   });
+  var nombres = {};
+  recibos.forEach(function (rc) { if (rc.nombre) nombres[rc.emisor] = rc.nombre; });
   leido.filas.forEach(function (x) {
     var p = porAnio[x.ruc + '|' + x.anio] || {};
-    x.n = p.n || 0; x.bruta = p.bruta || 0; x.nombre = p.nombre || x.nombre;
+    x.n = p.n || 0; x.bruta = p.bruta || 0; x.nombre = p.nombre || x.nombre || nombres[x.ruc] || '';
     if (!x.estado || (x.orden && /falta constancia/i.test(x.estado))) x.estado = x.orden ? '⏳ Por verificar' : '⚠️ Falta constancia';
     if (x.bruta > tope && !/tope/i.test(x.nota)) x.notaTope = '⚠️ pasó el tope anual (S/ ' + tope.toLocaleString('en-US') + '): la suspensión deja de valer';
   });
@@ -228,7 +230,7 @@ function HCP_menuManuales() {
 function HCP_menuSuspensiones() {
   HCP_asegurarDisparador_();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var r = HCO_conciliar_(ss);
+  var r = HCP_conLock_(function () { return HCO_conciliar_(ss); });
   var h = ss.getSheetByName(HCO_HOJA.SUSP);
   if (h) h.activate();
   SpreadsheetApp.getUi().alert('🛡 Suspensiones', 'Lista actualizada.\n\nPegue o escriba en las columnas amarillas el N° de orden del Formulario 1609 de cada emisor (y el estado si ya lo sabe). En la próxima actualización se aplica a todos sus recibos.\n\n' + r.texto, SpreadsheetApp.getUi().ButtonSet.OK);
@@ -295,6 +297,8 @@ function HCP_consultarSunat_(ruc, orden) {
   var desde = fp ? HCO_fechaTxt_(fp) : '';
   if (desde instanceof Date) desde = new Date(desde.getTime() + 86400000);
   var ej = (T.match(/(?:ANO|EJERCICIO)\W{0,30}(20\d\d)/) || [])[1] || (desde ? String(desde.getFullYear()) : '');
+  var rucResp = (texto.match(/RUC\s*:?\s*(\d{11})/) || [])[1] || '';
+  if (rucResp && rucResp !== ruc) return { estado: '⚠️ Ese N° de orden es de otro RUC (' + rucResp + ')', desde: '', ejercicio: '', texto: texto.slice(0, 400), html: html };
   var estado = /NO EXISTE INFORMACION/.test(T) ? '⚠️ N° de orden no encontrado en SUNAT' :
     /RECHAZ|IMPROCED|DENEG|NO PROCEDE|ANULAD/.test(T) ? '❌ Rechazada' :
     /APROBAD|AUTORIZAD|PROCEDENTE|ACEPTAD|OTORGAD|VIGENTE/.test(T) ? '✅ Autorizada' : '⏳ Por verificar (ver respuesta de SUNAT)';
@@ -397,7 +401,10 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
 function HCP_menuVerificar() {
   HCP_asegurarDisparador_();
   var ss = SpreadsheetApp.getActiveSpreadsheet(), ui = SpreadsheetApp.getUi();
-  var r = HCP_verificarSuspensiones_(ss, false, 200000);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) { ui.alert('🔎 Suspensiones en SUNAT', 'Ya se está verificando o actualizando la lista. Intente en un minuto.', ui.ButtonSet.OK); return; }
+  var r;
+  try { r = HCP_verificarSuspensiones_(ss, false, 200000); } finally { lock.releaseLock(); }
   var extra = '';
   if (r.hechas && !r.pendientes) { try { HCO_conciliar_(ss); extra = '\n\n💸 Cuentas por pagar actualizada con estos resultados.'; } catch (e) { extra = '\n\nUse 💸 Actualizar cuentas por pagar para aplicar los resultados.'; } }
   ui.alert('🔎 Suspensiones en SUNAT', r.texto + extra, ui.ButtonSet.OK);
@@ -597,6 +604,14 @@ function HCP_leerExcel_(blob, nombre, mime) {
 
 /** Agrega (o completa) filas en 🛡: [{ruc, orden, foto}] y programa la consulta a SUNAT al minuto. */
 function HCP_agregarSuspensiones(lista) {
+  // 🔒 espera a que termine cualquier verificación o reordenamiento de la lista (el 01/12/2026 dos procesos escribiendo a la
+  // vez dejaron un N° de orden en la fila de otra persona)
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(120000)) throw new Error('La lista se está actualizando; intente de nuevo en un minuto.');
+  try { return HCP_agregarSuspensionesSeguro_(lista); } finally { lock.releaseLock(); }
+}
+
+function HCP_agregarSuspensionesSeguro_(lista) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), h = ss.getSheetByName(HCO_HOJA.SUSP);
   if (!h) { HCO_conciliar_(ss); h = ss.getSheetByName(HCO_HOJA.SUSP); }
   var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(function (x) { return String(x).replace(/^✏️\s*/, ''); });
@@ -633,4 +648,18 @@ function HCP_agregarSuspensiones(lista) {
     if (!ya) ScriptApp.newTrigger('HCP_verificarSolo').timeBased().after(60 * 1000).create();
   }
   return hechos + ' fila(s) en ' + HCO_HOJA.SUSP + ' (' + nuevos + ' nueva(s)). En 1 minuto se consultan en SUNAT y se actualiza 💸 Cuentas por pagar.';
+}
+
+/** Ejecuta fn con el candado del proyecto, esperando hasta 2 min a que termine otro proceso (no dos escrituras a la vez). */
+function HCP_conLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(120000)) throw new Error('Otro proceso está actualizando la hoja; intente de nuevo en un minuto.');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+/** 🔁 Vuelve a consultar en SUNAT TODAS las filas con N° de orden (también las ✅), p. ej. para revisar que cada N° sea de su RUC. */
+function HCP_menuReverificar() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), ui = SpreadsheetApp.getUi();
+  var r = HCP_conLock_(function () { return HCP_verificarSuspensiones_(ss, true, 280000); });
+  ui.alert('🔁 Volver a verificar todas', r.texto + (r.pendientes ? '' : '\n\nUse 💸 Actualizar cuentas por pagar para aplicar los resultados.'), ui.ButtonSet.OK);
 }
