@@ -299,7 +299,10 @@ function rangoPeriodosStr_(desdeStr, hastaStr) {
  * usuario esperando). rucFiltro: opcional -- si se pasa, importa SOLO esa
  * empresa (aunque haya otras activas); si se omite, importa todas las activas.
  */
-function ejecutarImportacion_(periodos, mostrarResultado, rucFiltro) {
+function ejecutarImportacion_(periodos, mostrarResultado, rucFiltro, opts) {
+  // opts (⚡ webhook en lote, 02/12/2026): {liqDespues: las liquidaciones van a la cola de segundo plano (no frenan la
+  // importación de las demás empresas), tope: ms de la ejecución, sobran: [] ← empresa+periodo que no alcanzaron}
+  opts = opts || {};
   var ui = mostrarResultado ? SpreadsheetApp.getUi() : null;
   var cfg;
   try {
@@ -337,6 +340,10 @@ function ejecutarImportacion_(periodos, mostrarResultado, rucFiltro) {
     periodos.forEach(function (periodoStr) {
       var anio = Number(periodoStr.substring(0, 4));
       var mes = Number(periodoStr.substring(4, 6));
+      if (opts.tope && Date.now() - INICIO_EJECUCION_ > opts.tope) {   // ⏱ no alcanza: vuelve a la cola
+        if (opts.sobran) opts.sobran.push({ ruc: empresa.ruc, periodo: periodoStr });
+        return;
+      }
       tipos.forEach(function (tipo) {
         var etiqueta = empresa.ruc + ' (' + empresa.nombre + ') ' + tipo.toUpperCase() + ' ' + periodoStr;
         try {
@@ -376,7 +383,7 @@ function ejecutarImportacion_(periodos, mostrarResultado, rucFiltro) {
   var pendientesLiq = [];
   Object.keys(aniosPorRuc).forEach(function (ruc) {
     aniosPorRuc[ruc].forEach(function (anio) {
-      if (pendientesLiq.length || Date.now() - INICIO_EJECUCION_ > LIMITE_LIQ_EN_IMPORTACION_MS_) {
+      if (opts.liqDespues || pendientesLiq.length || Date.now() - INICIO_EJECUCION_ > LIMITE_LIQ_EN_IMPORTACION_MS_) {
         pendientesLiq.push(ruc + '|' + anio);
         return;
       }

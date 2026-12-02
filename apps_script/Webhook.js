@@ -78,17 +78,27 @@ var COLA_WEBHOOK_ = 'COLA_WEBHOOK';
 var LIMITE_COLA_WEBHOOK_MS_ = 3 * 60 * 1000;   // 3 min: un ítem que empieza al final puede tardar ~2 min más (límite de Google: 6)
 
 function encolarImportacionWebhook_(ruc, periodo) {
-  var candado = LockService.getDocumentLock();
-  candado.waitLock(20000);
-  try {
-    var props = PropertiesService.getScriptProperties();
-    var cola = JSON.parse(props.getProperty(COLA_WEBHOOK_) || '[]');
-    if (!cola.some(function (x) { return x.ruc === ruc && x.periodo === periodo; })) cola.push({ ruc: ruc, periodo: periodo });
-    props.setProperty(COLA_WEBHOOK_, JSON.stringify(cola));
-  } finally {
-    candado.releaseLock();
-  }
+  // ⚡ (02/12/2026) sin candado: cada aviso es su propia propiedad «CWH|ruc|periodo» (antes, con 7 avisos casi juntos, uno
+  // se perdía por «Lock timeout»). Repetir el mismo aviso solo la vuelve a anotar.
+  PropertiesService.getScriptProperties().setProperty('CWH|' + ruc + '|' + periodo, String(Date.now()));
   programarColaWebhook_();
+}
+
+/** Todo lo que está en la cola (avisos nuevos «CWH|…» y la lista de antes), y la deja vacía. */
+function sacarTodoColaWebhook_() {
+  var props = PropertiesService.getScriptProperties(), todo = props.getProperties(), out = [], visto = {};
+  Object.keys(todo).forEach(function (k) {
+    if (k.indexOf('CWH|') !== 0) return;
+    var p = k.split('|');
+    if (!visto[p[1] + p[2]]) { visto[p[1] + p[2]] = 1; out.push({ ruc: p[1], periodo: p[2] }); }
+    if (props.getProperty(k) === todo[k]) props.deleteProperty(k);   // si llegó otro aviso igual mientras tanto, queda para la otra vuelta
+  });
+  var viejo = JSON.parse(todo[COLA_WEBHOOK_] || '[]');
+  if (viejo.length) {
+    viejo.forEach(function (x) { if (!visto[x.ruc + x.periodo]) { visto[x.ruc + x.periodo] = 1; out.push(x); } });
+    props.setProperty(COLA_WEBHOOK_, '[]');
+  }
+  return out;
 }
 
 function programarColaWebhook_() {
@@ -103,22 +113,43 @@ function procesarColaWebhook__reg() {
   });
   var trabajo = LockService.getScriptLock();
   if (!trabajo.tryLock(5000)) { programarColaWebhook_(); return; }  // otra vuelta ya esta importando
-  var inicio = Date.now();
   try {
-    while (true) {
-      if (Date.now() - inicio > LIMITE_COLA_WEBHOOK_MS_) { programarColaWebhook_(); return; }
-      var item = sacarDeColaWebhook_();
-      if (!item) return;
-      try {
-        ejecutarImportacion_([item.periodo], false, item.ruc);
-        registrarEnBitacora_('Webhook instantaneo: ' + item.ruc + ' periodo ' + item.periodo + ' importado.');
-      } catch (e) {
-        registrarEnBitacora_('Webhook instantaneo: ERROR importando ' + item.ruc + ' ' + item.periodo + ': ' + e.message);
+    // ⚡ (02/12/2026) EN LOTE: todo lo avisado se importa en esta misma vuelta (antes, una empresa por vuelta y con su
+    // liquidación: 7 empresas tardaban ~27 min). Las liquidaciones van a la cola de segundo plano.
+    for (var vuelta = 0; vuelta < 4; vuelta++) {
+      var items = sacarTodoColaWebhook_();
+      if (!items.length) return;
+      var porPeriodo = {}, sobran = [];
+      items.forEach(function (x) { (porPeriodo[x.periodo] = porPeriodo[x.periodo] || []).push(x.ruc); });
+      Object.keys(porPeriodo).sort().forEach(function (per) {
+        var rucs = porPeriodo[per];
+        try {
+          ejecutarImportacion_([per], false, rucs.join(','), { liqDespues: true, tope: 4.5 * 60 * 1000, sobran: sobran });
+          registrarEnBitacora_('Webhook instantaneo: ' + per + ' importado en lote: ' + rucs.filter(function (r) {
+            return !sobran.some(function (s) { return s.ruc === r && s.periodo === per; }); }).join(', '));
+        } catch (e) {
+          registrarEnBitacora_('Webhook instantaneo: ERROR importando ' + per + ' (' + rucs.join(', ') + '): ' + e.message);
+        }
+      });
+      if (sobran.length) {   // no alcanzó el tiempo: vuelven a la cola y sigue otra ejecución
+        sobran.forEach(function (x) { PropertiesService.getScriptProperties().setProperty('CWH|' + x.ruc + '|' + x.periodo, String(Date.now())); });
+        programarColaWebhook_();
+        return;
+      }
+      if (Date.now() - INICIO_EJECUCION_ > LIMITE_COLA_WEBHOOK_MS_) {
+        if (sacarTodoColaWebhook_Hay_()) programarColaWebhook_();
+        return;
       }
     }
   } finally {
     trabajo.releaseLock();
   }
+}
+
+/** ¿Quedó algo en la cola? (sin sacarlo) */
+function sacarTodoColaWebhook_Hay_() {
+  var todo = PropertiesService.getScriptProperties().getProperties();
+  return Object.keys(todo).some(function (k) { return k.indexOf('CWH|') === 0; }) || JSON.parse(todo[COLA_WEBHOOK_] || '[]').length > 0;
 }
 
 function sacarDeColaWebhook_() {
