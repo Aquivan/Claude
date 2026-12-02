@@ -124,7 +124,9 @@ function TG_manejar_(u) {
   if (texto.charAt(0) === '/') return TG_comando_(ctx, texto);
   var atajo = TG_ATAJOS_[texto];
   if (atajo) return TG_comando_(ctx, atajo);
-  if (TGD_tg_(ctx, texto)) return;   // 🤔 el mensaje puede ser dos cosas: pregunta con botones (TG_Duda.js)
+  if (TGD_tg_(ctx, texto)) return;   // 🤔 (abajo: 📊 pedido de Excel directo al robot, TG_ReporteVouchers.js)
+  if (RVO_esPedido_(texto) && !TGQ_RX_.test(texto) && RVO_directoTG_(ctx, texto)) return;
+  // el mensaje puede ser dos cosas: pregunta con botones (TG_Duda.js)
   if (TGM_RX_.test(texto)) {   // ⏱ «minutos»: consumo de GitHub del mes (TG_Minutos.js)
     try { return TG_enviar_(chatId, TG_esc_(TGM_respuesta_(TG_cfg_(ss)))); } catch (err) { return TG_enviar_(chatId, '⚠️ ' + TG_esc_(err.message)); }
   }
