@@ -101,3 +101,9 @@ lector de texto (OCR) de Google Drive → RUC y N° de orden (se pueden corregir
 **🤖 Lectura con IA:** con una clave de Gemini (menú **🔑 Clave de Gemini**, guardada oculta en Propiedades del script como
 `HON_GEMINI_KEY`), las capturas, fotos y PDF se leen con IA, fila por fila (RUC + N° de orden de la MISMA fila, y un
 2.º número si lo hay). Sin clave, o si Gemini no responde, se usa el lector de texto de Drive (OCR) sin emparejar a ciegas.
+
+**Cómo se cruza cada recibo con su pago:** de la hoja **Sistema de Vouchers** (Originales y Fotos; un voucher en las dos cuenta
+una vez) y de ✍️ Pagos en efectivo u otros. Misma empresa pagadora, misma persona (RUC/DNI válido del voucher o, si no, su
+nombre aunque esté en otro orden), mismo monto (neto, o bruto si no se descontó la retención), fecha desde 15 días antes del
+recibo. Todas las parejas posibles se asignan empezando por la de **fecha más cercana**, y un voucher **nunca** se usa dos veces.
+Un «ID Beneficiario» que no es DNI ni RUC (p. ej. un número de cuenta) se ignora.
