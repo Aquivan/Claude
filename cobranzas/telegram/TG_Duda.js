@@ -80,7 +80,7 @@ function TGD_alBotonTG_(ctx, datos, o) {
   if (o === 'constancia' && TGR_constanciaTG_(ctx, texto)) return;
   if (o === 'estado' && ECS_tg_(ctx, texto)) return;
   if (o === 'releer' && TGRL_tg_(ctx, texto)) return;
-  if (o === 'reporte') ctx.tgdReporte = true;
+  if (o === 'reporte') { if (RVO_directoTG_(ctx, texto)) return; ctx.tgdReporte = true; }
   if (o === 'ia') ctx.tgdSin = true;   // sin atajos ni reporte forzado
   return TG_preguntar_(ctx, texto, []);
 }

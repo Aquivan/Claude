@@ -105,6 +105,10 @@ function TGW_responder_(q) {
   if (!q._tgd && !(q.adjuntos || []).length) { var dd = TGD_wa_(texto, clave); if (dd) return dd; }   // 🤔 puede ser dos cosas: pregunta
   if (/^\/?(libreta|mi libreta)$/i.test(texto)) { var lb = TGL_wa_(clave); if (lb) return { ok: true, respuesta: lb, tablas: [], sugerencias: [], archivos: [], avisos: [] }; }   // 📝 TG_Libreta.js
   // 📊 pedido de reporte de vouchers: aviso al instante (la respuesta tarda 1-2 min)
+  if (!ctx.tgdSin && (ctx.tgdReporte || (RVO_esPedido_(texto) && !TGQ_RX_.test(texto))) && !(q.adjuntos || []).length) {   // 📊 directo al robot
+    var rvd = RVO_directo_(ss, ctx, texto);
+    if (rvd) return { ok: true, respuesta: rvd, tablas: [], sugerencias: [], archivos: [], avisos: [] };
+  }
   if (!ctx.tgdSin && (ctx.tgdReporte || RVO_esPedido_(texto))) { try { TGC_wa_({ tipo: 'texto', texto: '⏳ Buscando los vouchers para el reporte en Excel… Le aviso cuántos encontré y el archivo llega en unos minutos.', numero: String(q.numero || '') }); } catch (e) {} }
   // 🧩 "1 6 9" mientras el robot de Quesito espera la respuesta de un captcha.
   var capt = TGC_respuesta_(texto);
