@@ -81,19 +81,37 @@ function HCO_leerVouchers_(id, empresas) {
     .forEach(function (h) {
       if (h.getLastRow() < 2) return;
       var enc = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].map(HCO_norm_);
-      var col = function () {
-        for (var a = 0; a < arguments.length; a++) for (var i = 0; i < enc.length; i++) if (enc[i].indexOf(HCO_norm_(arguments[a])) === 0) return i;
-        return -1;
+      // Columnas por nombre. ⚠️ (02/12/2026) La hoja tiene las columnas principales (A «Fecha depósito», B «N° operación»,
+      // F «Beneficiario») y al final unas antiguas («Fecha de deposito», «Numero de operacion», «Proveedor (Beneficiario)»)
+      // que en los vouchers nuevos están VACÍAS: se lee primero la principal y, si está vacía, la antigua.
+      var cols1 = function () {
+        var out = [];
+        for (var a = 0; a < arguments.length; a++) for (var i = 0; i < enc.length; i++)
+          if (enc[i].indexOf(HCO_norm_(arguments[a])) === 0 && out.indexOf(i) < 0) out.push(i);
+        return out;
       };
-      var c = { fecha: col('Fecha de depos', 'Fecha deposito'), op: col('Numero de oper', 'N° operación', 'N operacion'), banco: col('Banco'), moneda: col('Moneda'), monto: col('Monto'),
-        nombre: col('Proveedor (Beneficiario)', 'Beneficiario'), idb: col('ID Beneficiario', 'RUC beneficiario'), empresa: col('Empresa'), idu: col('ID Usuario', 'RUC empresa'),
-        idc: col('idCliente', 'Doc. depositante'), refs: col('Tipo y N Doc', 'Tipo y Nro Doc', 'Comprobantes'), desc: col('Descripcion'),
-        archivo: col('Archivo', 'Archivo original'), pag: col('Pag', 'Pagina') };
-      if (c.monto < 0 || c.fecha < 0) return;
+      var c = { fecha: cols1('Fecha deposito', 'Fecha de depos'), op: cols1('N operacion', 'N° operación', 'Numero de oper'), banco: cols1('Banco'),
+        moneda: cols1('Moneda'), monto: cols1('Monto'), nombre: cols1('Beneficiario', 'Proveedor (Beneficiario)'), idb: cols1('RUC beneficiario', 'ID Beneficiario'),
+        empresa: cols1('Empresa'), idu: cols1('RUC empresa', 'ID Usuario'), idc: cols1('Doc. depositante', 'idCliente'),
+        refs: cols1('Comprobantes', 'Tipo y N Doc', 'Tipo y Nro Doc'), desc: cols1('Descripcion'), archivo: cols1('Archivo', 'Archivo original'), pag: cols1('Pag', 'Pagina') };
+      if (!c.monto.length || !c.fecha.length) return;
       var n = h.getLastRow() - 1, cols = {};
       // solo las columnas de datos (las de imágenes hacen lenta la lectura)
-      Object.keys(c).forEach(function (k) { if (c[k] >= 0 && !cols[c[k]]) cols[c[k]] = h.getRange(2, c[k] + 1, n, 1).getValues(); });
-      var val = function (k, i) { return c[k] >= 0 ? cols[c[k]][i][0] : ''; };
+      // ⚡ se leen en bloques de columnas seguidas (3-4 lecturas en vez de 20), saltando las de imágenes
+      var quiero = [];
+      Object.keys(c).forEach(function (k) { c[k].forEach(function (j) { if (quiero.indexOf(j) < 0) quiero.push(j); }); });
+      quiero.sort(function (x, y) { return x - y; });
+      for (var q = 0; q < quiero.length;) {
+        var ini = quiero[q], fin = ini;
+        while (q + 1 < quiero.length && quiero[q + 1] === fin + 1) { q++; fin++; }
+        q++;
+        var bloque = h.getRange(2, ini + 1, n, fin - ini + 1).getValues();
+        for (var j = ini; j <= fin; j++) cols[j] = { b: bloque, k: j - ini };
+      }
+      var val = function (k, i) {
+        for (var a = 0; a < c[k].length; a++) { var cc = cols[c[k][a]], x = cc.b[i][cc.k]; if (x !== '' && x != null) return x; }
+        return '';
+      };
       for (var i = 0; i < n; i++) {
         var monto = Number(String(val('monto', i)).replace(/[^\d.-]/g, ''));
         if (!monto) continue;
@@ -123,7 +141,11 @@ function HCO_idValido_(v) {
 function HCO_ruc_(v) { var s = String(v == null ? '' : v).replace(/\D/g, ''); return s.length === 11 ? s : ''; }
 
 function HCO_fechaTxt_(s) {
-  var m = String(s || '').match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if (s && Object.prototype.toString.call(s) === '[object Date]' && !isNaN(s)) return s;
+  if (typeof s === 'number' && s > 30000 && s < 80000) return new Date(Math.round((s - 25569) * 86400000) + 43200000);   // número de serie
+  var t = String(s || ''), m = t.match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);   // 2026-11-05
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12);
+  m = t.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
   if (!m) return null;
   var a = +m[3] < 100 ? 2000 + (+m[3]) : +m[3];
   return new Date(a, +m[2] - 1, +m[1], 12);
@@ -156,12 +178,17 @@ function HCO_parecidoPal_(q, c) {
 
 /* ============================================================ conciliación */
 
+var HCO_T0_ = Date.now();
 function HCO_conciliar_(ss) {
+  HCO_T0_ = Date.now();
+  var tt = [], marca = function (q) { tt.push(q + ' ' + Math.round((Date.now() - HCO_T0_) / 1000) + 's'); };
   var cfg = HON_leerConfig_();
   var datos = HON_leerDatos_(cfg);
   var idV = HCO_idVouchers_(ss);
   if (!idV) return { texto: 'No encontré la hoja de Vouchers. Pegue su enlace en Config → "ID hoja de Vouchers".' };
+  marca('datos');
   var vouchers = HCO_leerVouchers_(idV, datos.empresas);
+  marca('vouchers');
   // 🩺 qué se leyó de cada pestaña (para revisar vouchers que no aparecen): filas por pestaña y la última
   try {
     var porTab = {};
@@ -330,10 +357,14 @@ function HCO_conciliar_(ss) {
   // 🛡 suspensión de 4ta y retención del 8 % (CuentasPorPagar.js): si falla, la conciliación sale igual
   var resumenSusp = '';
   try { resumenSusp = HCP_aplicarSuspensiones_(ss, recibos, datos.empresas); } catch (e) { console.warn('Suspensiones: ' + e.message); resumenSusp = '⚠️ suspensiones: ' + e.message; }
+  marca('cruce y suspensiones');
   HCO_escribirConciliacion_(recibos, HCP_resumen_(recibos, resumenSusp));
+  marca('cuentas por pagar');
   HCO_escribirPorPagar_(recibos, datos.empresas);
   var sin = HCO_escribirSinRecibo_(vouchers, usados, recibos, datos.empresas);
   HCO_escribirRetencion_(recibos, datos.empresas);
+  marca('fin');
+  try { REG_anotar_('Honorarios', 'conciliar · tiempos', Math.round((Date.now() - HCO_T0_) / 1000), tt.join(' · ')); } catch (e) {}
 
   var cuenta = function (rx) { return recibos.filter(function (rc) { return rx.test(rc.estado); }).length; };
   return { texto: recibos.length + ' recibos cruzados con ' + vouchers.length + ' vouchers:\n' +
@@ -367,14 +398,23 @@ function HCO_txtVoucher_(v) {
 function HCO_urlsArchivos_(recibos) {
   var nombres = {};
   recibos.forEach(function (rc) { var v = rc.pagos[0]; if (v && !v.manual && v.archivo) nombres[v.archivo] = ''; });
-  var lista = Object.keys(nombres);
+  // ⚡ se recuerdan 6 h (la búsqueda en Drive era lo más lento) y se deja de buscar si el tiempo se acaba (queda la fila)
+  var cache = CacheService.getScriptCache(), llave = function (n) { return 'hcoU_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, n)); };
+  var todas = Object.keys(nombres), guardadas = {};
+  for (var g = 0; g < todas.length; g += 100) {
+    var ks = todas.slice(g, g + 100).map(llave), got = cache.getAll(ks);
+    todas.slice(g, g + 100).forEach(function (n, j) { if (got[ks[j]]) nombres[n] = got[ks[j]]; });
+  }
+  var lista = todas.filter(function (n) { return !nombres[n]; });
   for (var i = 0; i < lista.length; i += 25) {
+    if (Date.now() - HCO_T0_ > 250000) { console.warn('Enlaces a vouchers: sin tiempo, quedan ' + (lista.length - i)); break; }
     var q = lista.slice(i, i + 25).map(function (n) { return "title = '" + n.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(' or ');
     try {
       var it = DriveApp.searchFiles('(' + q + ') and trashed = false');
-      while (it.hasNext()) { var f = it.next(); if (!nombres[f.getName()]) nombres[f.getName()] = f.getUrl(); }
+      while (it.hasNext()) { var f = it.next(); if (!nombres[f.getName()]) { nombres[f.getName()] = f.getUrl(); guardadas[llave(f.getName())] = f.getUrl(); } }
     } catch (e) { console.warn('Archivos de vouchers: ' + e.message); }
   }
+  try { if (Object.keys(guardadas).length) cache.putAll(guardadas, 21600); } catch (e) {}
   recibos.forEach(function (rc) { var v = rc.pagos[0]; if (v && !v.manual && nombres[v.archivo]) { v.urlFila = v.urlFila || v.url; v.url = nombres[v.archivo]; v.esArchivo = true; } });
 }
 
