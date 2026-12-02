@@ -393,6 +393,7 @@ function HCP_verificarSuspensiones_(ss, todo, limiteMs) {
     // los corregidos quedan sin «Verificado el»: otra pasada al minuto los consulta de nuevo, guarda su PDF y el año real
     if (res.corregidos) pend++;
   } catch (e) { console.warn('Cruce de N° de orden: ' + e.message); }
+  try { var lim = HCP_limpiarCapturas_(ss, h); if (lim) res.limpias = lim; } catch (e) { console.warn('Limpiar capturas: ' + e.message); }
   try { REG_anotar_('Honorarios', 'suspensiones verificadas', Math.round((Date.now() - t0) / 1000), hechas + ' consultadas · ' + res.ok + ' autorizadas · ' + res.rech + ' rechazadas · ' + res.no + ' no encontradas'); } catch (e) {}
   return { hechas: hechas, pendientes: pend, texto: hechas + ' consultada(s) en SUNAT: ✅ ' + res.ok + ' autorizada(s) · ❌ ' + res.rech + ' rechazada(s) · ⚠️ ' + res.no +
     ' N° de orden no encontrado(s)' + (res.otro ? ' · ⏳ ' + res.otro + ' para revisar' : '') + (pend ? '\n⏭ Faltan ' + pend + ': vuelva a usar el menú.' : '') };
@@ -736,4 +737,34 @@ function HCP_leerConGemini_(blob, mime) {
     return out;
   }
   throw new Error('Gemini no respondió (' + ultimo + ')');
+}
+
+/** 🧹 Las capturas / fotos subidas solo sirven para leer los números: en cada fila ✅ con su 📄 Constancia de SUNAT se quita
+ * «📷 constancia subida» de la Nota, y el archivo que ya no está enlazado en ninguna fila va a la papelera de Drive
+ * (se puede recuperar 30 días). Solo toca archivos «📷 …» de la carpeta «Constancias suspensión 4ta» que hizo la hoja. */
+function HCP_limpiarCapturas_(ss, h) {
+  h = h || ss.getSheetByName(HCO_HOJA.SUSP);
+  if (!h || h.getLastRow() < 4) return 0;
+  var enc = h.getRange(3, 1, 1, h.getLastColumn()).getValues()[0].map(function (x) { return String(x).replace(/^✏️\s*/, ''); });
+  var cN = enc.indexOf('Nota') + 1, cE = enc.indexOf('Estado') + 1, cC = enc.indexOf('Constancia (PDF)') + 1, n = h.getLastRow() - 3;
+  var rt = h.getRange(4, cN, n, 1).getRichTextValues(), est = h.getRange(4, cE, n, 1).getValues(), con = h.getRange(4, cC, n, 1).getRichTextValues();
+  var usados = {}, quitados = 0;
+  rt.forEach(function (c, i) {
+    var url = c[0].getLinkUrl() || '', txt = c[0].getText();
+    if (!url || !/constancia subida/.test(txt)) return;
+    var listo = /^✅/.test(String(est[i][0])) && con[i][0].getLinkUrl();
+    if (!listo) { usados[url] = 1; return; }
+    var resto = txt.replace(/📷\s*constancia subida\s*(·\s*)?/, '').trim();
+    h.getRange(4 + i, cN).setValue(resto);
+    quitados++;
+  });
+  if (!quitados) return 0;
+  var it = HCP_carpetaConstancias_(ss).getFiles(), borrados = 0;
+  while (it.hasNext()) {
+    var f = it.next();
+    if (!/^📷 /.test(f.getName()) || usados[f.getUrl()]) continue;
+    if (Object.keys(usados).some(function (u) { return u.indexOf(f.getId()) >= 0; })) continue;
+    f.setTrashed(true); borrados++;
+  }
+  return quitados + ' nota(s) limpias · ' + borrados + ' captura(s) a la papelera';
 }
