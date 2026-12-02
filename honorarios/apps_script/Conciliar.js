@@ -74,7 +74,9 @@ function HCO_leerVouchers_(id, empresas) {
   var ss = SpreadsheetApp.openById(id), out = [], vistos = {}, base = ss.getUrl().replace(/\/edit.*$/, '') + '/edit#gid=';
   var porNombre = {};
   Object.keys(empresas).forEach(function (ruc) { porNombre[HCO_norm_(empresas[ruc])] = ruc; });
-  ss.getSheets().filter(function (h) { return /original|foto/i.test(h.getName()); })
+  // SOLO las pestañas «Originales» y «Fotos»: las de respaldo («🛟 Respaldo O+ Fotos», «🛟 Respaldo duplicados …») tienen
+  // copias de los mismos vouchers y, leídas antes, hacían descartar el voucher verdadero como repetido (02/12/2026)
+  ss.getSheets().filter(function (h) { return /^(originales?|fotos?)$/i.test(h.getName().trim()); })
     .sort(function (a, b) { return (/original/i.test(b.getName()) ? 1 : 0) - (/original/i.test(a.getName()) ? 1 : 0); })
     .forEach(function (h) {
       if (h.getLastRow() < 2) return;
