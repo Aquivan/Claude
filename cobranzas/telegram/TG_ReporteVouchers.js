@@ -286,3 +286,32 @@ function RVO_asegurar_(ss, op, texto, respuesta) {
   if (op.tg.rvoError) return '⚠️ No pude lanzar el reporte de vouchers: ' + op.tg.rvoError;
   return respuesta;   // no dijo qué vouchers: queda la respuesta de la IA (que pregunta)
 }
+
+/** ⚡ Pedido de reporte SIN pasar por la conversación con la IA (02/12/2026: a las 11:39 la conversación se quedó pensando y
+ * nunca lanzó el robot). Una consulta corta saca los filtros y se lanza el robot al instante.
+ * → texto de respuesta, o null si el mensaje no dice qué vouchers (entonces sigue la IA normal, que pregunta). */
+function RVO_directo_(ss, ctx, texto) {
+  var op = { tg: { ctx: ctx, cfg: null } };
+  try { op.tg.cfg = TG_cfg_(ss); } catch (e) {}
+  var f;
+  try { f = RVO_extraer_(texto); } catch (e) { return null; }
+  if (!f) return null;
+  try { RVO_herramienta_({ ss: ss, op: op }, f); } catch (e) { return '⚠️ No pude lanzar el reporte de vouchers: ' + e.message; }
+  if (!op.tg.rvo) return null;
+  var txt = '📊 ' + (op.tg.rvo.repetido ? 'Ese reporte ya está en camino' : 'Pedido enviado al robot') + ': ' + op.tg.rvo.resumen +
+    '.\nEn un momento le llega un mensaje con el avance (cuántos vouchers encontró) y luego el Excel.';
+  try {   // queda en la memoria de la conversación (para «y ahora de Fotos», etc.)
+    var ses = TG_sesion_(ctx.chatId);
+    ses.hist = (ses.hist || []).concat([{ p: String(texto), r: txt }]);
+    TG_guardarSesion_(ctx.chatId, ses);
+  } catch (e) {}
+  return txt;
+}
+
+/** Telegram: true si ya respondió. */
+function RVO_directoTG_(ctx, texto) {
+  var txt = RVO_directo_(ctx.ss, ctx, texto);
+  if (!txt) return false;
+  TG_enviar_(ctx.chatId, TG_esc_(txt));
+  return true;
+}
