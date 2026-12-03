@@ -242,8 +242,10 @@ def main():
     for x in mal[:10]:
         print(f"   ❌ {x['tip']}: {x.get('motivo')}", flush=True)
     # la hoja anota todo (en partes, para no pasar su tiempo) y arma el reporte
-    for i in range(0, max(len(resultados), 1), 400):
-        rr = hoja(dict(base, paso="resultado", resultados=resultados[i:i + 400], total=len(items)))
+    parte = 1000   # la hoja anota cada parte rápido; el reporte se arma una sola vez, al final
+    for i in range(0, max(len(resultados), 1), parte):
+        rr = hoja(dict(base, paso="resultado", resultados=resultados[i:i + parte], total=len(items),
+                       ultimo=i + parte >= len(resultados), okTotal=ok, malTotal=len(mal)))
         if not rr.get("ok"):
             raise SystemExit(f"La hoja respondió con error: {tapar(rr.get('error'))}")
     resumen(f"- 📊 Reporte de la hoja: {rr.get('reporte')} · total {time.time() - t0:.0f} s")
