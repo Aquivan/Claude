@@ -1263,8 +1263,9 @@ jobs:
           }
           export -f procesar_linea
 
-          # ⚡ 8 a la vez (antes 5); si SUNAT frena (429), descargar_api_moderna espera más
-          tail -n +2 "$FACTURAS_CSV" | xargs -P 8 -I {} bash -c 'procesar_linea "$1"' _ {}
+          # ⚡ 12 a la vez (antes 8; prueba de madrugada 03/12/2026: 40 de 40 sin 429 en 5, 8, 12 y 20 → 12 es casi tan rápido
+          #    como 20 y deja margen); si SUNAT frena (429), descargar_api_moderna espera más. Deshacer: volver a 8.
+          tail -n +2 "$FACTURAS_CSV" | xargs -P 12 -I {} bash -c 'procesar_linea "$1"' _ {}
 
           # ⚡ Se actualiza la lista de XML no disponibles: salen los que ya se bajaron; los que fallaron hoy quedan con la
           # fecha de hoy (se vuelven a preguntar en 7 días); los demás conservan su fecha.
