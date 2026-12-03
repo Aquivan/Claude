@@ -1,0 +1,178 @@
+"""🧪 Prueba aparte (no toca la descarga diaria): bajar XML y datos (JSON) de las facturas de COMPRA por la vía
+«controlcpe» de SUNAT (la misma que usa Darwin IA), con credenciales API (client_id/secret, como el SIRE).
+
+Para cada comprobante de facturas.csv (lista sacada del SIRE):
+  · XML:  GET api-cpe/v1/contribuyente/controlcpe/consultaxml/{rucEmisor}-{tipo2}-{serie}-{numero}  → ZIP con el XML
+  · JSON: GET api-cpe/v1/contribuyente/controlcpe/comprobantes/{factura|notacredito|notadebito}/{rucEmisor}-{serie}-{numero}
+Y lo REVISA: ZIP válido con un XML adentro; el XML es igual al que ya tenemos guardado (si lo hay); el total del JSON
+coincide con el total del XML. No guarda nada (todo queda en una carpeta temporal que GitHub borra) y el resumen solo
+muestra cantidades y tiempos (ni RUC, ni series, ni montos): el repositorio es público.
+
+Uso: python3 prueba_xml_json.py <facturas.csv> <carpeta_guardadas_o_vacio> <paralelo>
+Variables: SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE, SIRE_CLIENT_ID, SIRE_CLIENT_SECRET.
+"""
+import csv
+import glob
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+BASE = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+TIPOS = {"11": ("01", "factura"), "14": ("07", "notacredito"), "16": ("08", "notadebito")}   # tipo de facturas.csv (compras)
+
+
+def token():
+    cid = os.environ["SIRE_CLIENT_ID"]
+    datos = urllib.parse.urlencode({
+        "grant_type": "password", "username": os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"],
+        "password": os.environ["SUNAT_CLAVE"], "client_id": cid, "client_secret": os.environ["SIRE_CLIENT_SECRET"],
+        "scope": BASE + "/consultaxml"}).encode()
+    req = urllib.request.Request(f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/", data=datos,
+                                 method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())["access_token"]
+
+
+TK = [None]
+
+
+def pedir(url, intentos=3):
+    """→ (estado, bytes, segundos). Reintenta lo pasajero (5xx, sin respuesta) y pide token nuevo si da 401."""
+    t, ultimo = time.time(), "sin respuesta"
+    for n in range(intentos):
+        try:
+            req = urllib.request.Request(url, headers={"Authorization": "Bearer " + TK[0], "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return "ok", r.read(), time.time() - t
+        except urllib.error.HTTPError as e:
+            cuerpo = e.read()[:400].decode("utf-8", "replace")
+            m = re.search(r'"codError"\s*:\s*"(\d+)"', cuerpo)
+            ultimo = f"HTTP {e.code}" + (f" codError {m.group(1)}" if m else "")
+            if e.code == 401 and n < intentos - 1:
+                try:
+                    TK[0] = token()
+                except Exception:
+                    pass
+                continue
+            if e.code in (422, 404, 400, 403):
+                break   # respuesta definitiva de SUNAT (p. ej. 301 «no se encontró el XML»)
+        except Exception as e:
+            ultimo = "sin respuesta (" + type(e).__name__ + ")"
+        time.sleep(2 * (n + 1))
+    return ultimo, b"", time.time() - t
+
+
+def xml_de_zip(b):
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        nombres = [n for n in z.namelist() if n.lower().endswith(".xml")]
+        return z.read(nombres[0]) if nombres else None
+
+
+def total_xml(x):
+    m = re.search(rb"<cbc:PayableAmount[^>]*>([\d.]+)</cbc:PayableAmount>", x or b"")
+    return float(m.group(1)) if m else None
+
+
+def main():
+    facturas, guardadas, paralelo = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    filas = []
+    for f in csv.DictReader(open(facturas, encoding="utf-8")):
+        tp = TIPOS.get((f.get("tipo") or "").strip())
+        if tp:
+            filas.append((f["ruc_emisor"].strip(), tp[0], tp[1], f["serie"].strip(), f["numero"].strip()))
+    otros = sum(1 for _ in open(facturas, encoding="utf-8")) - 1 - len(filas)
+    print(f"Comprobantes de compra en la lista del SIRE: {len(filas)} (facturas y notas){f' · {otros} de otro tipo (no se piden)' if otros else ''}")
+    t0 = time.time()
+    TK[0] = token()
+    print(f"Permiso (token) de SUNAT: OK en {time.time() - t0:.1f} s")
+
+    def uno(c):
+        ru, cod, pal, se, nu = c
+        ex, xb, xs = pedir(f"{BASE}/consultaxml/{ru}-{cod}-{se}-{nu}")
+        ej, jb, js = pedir(f"{BASE}/comprobantes/{pal}/{ru}-{se}-{nu}")
+        r = {"tipo": cod, "xml": ex, "json": ej, "sx": xs, "sj": js}
+        if ex == "ok":
+            try:
+                x = xml_de_zip(xb)
+                r["xml_valido"] = bool(x and b"<" in x[:200])
+            except Exception:
+                x, r["xml_valido"] = None, False
+            # ¿igual al que ya tenemos guardado? (mismo XML adentro del ZIP)
+            if guardadas:
+                previo = glob.glob(os.path.join(guardadas, "**", f"{ru}-{cod.replace('07', 'F7').replace('08', 'F8')}-{se}-{nu}-XML.zip"), recursive=True)
+                if previo:
+                    try:
+                        r["igual"] = hashlib.sha1(xml_de_zip(open(previo[0], "rb").read()) or b"").digest() == hashlib.sha1(x or b"").digest()
+                    except Exception:
+                        r["igual"] = None
+            if ej == "ok":
+                try:
+                    d = json.loads(jb)
+                    tj, tx = d.get("montoTotalGeneral"), total_xml(x)
+                    r["items"] = len(d.get("detalleComprobanteBean") or [])
+                    r["total_coincide"] = None if tj is None or tx is None else abs(float(tj) - tx) < 0.01
+                except Exception:
+                    r["json_valido"] = False
+        elif ej == "ok":
+            try:
+                r["items"] = len(json.loads(jb).get("detalleComprobanteBean") or [])
+            except Exception:
+                pass
+        return r
+
+    t1 = time.time()
+    with ThreadPoolExecutor(max_workers=paralelo) as ex:
+        res = list(ex.map(uno, filas))
+    seg = time.time() - t1
+
+    def cuenta(clave):
+        c = {}
+        for r in res:
+            c[r[clave]] = c.get(r[clave], 0) + 1
+        return dict(sorted(c.items(), key=lambda kv: -kv[1]))
+    n = len(res) or 1
+    ok_x = sum(1 for r in res if r["xml"] == "ok")
+    ok_j = sum(1 for r in res if r["json"] == "ok")
+    con_previo = [r for r in res if "igual" in r]
+    tot = [r for r in res if r.get("total_coincide") is not None]
+    lineas = [
+        f"## 🧪 Prueba XML + JSON (vía controlcpe) · {len(res)} comprobantes · {paralelo} a la vez",
+        "",
+        f"| | Resultado |",
+        f"|---|---|",
+        f"| ⏱ Tiempo total (XML + JSON de todos) | **{seg:.1f} s** ({seg / n:.2f} s por comprobante) |",
+        f"| 📄 XML recibidos | **{ok_x} de {len(res)}** ({100 * ok_x // n} %) |",
+        f"| 📄 XML: respuestas | {cuenta('xml')} |",
+        f"| ✅ XML válidos (ZIP con un XML adentro) | {sum(1 for r in res if r.get('xml_valido'))} de {ok_x} |",
+        f"| 🔁 Iguales al XML que ya teníamos | {sum(1 for r in con_previo if r['igual'])} de {len(con_previo)} que ya teníamos |",
+        f"| 🧾 JSON (datos) recibidos | **{ok_j} de {len(res)}** ({100 * ok_j // n} %) |",
+        f"| 🧾 JSON: respuestas | {cuenta('json')} |",
+        f"| 🧾 JSON con ítems | {sum(1 for r in res if r.get('items'))} de {ok_j} |",
+        f"| 💰 Total del JSON = total del XML | {sum(1 for r in tot if r['total_coincide'])} de {len(tot)} comparables |",
+        f"| ⏱ Más lento | XML {max([r['sx'] for r in res] or [0]):.1f} s · JSON {max([r['sj'] for r in res] or [0]):.1f} s |",
+        "",
+        "Por tipo: " + ", ".join(f"{t} = {sum(1 for r in res if r['tipo'] == t)} ({sum(1 for r in res if r['tipo'] == t and r['xml'] == 'ok')} XML, "
+                                 f"{sum(1 for r in res if r['tipo'] == t and r['json'] == 'ok')} JSON)" for t in sorted({r['tipo'] for r in res})),
+        "",
+        "_No se guardó nada: los archivos quedaron en la máquina temporal de GitHub, que se borra sola._",
+    ]
+    txt = "\n".join(lineas)
+    print(txt)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(txt + "\n")
+
+
+if __name__ == "__main__":
+    main()
