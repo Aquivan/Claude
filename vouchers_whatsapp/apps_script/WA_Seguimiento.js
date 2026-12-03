@@ -149,8 +149,12 @@ function WA_revisarCola_(hoja, datos, ahora) {
       resultado = '⏳ Sigue en la carpeta de Entrada: el sistema de Vouchers aún no lo procesó.';
     } else {
       indice = indice || WA_indiceVouchers_();
-      var filas = indice[r[3] + '|' + r[4]] || [];
-      if (!filas.length) { estado = 'Descartado'; resultado = '❌ El sistema lo descartó (revise la carpeta Descartados).'; }
+      var filas = indice[r[3] + '|' + r[4]] || indice[(r[3] === 'foto' ? 'original' : 'foto') + '|' + r[4]] || [];
+      var carpeta = '';
+      if (!filas.length) { try { var pp = DriveApp.getFileById(r[9]).getParents(); if (pp.hasNext()) carpeta = pp.next().getName(); } catch (eC) {} }
+      if (!filas.length && /procesad/i.test(carpeta)) {   // está en Procesados: se registró, solo no se halló su fila para el detalle
+        estado = 'Registrado'; resultado = '✅ Registrado en la hoja de Vouchers (no encontré su fila para mostrar banco y monto).';
+      } else if (!filas.length) { estado = 'Descartado'; resultado = '❌ El sistema lo descartó (revise la carpeta Descartados).'; }
       else {
         var lineas = filas.map(WA_lineaVoucher_);
         estado = lineas.some(function (l) { return l.indexOf('✅') === 0; }) ? 'Registrado' : 'Revisar';
