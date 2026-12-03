@@ -229,7 +229,7 @@ def un_mes(sun, ini, periodo, ssco):
         f"sin XML {st['sin_xml']} · no electrónicos {st['no_electronico']} · errores {st['errores']} · {time.time() - t0:.0f}s")
 
     # validez (Consulta Integrada) y SSCO
-    if op.get("validar", True):
+    if op.get("validar", True) and sun.validez_cred:
         def val(r):
             if r["tipo"] not in ("01", "03", "04", "07", "08") or len(r["ruc"]) != 11:
                 return None
@@ -275,6 +275,19 @@ def main():
     DRV["token"] = ini["drive"]
     print(f"::add-mask::{ini['drive']}")
     sun = S.Sunat(ruc, E["SUNAT_USUARIO"], E["SUNAT_CLAVE"], E["SIRE_CLIENT_ID"], E["SIRE_CLIENT_SECRET"], pool=48)
+    vc = ini.get("validez") or None
+    if vc and vc.get("id") and vc.get("s"):
+        for k in ("id", "s"):
+            print(f"::add-mask::{vc[k]}")
+        sun.validez_cred = vc
+        try:
+            sun.tk_validez()
+            log("✔ credencial de Consulta Integrada: aceptada")
+        except Exception as e:  # noqa: BLE001
+            sun.validez_cred = None
+            log(f"✔ credencial de Consulta Integrada: SUNAT no la aceptó ({type(e).__name__}) → sin validar")
+    elif ini["opciones"].get("validar", True):
+        log("✔ sin credencial de Consulta Integrada en la hoja → no se valida (⚙️ Configuración → 🔑 Credencial de validación)")
     ssco = {}
     if ini["opciones"].get("validar", True):
         try:
