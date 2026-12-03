@@ -46,6 +46,28 @@ if e.get("MODO") == "tipos":   # recorre meses: cuántos de cada tipo, liquidaci
             print("Validez por", nombre, ":", str(x)[:100])
     sys.exit(0)
 
+if e.get("MODO") == "validez":   # respuesta cruda de la Consulta Integrada (solo código, campos y mensaje sin números)
+    import re as _re
+    fl, _md = sun.sire(periodo, "compra")
+    fl = [f for f in fl if ("0" + S.col(f, r"^tipo cp").lstrip("0"))[-2:] == "01"][:3]
+    for f in fl:
+        fe = S.col(f, r"^fecha de emisi")
+        if "-" in fe[:5]:
+            a = fe[:10].split("-"); fe = f"{a[2]}/{a[1]}/{a[0]}"
+        for variante in ("con monto", "sin monto"):
+            cuerpo = {"numRuc": S.col(f, r"^nro doc identidad"), "codComp": "01", "numeroSerie": S.col(f, r"^serie"),
+                      "numero": str(int(S.col(f, r"^nro cp o doc|^nro cp"))), "fechaEmision": fe}
+            if variante == "con monto":
+                cuerpo["monto"] = f"{float(S.col(f, r'^total cp') or 0):.2f}"
+            for nombre, url in (("ruc empresa", S.VALIDEZ.format(ruc=ruc)),):
+                try:
+                    r = sun.s.post(url, json=cuerpo, timeout=40, headers={"Authorization": "Bearer " + sun.tk_validez()})
+                    txt = _re.sub(r"[0-9]{4,}", "#", r.text[:300])
+                    print(f"{variante} · {nombre}: HTTP {r.status_code} · {txt}")
+                except Exception as x:
+                    print(f"{variante} · {nombre}: {type(x).__name__}")
+    sys.exit(0)
+
 t0 = time.time()
 filas, modo = sun.sire(periodo, "compra")
 print(f"SIRE compras {periodo}: {len(filas)} filas · modo {modo} · {time.time()-t0:.1f}s")
