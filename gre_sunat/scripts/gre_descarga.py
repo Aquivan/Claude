@@ -162,7 +162,7 @@ def bajar(p, tk, drive_tk, freno):
             except Exception:
                 b = b""
             if tip == "xml":
-                s = b.decode("utf-8", "replace")
+                s = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", b.decode("utf-8", "replace"), flags=re.S)   # las del portal SUNAT usan CDATA
                 num = re.sub(r"-0*(\d+)$", r"-\1", "-".join(clave.split("-")[2:]))
                 ides = [re.sub(r"-0*(\d+)$", r"-\1", i.strip()) for i in re.findall(r"<(?:\w+:)?ID(?:\s[^>]*)?>([^<]+)</", s)]
                 bien = "DespatchAdvice" in s and num.upper() in [i.upper() for i in ides]
