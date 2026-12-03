@@ -55,7 +55,7 @@ def tramos(ini, fin):
     return out
 
 
-def get(url, tk, intentos=3, timeout=60):
+def get(url, tk, intentos=4, timeout=60):
     h = dict(NAVEGADOR, Authorization="Bearer " + tk)
     ultimo = ""
     for i in range(intentos):
@@ -72,12 +72,13 @@ def get(url, tk, intentos=3, timeout=60):
     return ultimo, b""
 
 
+SERIES, CANDADO_SERIES = set(), threading.Lock()   # series propias vistas (para partir un día cargado serie por serie)
 INCOMPLETOS = []   # días que SUNAT no quiso dar (más de 100 en un solo día y serie): se avisan, no detienen el resto
 
 
 def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie="", horas=""):
-    """Un tramo de fechas. SUNAT no da más de 100 por pedido (error 2021): el tramo se parte en mitades hasta un día; un día
-    se pide por franjas de horas (rangoHoras 1…8, comprobado el 03/12/2026); una franja con más de 100, serie por serie
+    """Un tramo de fechas. SUNAT no da más de 100 por pedido (error 2021): el tramo se pide día por día; un día
+    se pide por franjas de horas (rangoHoras 1…6, comprobado el 03/12/2026); una franja con más de 100, serie por serie
     (las ya vistas). Si aun así no se puede, se avisa y se sigue con lo demás."""
     pag = 1
     while pag < 50:
@@ -86,20 +87,21 @@ def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie="", horas=""):
                  rangoHoras=horas, page=str(pag), per_page="100", tipBusqueda=tip)
         est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
         demasiadas = est == 422 and b'"cod":2021' in cuerpo
-        if demasiadas and a < b:
+        if demasiadas and a < b:   # SUNAT no dice cuántas hay si pasan de 100: se va directo día por día (sin partir en mitades)
             da, db = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
-            medio = da + (db - da) // 2
-            _lista_tramo(tk, ruc, cuales, tip, cod, a, medio.isoformat(), todas)
-            _lista_tramo(tk, ruc, cuales, tip, cod, (medio + dt.timedelta(days=1)).isoformat(), b, todas)
+            for n in range((db - da).days + 1):
+                dia = (da + dt.timedelta(days=n)).isoformat()
+                _lista_tramo(tk, ruc, cuales, tip, cod, dia, dia, todas)
             return
         if demasiadas and not horas and not serie:
-            for h in range(1, 9):
+            for h in range(1, 7):   # SUNAT acepta las franjas 1…6
                 _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, "", str(h))
             return
         if demasiadas and not serie:
             series = set()
             if cuales == "emitidas":
-                series = {x["numSerie"] for x in todas.values() if x.get("codCpe") == cod and str(x.get("rucEmisor")) == ruc}
+                with CANDADO_SERIES:
+                    series = {s for (c, s) in SERIES if c == cod}
             for se in sorted(series):
                 _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, se, horas)
             if not series:
@@ -116,17 +118,32 @@ def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie="", horas=""):
         items = json.loads(cuerpo).get("items") or []
         for x in items:
             todas[f"{x['rucEmisor']}-{x['codCpe']}-{x['numSerie']}-{x['numCpe']}"] = x
+            if str(x.get("rucEmisor")) == ruc:
+                with CANDADO_SERIES:
+                    SERIES.add((x.get("codCpe"), x["numSerie"]))
         if len(items) < 100:
             break
         pag += 1
 
 
-def listar(tk, ruc, ini, fin):
-    todas = {}
+def listar(tk, ruc, ini, fin, a_la_vez=6):
+    """Varios meses a la vez (6 por defecto); cada mes pide sus quincenas una tras otra."""
+    meses = {}
     for a, b in tramos(ini, fin):
-        for cuales, tip in (("emitidas", "2"), ("recibidas", "2")):   # «2» = por fechas (la «1» no trae nada)
-            for cod in ("09", "31"):
-                _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas)
+        meses.setdefault(a[:7], []).append((a, b))
+
+    def un_mes(tr):
+        propias = {}
+        for a, b in tr:
+            for cuales, tip in (("emitidas", "2"), ("recibidas", "2")):   # «2» = por fechas (la «1» no trae nada)
+                for cod in ("09", "31"):
+                    _lista_tramo(tk, ruc, cuales, tip, cod, a, b, propias)
+        return propias
+
+    todas = {}
+    with ThreadPoolExecutor(max_workers=max(1, min(a_la_vez, len(meses) or 1))) as ex:
+        for propias in ex.map(un_mes, list(meses.values())):
+            todas.update(propias)
     return list(todas.values())
 
 
