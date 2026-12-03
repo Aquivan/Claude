@@ -730,9 +730,9 @@ function GRE_x_(el, ruta) {
 }
 function GRE_t_(el, ruta) { var e = GRE_x_(el, ruta)[0]; return e ? String(e.getText() || '').replace(/&amp;/g, '&').trim() : ''; }
 /** Texto del XML con su codificación (algunos emisores usan ISO-8859-1, no UTF-8). */
-function GRE_textoXml_(blob) {
-  var cab = blob.getDataAsString('ISO-8859-1').slice(0, 200), m = cab.match(/encoding=["']([^"']+)["']/i);
-  return blob.getDataAsString(m && /8859|latin|1252/i.test(m[1]) ? 'ISO-8859-1' : 'UTF-8');
+function GRE_textoXml_(blob) {   // muchos dicen «iso-8859-1» pero vienen en UTF-8: se prueba UTF-8 y, si sale dañado, Latin-1
+  var u = blob.getDataAsString('UTF-8');
+  return u.indexOf('\uFFFD') < 0 ? u : blob.getDataAsString('ISO-8859-1');
 }
 function GRE_a_(el, ruta, attr) { var e = GRE_x_(el, ruta)[0], a = e ? e.getAttribute(attr) : null; return a ? a.getValue() : ''; }
 function GRE_dir_(el) { if (!el) return ''; return GRE_t_(el, 'AddressLine/Line') || GRE_t_(el, 'StreetName'); }
@@ -793,7 +793,8 @@ function GRE_detalle_(ss, ctl, lim, completo) {
       if (i != null && !completo) {   // ya está: solo estado y enlaces
         filas[i][6] = est;
         if (f[19] && !filas[i][35]) filas[i][35] = '=HYPERLINK("' + f[19] + '","📕 Ver PDF")';
-        if (!(f[18] && !/HYPERLINK/i.test(String(filas[i][34])))) return;   // si llegó el XML, se vuelve a leer la fila
+        var danada = /Ã[\u0080-\u00BF]|\uFFFD|ï¿½/.test(filas[i].join(' '));   // tildes mal leídas: se vuelve a leer
+        if (!danada && !(f[18] && !/HYPERLINK/i.test(String(filas[i][34])))) return;   // si llegó el XML, se vuelve a leer la fila
       }
       if (Date.now() > lim - 30000) { quedan++; return; }
       var fila = null;
