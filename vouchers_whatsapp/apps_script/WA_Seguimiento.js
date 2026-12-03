@@ -30,7 +30,14 @@ function WA_cadaMinutoCuerpo_() {
   if (props.WA_HAY_PROC === '1') { try { WA_seguirProcesar_(props); } catch (e) { console.error('Procesar documento: ' + e.message); } }
   var hayPreg = Object.keys(props).some(function (k) { return k.indexOf('WA_PREG_') === 0 || k.indexOf('WA_MP_') === 0; });
   var procesar = props.WA_PROCESAR_PEND === '1';
-  if (!tandas.length && !hayCola && !hayPreg && !procesar) return;
+  if (!tandas.length && !hayCola && !hayPreg && !procesar) {
+    // 🛟 Respaldo: la marca «hay cola» pudo quedar apagada por un cruce de tiempos (dos revisiones a la vez) y el resultado
+    // no salía nunca. Cada 5 min se mira la hoja igual (lectura liviana de una columna).
+    if (Date.now() - Number(props.WA_COLA_REVISADA || 0) < 5 * 60 * 1000) return;
+    WA_props_().setProperty('WA_COLA_REVISADA', String(Date.now()));
+    if (!WA_quedaEnCola_(WA_hoja_())) return;
+    WA_props_().setProperty('WA_HAY_COLA', '1');
+  }
 
   if (hayPreg) { try { WA_vencidosNombre_(props); } catch (e) { console.error('Nombres vencidos: ' + e.message); } }
   var hoja = WA_hoja_(), datos = hoja.getDataRange().getValues(), enCola = 0;
