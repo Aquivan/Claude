@@ -136,7 +136,7 @@ REHACER = os.environ.get("REHACER_PDF", "").lower() in ("si", "sí", "true", "1"
 FUENTE = (os.environ.get("FUENTE_PDF") or "json").lower()
 PERFIL = {"n": 0, "campos": {}, "cero": {}, "items": {}, "rel": {}, "codigos": {}}   # 🔎 cómo viene el JSON (sin valores)
 VALIDAR = os.environ.get("VALIDAR_JSON", "").lower() in ("si", "sí", "true", "1")   # comparar lo del JSON con el XML oficial
-VALID = {"n": 0, "total": 0, "igv": 0, "igv_calc_ok": 0, "igv_calc_n": 0, "items": 0, "items_n": 0, "valor": 0}
+VALID = {"n": 0, "total": 0, "igv": 0, "igv_calc_ok": 0, "igv_calc_n": 0, "items": 0, "items_n": 0, "valor": 0, "lineas": 0, "lineas_ok": 0}
 
 
 def perfilar(j):
@@ -311,13 +311,25 @@ def datos_xml(x):
     }
 
 
+def limpiar_desc(t):
+    """Algunos emisores (p. ej. tiendas por departamento) mandan la descripción con separadores «@@», el código de barras, «2 X 32.00»
+    y el importe: «8695122002937@@DISPENSADOR DE JABON@@ 2 X 32.00@@64.00@@». Se deja solo el texto («DISPENSADOR DE JABON»)."""
+    t = str(t or "").strip()
+    if "@@" not in t:
+        return t
+    partes = [x.strip() for x in t.split("@@") if x.strip()]
+    buenas = [x for x in partes if re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]", x) and not re.fullmatch(r"[\d.,]+\s*[xX]\s*[\d.,]+", x)]
+    return " ".join(buenas) or t.replace("@@", " ").strip()
+
+
 def datos_json(d):
     """Datos (JSON) de controlcpe/comprobantes (campos vistos en Darwin IA, 02/12/2026).
     ⚠️ SUNAT pone «-» en lo vacío y a veces trae totalIGV = 0 aunque la factura tiene IGV (visto el 03/12/2026): sin XML,
     el IGV se calcula como total − bases (y se avisa en el PDF)."""
     g = lambda k: None if d.get(k) in ("-", "", None) else d.get(k)  # noqa: E731
     items = [{"cant": num(i.get("cantidad")), "um": i.get("unidadMedidaDesc") or i.get("codigoUnidadMedida") or "",
-              "cod": i.get("codigoItem") or "", "desc": i.get("descripcion") or "", "vunit": num(i.get("valorVtaUnitario")),
+              "cod": "" if i.get("codigoItem") in (None, "-") else i.get("codigoItem"), "desc": limpiar_desc(i.get("descripcion")),
+              "vunit": num(i.get("valorVtaUnitario")),
               "punit": num(i.get("precioUnitario")),
               "valor": (num(i.get("cantidad")) or 0) * (num(i.get("valorVtaUnitario")) or 0) if i.get("valorVtaUnitario") is not None else None}
              for i in (g("detalleComprobanteBean") or [])]
@@ -350,9 +362,22 @@ def datos_json(d):
                     ("Otros cargos", num(g("totalOtrosCargos"))), ("Otros tributos", num(g("totalOtrosTributos")))],
         "total": total, "hash": "", "referencia": "; ".join(rel), "rel_titulo": "Documentos relacionados",
         "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
-        "igv": igv, "igv_calculado": igv_calc,
+        "igv": igv, "igv_calculado": igv_calc, "todos_totales": True,
     }
-    # valor de venta de cada línea: el JSON no lo trae (cantidad × valor unitario, redondeado). Los centavos que no cuadran
+    # valor de venta de cada línea: el JSON no lo trae. El valor unitario viene redondeado a 2 decimales (2.12 en vez de
+    # 2.118644) y multiplicado por la cantidad el error crece; el PRECIO con IGV viene con 5 decimales: si la línea tiene IGV,
+    # valor = cantidad × precio ÷ (1 + tasa), con la tasa del comprobante (IGV ÷ gravadas: 18 % o 10 %). Verificado contra el XML.
+    tasa = (igv / grav) if igv and grav else 0
+    tasa = 0.18 if abs(tasa - 0.18) < 0.005 else 0.10 if abs(tasa - 0.10) < 0.005 else tasa
+    for it in items:
+        c, pu, vu = it["cant"], it["punit"], it["vunit"]
+        if c is None:
+            continue
+        if pu and tasa and (vu is None or abs(pu - vu) > 0.005):   # línea con IGV
+            it["valor"] = c * pu / (1 + tasa)
+        elif pu and vu is not None and abs(pu - vu) <= 0.005:   # sin IGV (inafecta / exonerada): precio = valor
+            it["valor"] = c * pu
+    # Los centavos que no cuadran
     # con el valor de venta total que informa SUNAT se ajustan en la línea más grande (si la diferencia es solo de redondeo).
     for it in items:
         if it["valor"] is not None:
@@ -418,9 +443,12 @@ def armar_pdf(d):
     det.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.5), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.5),
                              ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EAF6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
                              ("ALIGN", (4, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    tot = [[k, dinero(v)] for k, v in d["totales"] if v] + [["IMPORTE TOTAL " + (d["moneda"] or ""), dinero(d["total"])]]
+    # como el formato habitual (y Darwin IA): con los datos del JSON se muestran TODOS los totales, aunque estén en 0.00
+    tot = ([[k, dinero(v or 0)] for k, v in d["totales"]] if d.get("todos_totales") else [[k, dinero(v)] for k, v in d["totales"] if v]) \
+        + [["IMPORTE TOTAL " + (d["moneda"] or ""), dinero(d["total"])]]
     ttot = Table(tot, colWidths=[42 * mm, 26 * mm])
     ttot.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8), ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9),
+                              ("TOPPADDING", (0, 0), (-1, -2), 0.5), ("BOTTOMPADDING", (0, 0), (-1, -2), 0.5),
                               ("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.black)]))
     izq = [Paragraph(esc(d["nota"]), p)] if d["nota"] else []
     if d["qr"]:
@@ -534,6 +562,10 @@ def main():
                                 VALID["items_n"] += 1
                                 VALID["items"] += len(d["items"]) == len(dx["items"])
                                 VALID["valor"] += abs(sum(i["valor"] or 0 for i in d["items"]) - sum(i["valor"] or 0 for i in dx["items"])) < 0.05
+                                if len(d["items"]) == len(dx["items"]):   # línea por línea
+                                    for a, b in zip(d["items"], dx["items"]):
+                                        VALID["lineas"] += 1
+                                        VALID["lineas_ok"] += a["valor"] is not None and b["valor"] is not None and abs(a["valor"] - b["valor"]) < 0.015
                         except Exception:  # noqa: BLE001
                             pass
                 if d:
@@ -583,7 +615,8 @@ def main():
     if VALID["n"]:
         v = VALID
         print(f"\n🔎 JSON vs XML oficial ({v['n']} comprobantes con los dos): total igual {v['total']} · IGV igual {v['igv']} "
-              f"(de ellos calculado: {v['igv_calc_ok']} de {v['igv_calc_n']} bien) · mismos ítems {v['items']} · suma valor de venta igual {v['valor']}")
+              f"(de ellos calculado: {v['igv_calc_ok']} de {v['igv_calc_n']} bien) · mismos ítems {v['items']} · suma valor de venta igual {v['valor']}"
+              f" · valor de cada línea igual {v['lineas_ok']} de {v['lineas']}")
     seg = int(time.time() - t0)
     txt = (f"### 🧾 {periodo} · {len(res)} comprobantes · {seg} s\n"
            f"- XML: {cuenta('xml')}\n- JSON: {cuenta('json')}\n- PDF: {cuenta('pdf')}\n")
