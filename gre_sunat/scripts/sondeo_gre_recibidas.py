@@ -46,6 +46,7 @@ def ruta(u):
 
 LLAMADAS = []      # (método, url completa, estado, tipo, encabezados del pedido, cuerpo del pedido, claves de la respuesta)
 CODIGO_JS = {}     # url → texto del código de la página (para buscar nombres de servicios)
+DATOS = []         # (url, json) de las respuestas de api-cpe (solo en memoria; nunca se imprimen)
 
 
 def grabar(ctx):
@@ -69,6 +70,8 @@ def grabar(ctx):
             if "json" in tipo:
                 try:
                     d = r.json()
+                    if "api-cpe" in u:
+                        DATOS.append((u, d))
                     if isinstance(d, dict):
                         claves = "{" + ", ".join(list(d)[:15]) + "}"
                         for k, v in d.items():   # una lista adentro: cuántos y qué campos
@@ -124,6 +127,17 @@ def fecha_fc(fr, pag, fc, valor):
         print(f"   campo {fc}:", tapar(f.evaluate("e => { let p = e; for (let i = 0; i < 3 && p.parentElement; i++) p = p.parentElement; return p.outerHTML.replace(/\\s+/g, ' ').slice(0, 900); }")))
     except Exception:
         pass
+    # 0) campo «date» del navegador: se llena con AAAA-MM-DD
+    try:
+        f.fill(f"{a:04d}-{mes:02d}-{d:02d}", timeout=4000)
+        f.dispatch_event("change")
+        f.press("Tab")
+        G.esperar(pag, 500)
+        if (f.input_value() or "").strip() == f"{a:04d}-{mes:02d}-{d:02d}":
+            print(f"   fecha {fc}: puesta (AAAA-MM-DD)")
+            return
+    except Exception as e:
+        print(f"   fecha {fc} (AAAA-MM-DD): {type(e).__name__}")
     # 1) teclado real (como una persona): clic, borrar y escribir
     try:
         f.click(timeout=3000)
@@ -200,7 +214,7 @@ def contexto_servicios():
     for u, t in CODIGO_JS.items():
         if not re.search(r"main\.|common\.|^\d+\.", u.split("/")[-1]):
             continue
-        for m in re.finditer(r"/gre/comprobantes[A-Za-z0-9_/{}$.+\"' -]{0,60}|comprobantes/[a-z]{4,40}|/v1/contribuyente/gre[^\"'`]{0,80}", t):
+        for m in re.finditer(r"REST12\b|REST11\b|tipArchivo|consulta\(e,t\)\{|recibidas|fecEmisionIni", t):
             ini = max(0, m.start() - 160)
             out.append(re.sub(r"\s+", " ", t[ini:m.end() + 120]))
     vistos, res = set(), []
@@ -319,6 +333,79 @@ def con_permiso_api(llamadas):
                 print(f"      ❌ {met} {ruta(u)} → HTTP {e.code} · {tapar(e.read()[:160].decode('utf-8', 'replace'))}")
             except Exception as e:
                 print(f"      ❌ {met} {ruta(u)} → {type(e).__name__}")
+
+
+def registros(d):
+    """Filas de una respuesta (lista directa o la primera lista de dicts dentro)."""
+    if isinstance(d, list):
+        return [x for x in d if isinstance(x, dict)]
+    if isinstance(d, dict):
+        for v in d.values():
+            if isinstance(v, list) and v and isinstance(v[0], dict):
+                return v
+            if isinstance(v, dict):
+                x = registros(v)
+                if x:
+                    return x
+    return []
+
+
+def descarga_directa(tk):
+    """Con el permiso de la página, sin navegador: lista de guías recibidas y descarga del XML de la primera (REST12)."""
+    print("\n================ Descarga DIRECTA de guías con el permiso de la página")
+    filas = []
+    for u, d in DATOS:
+        if "parametros" in u:
+            continue
+        f = registros(d)
+        if f:
+            print(f"   lista de {ruta(u)}: {len(f)} filas · campos {list(f[0])[:30]}")
+            filas = filas or f
+    if not filas:
+        print("   (no hay lista de guías grabada)")
+        return
+    x = filas[0]
+    k = {kk.lower(): vv for kk, vv in x.items()}
+    def campo(*nombres):
+        for n in nombres:
+            for kk, vv in k.items():
+                if kk == n.lower():
+                    return str(vv)
+        return ""
+    ruc = campo("numRuc", "numRucEmisor", "numRucRemitente", "rucEmisor")
+    cod = campo("codCpe", "codTipoCpe", "codComprobante") or "09"
+    serie = campo("numSerie", "numSerieCpe", "serie")
+    num = campo("numCpe", "numComprobante", "numero")
+    print(f"   1.ª guía: ruc {'sí' if ruc else 'NO'} · tipo {cod} · serie {'sí' if serie else 'NO'} · número {'sí' if num else 'NO'}")
+    if not (ruc and serie and num):
+        return
+    base = f"https://api-cpe.sunat.gob.pe/v1/contribuyente/gre/comprobantes/{ruc}-{cod}-{serie}-{num}"
+    for tip in ["XML", "xml", "1", "2", "3", "4", "PDF", "pdf", "CDR", "cdr", "ZIP", "zip"]:
+        try:
+            req = urllib.request.Request(f"{base}/descarga/{tip}", headers={"Authorization": "Bearer " + tk, "User-Agent": G.UA, "Accept": "*/*"})
+            with urllib.request.urlopen(req, timeout=60) as rr:
+                b = rr.read()
+                tipo = rr.headers.get("content-type") or ""
+                det = ""
+                if "json" in tipo:
+                    try:
+                        j = json.loads(b)
+                        det = f" · JSON {list(j)[:10] if isinstance(j, dict) else type(j).__name__}"
+                        for kk, vv in (j.items() if isinstance(j, dict) else []):
+                            if isinstance(vv, str) and len(vv) > 200:
+                                import base64
+                                try:
+                                    raw = base64.b64decode(vv)
+                                    det += f" · «{kk}» en base64 = {len(raw)} bytes, empieza {raw[:2]!r}"
+                                except Exception:
+                                    pass
+                    except Exception:
+                        pass
+                print(f"   ✅ descarga/{tip} → {rr.status} · {tipo[:40]} · {len(b)} bytes · empieza {b[:2]!r}{det}")
+        except urllib.error.HTTPError as e:
+            print(f"   ❌ descarga/{tip} → HTTP {e.code} · {tapar(e.read()[:120].decode('utf-8', 'replace'))}")
+        except Exception as e:
+            print(f"   ❌ descarga/{tip} → {type(e).__name__}")
 
 
 def main():
@@ -465,6 +552,9 @@ def main():
         for x in contexto_servicios()[:60]:
             print("   …", tapar(x)[:420])
         permiso_de_la_pagina()
+        tk_pag = next((v[7:] for _, _, _, _, hdr, _, _ in LLAMADAS for kk, v in hdr.items() if kk.lower() == "authorization" and v.startswith("Bearer ")), "")
+        if tk_pag:
+            descarga_directa(tk_pag)
         repetir_directo(LLAMADAS)
         con_permiso_api(LLAMADAS)
         nav.close()
