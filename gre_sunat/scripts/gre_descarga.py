@@ -75,7 +75,7 @@ def get(url, tk, intentos=3, timeout=60):
 def listar(tk, ruc, ini, fin):
     todas = {}
     for a, b in tramos(ini, fin):
-        for cuales, tip in (("emitidas", "1"), ("recibidas", "2")):
+        for cuales, tip in (("emitidas", "2"), ("recibidas", "2")):   # «2» = por fechas (la «1» no trae nada)
             for cod in ("09", "31"):
                 pag = 1
                 while pag < 50:
@@ -164,9 +164,11 @@ def bajar(p, tk, drive_tk, freno):
             if tip == "xml":
                 s = b.decode("utf-8", "replace")
                 num = re.sub(r"-0*(\d+)$", r"-\1", "-".join(clave.split("-")[2:]))
-                ide = (re.search(r"<cbc:ID>([^<]+)</cbc:ID>", s) or [None, ""])[1]
-                bien = "DespatchAdvice" in s[:800] and re.sub(r"-0*(\d+)$", r"-\1", ide) == num
-                motivo = "" if bien else "el XML no corresponde a la guía"
+                ides = [re.sub(r"-0*(\d+)$", r"-\1", i.strip()) for i in re.findall(r"<(?:\w+:)?ID(?:\s[^>]*)?>([^<]+)</", s)]
+                bien = "DespatchAdvice" in s and num.upper() in [i.upper() for i in ides]
+                forma = lambda t: re.sub(r"[A-Za-z]", "A", re.sub(r"\d", "9", t))   # solo la forma (sin datos reales)
+                motivo = "" if bien else (f"el XML no corresponde a la guía (raíz {'sí' if 'DespatchAdvice' in s else 'no'}, "
+                                          f"esperado {forma(num)}, en el XML {[forma(i) for i in ides[:3]]}, {len(b)} bytes)")
             else:
                 bien = len(b) > 100 and b[:4] == b"%PDF"
                 motivo = "" if bien else "el PDF llegó dañado"
