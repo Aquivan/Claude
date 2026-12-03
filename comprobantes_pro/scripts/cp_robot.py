@@ -1,0 +1,309 @@
+"""📒 Comprobantes SUNAT · Pro — robot de GitHub (motor rápido). Lo pide la hoja con una LLAVE de un solo uso.
+
+Por empresa y mes:
+  1. Lista del SIRE (compras).
+  2. XML + datos (JSON) de cada comprobante, muchos a la vez (lo que ya está en Drive no se vuelve a pedir a SUNAT).
+  3. PDF armado con esos datos (cp_pdf.py).
+  4. Validez en SUNAT (Consulta Integrada) y padrón SSCO.
+  5. Todo a Drive (permiso temporal que da la hoja) + un «paquete» con los datos del mes → la hoja arma su libro.
+Nada de las facturas queda en GitHub: el registro solo muestra cantidades y tiempos.
+
+Variables: DESTINO, LLAVE, RUC, SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE, SIRE_CLIENT_ID, SIRE_CLIENT_SECRET, PARALELO, MODO.
+"""
+import json
+import os
+import sys
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import requests
+
+sys.path.insert(0, os.path.dirname(__file__))
+import cp_modelo as M  # noqa: E402
+import cp_sunat as S  # noqa: E402
+
+E = os.environ
+CANDADO = threading.Lock()
+MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"]
+FOLDER = "application/vnd.google-apps.folder"
+DRV = {"token": ""}
+HTTP = requests.Session()
+HTTP.mount("https://", requests.adapters.HTTPAdapter(pool_connections=32, pool_maxsize=32))
+SUBIDAS = threading.Semaphore(8)   # Drive admite pocas escrituras por segundo: a lo más 8 a la vez (con reintentos)
+
+
+def log(t):
+    print(t, flush=True)
+
+
+# ============================================================================================ hoja (aplicación web)
+def hoja(cuerpo, intentos=6):
+    cuerpo = dict(cuerpo, llave=E["LLAVE"], run=E.get("GITHUB_RUN_ID", ""))
+    ultimo = ""
+    for i in range(1, intentos + 1):
+        try:
+            r = HTTP.post(E["DESTINO"], data=json.dumps(cuerpo), headers={"Content-Type": "application/json"}, timeout=360)
+            try:
+                j = r.json()
+            except ValueError:
+                ultimo = f"HTTP {r.status_code}, respuesta no JSON"
+                time.sleep(10 * i)
+                continue
+            if j.get("ocupada"):
+                ultimo = "la hoja está ocupada"
+                time.sleep(15 * i)
+                continue
+            if not j.get("ok"):
+                raise RuntimeError(f"La hoja respondió: {str(j.get('error'))[:200]}")
+            return j
+        except requests.RequestException as e:
+            ultimo = type(e).__name__
+            time.sleep(10 * i)
+    raise RuntimeError(f"La hoja no respondió ({ultimo})")
+
+
+# ============================================================================================ Drive
+def drive(metodo, url, datos=None, cab=None, params=None, intentos=6):
+    for n in range(intentos):
+        h = {"Authorization": "Bearer " + DRV["token"]}
+        h.update(cab or {})
+        try:
+            r = HTTP.request(metodo, url, data=datos, headers=h, params=params, timeout=120)
+        except requests.RequestException:
+            time.sleep(2 ** n)
+            continue
+        if r.status_code == 401:
+            with CANDADO:
+                DRV["token"] = hoja({"accion": "token", "ruc": E["RUC"]})["drive"]
+            continue
+        if r.status_code in (403, 429, 500, 502, 503, 504) and n < intentos - 1:
+            time.sleep(min(30, 2 ** n + 1))
+            continue
+        if r.status_code >= 300:
+            raise RuntimeError(f"Drive respondió HTTP {r.status_code}")
+        return r
+    raise RuntimeError("Drive no respondió")
+
+
+def carpeta(nombre, padre):
+    q = f"name = '{nombre.replace(chr(92), chr(92) * 2).replace(chr(39), chr(92) + chr(39))}' and '{padre}' in parents and mimeType = '{FOLDER}' and trashed = false"
+    with CANDADO:
+        r = drive("GET", "https://www.googleapis.com/drive/v3/files", params={"q": q, "fields": "files(id)", "supportsAllDrives": "true",
+                                                                              "includeItemsFromAllDrives": "true"}).json()
+        if r.get("files"):
+            return r["files"][0]["id"]
+        return drive("POST", "https://www.googleapis.com/drive/v3/files", params={"supportsAllDrives": "true", "fields": "id"},
+                     datos=json.dumps({"name": nombre, "mimeType": FOLDER, "parents": [padre]}),
+                     cab={"Content-Type": "application/json"}).json()["id"]
+
+
+def listar(padre):
+    out, tok = {}, None
+    while True:
+        p = {"q": f"'{padre}' in parents and trashed = false", "fields": "nextPageToken, files(id,name)", "pageSize": "1000",
+             "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}
+        if tok:
+            p["pageToken"] = tok
+        r = drive("GET", "https://www.googleapis.com/drive/v3/files", params=p).json()
+        out.update({f["name"]: f["id"] for f in r.get("files", [])})
+        tok = r.get("nextPageToken")
+        if not tok:
+            return out
+
+
+def bajar(fid):
+    return drive("GET", f"https://www.googleapis.com/drive/v3/files/{fid}", params={"alt": "media", "supportsAllDrives": "true"}).content
+
+
+def subir(padre, nombre, datos, mime, existente=None):
+    with SUBIDAS:
+        if existente:
+            drive("PATCH", f"https://www.googleapis.com/upload/drive/v3/files/{existente}",
+                  params={"uploadType": "media", "supportsAllDrives": "true"}, datos=datos, cab={"Content-Type": mime})
+            return existente
+        lim = "cp" + uuid.uuid4().hex
+        meta = json.dumps({"name": nombre, "parents": [padre]}).encode()
+        cuerpo = (f"--{lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").encode() + meta + \
+                 (f"\r\n--{lim}\r\nContent-Type: {mime}\r\n\r\n").encode() + datos + f"\r\n--{lim}--".encode()
+        return drive("POST", "https://www.googleapis.com/upload/drive/v3/files",
+                     params={"uploadType": "multipart", "supportsAllDrives": "true", "fields": "id"}, datos=cuerpo,
+                     cab={"Content-Type": f"multipart/related; boundary={lim}"}).json()["id"]
+
+
+# ============================================================================================ un mes
+def un_mes(sun, ini, periodo, ssco):
+    t0 = time.time()
+    op = ini["opciones"]
+    filas, modo = sun.sire(periodo, "compra")
+    regs = [M.de_sire(f, periodo) for f in filas]
+    st = {"total": len(regs), "modo": modo, "xml": 0, "json": 0, "pdf": 0, "ya": 0, "sin_xml": 0, "sin_json": 0, "no_electronico": 0,
+          "errores": 0, "validados": 0}
+    log(f"  📋 SIRE {periodo}: {len(regs)} comprobantes ({modo}) · {time.time() - t0:.0f}s")
+    anio, mes = periodo[:4], int(periodo[4:])
+    c_anio = carpeta(anio, ini["c_empresa"])
+    c_mes = carpeta(f"{mes:02d} · {MESES[mes]}", c_anio)
+    c_dat = carpeta("_datos", c_mes)
+    hay, hay_d = listar(c_mes), listar(c_dat)
+
+    def uno(r):
+        base = r["clave"]
+        res = {"xml": "", "pdf": "", "json": ""}
+        try:
+            if r["tipo"] not in S.TIPOS_CPE or len(r["ruc"]) != 11:
+                r["obs"].append("sin XML: tipo no electrónico en SUNAT")
+                return "no_electronico", res
+            # datos (JSON): de Drive si ya están; si no, de SUNAT
+            dj_raw = None
+            if hay_d.get(base + ".json") and not op.get("rehacer"):
+                try:
+                    dj_raw = json.loads(bajar(hay_d[base + ".json"]))
+                except Exception:  # noqa: BLE001
+                    dj_raw = None
+            nuevo_json = False
+            if dj_raw is None:
+                dj_raw = sun.datos(r["ruc"], r["tipo"], r["serie"], r["numero"])
+                nuevo_json = dj_raw is not None
+            xb = None
+            if hay.get(base + ".xml") and not op.get("rehacer"):
+                try:
+                    xb = bajar(hay[base + ".xml"])
+                except Exception:  # noqa: BLE001
+                    xb = None
+            nuevo_xml = False
+            if xb is None:
+                xb = sun.xml(r["ruc"], r["tipo"], r["serie"], r["numero"])
+                nuevo_xml = xb is not None
+            dj = M.de_json(dj_raw) if dj_raw else None
+            dx = None
+            if xb:
+                try:
+                    dx = M.de_xml(xb)
+                except Exception:  # noqa: BLE001
+                    r["obs"].append("XML ilegible")
+            M.completar(r, dj, dx)
+            if not xb:
+                r["obs"].append("SUNAT no tiene el XML")
+            if not dj_raw:
+                r["obs"].append("SUNAT no tiene los datos (JSON)")
+            # archivos
+            if xb and op.get("xml", True):
+                res["xml"] = hay.get(base + ".xml") if not nuevo_xml else subir(c_mes, base + ".xml", xb, "application/xml", hay.get(base + ".xml"))
+            if dj_raw and op.get("json", True):
+                res["json"] = hay_d.get(base + ".json") if not nuevo_json else subir(
+                    c_dat, base + ".json", json.dumps(dj_raw, ensure_ascii=False).encode("utf-8"), "application/json", hay_d.get(base + ".json"))
+            if op.get("pdf", True) and (dj or dx):
+                if hay.get(base + ".pdf") and not op.get("rehacer") and not op.get("rehacer_pdf"):
+                    res["pdf"] = hay[base + ".pdf"]
+                else:
+                    import cp_pdf  # noqa: PLC0415
+                    pdf = cp_pdf.armar(M.datos_pdf(r, dj, dx))
+                    res["pdf"] = subir(c_mes, base + ".pdf", pdf, "application/pdf", hay.get(base + ".pdf"))
+            elif hay.get(base + ".pdf"):
+                res["pdf"] = hay[base + ".pdf"]
+            ya = not nuevo_xml and not nuevo_json and bool(hay.get(base + ".pdf"))
+            return ("ya" if ya else "ok"), res, nuevo_xml, nuevo_json
+        except Exception as e:  # noqa: BLE001
+            r["obs"].append("error: " + type(e).__name__)
+            return "error", res
+
+    par = max(1, min(int(E.get("PARALELO") or 24), 32))
+    with ThreadPoolExecutor(par) as ex:
+        resultados = list(ex.map(uno, regs))
+    for r, x in zip(regs, resultados):
+        estado, res = x[0], x[1]
+        r["archivos"] = res
+        if estado == "no_electronico":
+            st["no_electronico"] += 1
+        elif estado == "error":
+            st["errores"] += 1
+        else:
+            st["ya"] += estado == "ya"
+            st["xml"] += bool(x[2]) if len(x) > 2 else 0
+            st["json"] += bool(x[3]) if len(x) > 3 else 0
+            st["pdf"] += bool(res["pdf"]) and estado != "ya"
+            st["sin_xml"] += "SUNAT no tiene el XML" in r["obs"]
+            st["sin_json"] += "SUNAT no tiene los datos (JSON)" in r["obs"]
+    log(f"  ⬇ archivos {periodo}: XML nuevos {st['xml']} · JSON nuevos {st['json']} · PDF armados {st['pdf']} · ya estaban {st['ya']} · "
+        f"sin XML {st['sin_xml']} · no electrónicos {st['no_electronico']} · errores {st['errores']} · {time.time() - t0:.0f}s")
+
+    # validez (Consulta Integrada) y SSCO
+    if op.get("validar", True):
+        def val(r):
+            if r["tipo"] not in ("01", "03", "04", "07", "08") or len(r["ruc"]) != 11:
+                return None
+            try:
+                return sun.validar(r["ruc"], r["tipo"], r["serie"], r["numero"], M.dmy(r["fecha"]), abs(r["total"]))
+            except Exception:  # noqa: BLE001
+                return None
+        with ThreadPoolExecutor(8) as ex:
+            vals = list(ex.map(val, regs))
+        for r, v in zip(regs, vals):
+            if v and "estadoCp" in v:
+                r["validez"] = {"cp": str(v.get("estadoCp")), "ruc": str(v.get("estadoRuc") or ""), "dom": str(v.get("condDomiRuc") or ""),
+                                "obs": "; ".join(v.get("observaciones") or [])[:200], "fecha": time.strftime("%Y-%m-%d")}
+                st["validados"] += 1
+            elif v and v.get("error"):
+                r["validez"] = {"cp": "E", "obs": v["error"], "fecha": time.strftime("%Y-%m-%d")}
+        log(f"  ✔ validez {periodo}: {st['validados']} de {len(regs)} · {time.time() - t0:.0f}s")
+    for r in regs:
+        if ssco and r["ruc"] in ssco:
+            r["ssco"] = ssco[r["ruc"]]
+
+    paquete = {"v": 1, "ruc": E["RUC"], "periodo": periodo, "libro": "compra", "modo": modo, "motor": "GitHub",
+               "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco), "comprobantes": regs}
+    fid = subir(c_dat, "_paquete.json", json.dumps(paquete, ensure_ascii=False).encode("utf-8"), "application/json",
+                listar(c_dat).get("_paquete.json"))
+    r = hoja({"accion": "mes", "ruc": E["RUC"], "periodo": periodo, "paquete": fid, "resumen": st})
+    log(f"  📊 hoja {periodo}: {r.get('texto', 'ok')} · {time.time() - t0:.0f}s")
+    return st
+
+
+# ============================================================================================ principal
+def main():
+    for k in ("DESTINO", "LLAVE"):
+        if E.get(k):
+            print(f"::add-mask::{E[k]}")
+    ruc = E["RUC"]
+    if E.get("MODO") == "claves":   # 🔑 llevar las claves de esta empresa a la hoja (para el motor de Apps Script)
+        hoja({"accion": "claves", "ruc": ruc, "cred": {"u": E["SUNAT_USUARIO"], "c": E["SUNAT_CLAVE"], "id": E["SIRE_CLIENT_ID"],
+                                                       "s": E["SIRE_CLIENT_SECRET"]}})
+        log("🔑 claves guardadas en la hoja")
+        return 0
+    ini = hoja({"accion": "inicio", "ruc": ruc})
+    DRV["token"] = ini["drive"]
+    print(f"::add-mask::{ini['drive']}")
+    sun = S.Sunat(ruc, E["SUNAT_USUARIO"], E["SUNAT_CLAVE"], E["SIRE_CLIENT_ID"], E["SIRE_CLIENT_SECRET"], pool=48)
+    ssco = {}
+    if ini["opciones"].get("validar", True):
+        try:
+            ssco = S.ssco()
+            log(f"⚠️ padrón SSCO: {len(ssco)} en la lista de SUNAT")
+        except Exception as e:  # noqa: BLE001
+            log(f"⚠️ padrón SSCO no disponible ({type(e).__name__})")
+    fallos = 0
+    total = {"total": 0}
+    for periodo in ini["periodos"]:
+        log(f"########## {periodo} ##########")
+        try:
+            st = un_mes(sun, ini, periodo, ssco)
+            total["total"] += st["total"]
+        except Exception as e:  # noqa: BLE001
+            fallos += 1
+            msg = str(e)
+            for k in ("SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE", "SIRE_CLIENT_ID", "SIRE_CLIENT_SECRET"):
+                if E.get(k):
+                    msg = msg.replace(E[k], "***")
+            log(f"  ❌ {periodo}: {msg[:200]}")
+            try:
+                hoja({"accion": "error", "ruc": ruc, "periodo": periodo, "error": msg[:300]})
+            except Exception:  # noqa: BLE001
+                pass
+    hoja({"accion": "fin", "ruc": ruc, "fallos": fallos})
+    log(f"✅ listo: {total['total']} comprobantes en {len(ini['periodos'])} mes(es), {fallos} mes(es) con error")
+    return 1 if fallos else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

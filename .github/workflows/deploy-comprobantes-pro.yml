@@ -1,0 +1,131 @@
+# Despliegue de "📒 Comprobantes SUNAT · Pro" (carpeta comprobantes_pro/apps_script/)
+# ------------------------------------------------------------
+#   - crear-proyecto : crea la hoja nueva con su Apps Script (una sola vez) y guarda su .clasp.json en el repo.
+#   - comparar       : diferencias entre el código de la hoja y el repo.
+#   - subir          : sube el código y publica la aplicación web que atiende al robot.
+# Al hacer push con cambios en comprobantes_pro/apps_script/ se sube solo (si ya existe su .clasp.json).
+# ------------------------------------------------------------
+
+name: Desplegar Comprobantes Pro (hoja)
+
+on:
+  push:
+    branches:
+      - claude/python-codes-izve18
+    paths:
+      - 'comprobantes_pro/apps_script/**'
+      - '.github/workflows/deploy-comprobantes-pro.yml'
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "crear-proyecto (una vez), comparar o subir"
+        required: true
+        default: "comparar"
+        type: choice
+        options:
+          - comparar
+          - subir
+          - crear-proyecto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: appsscript-comprobantes-pro-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: comprobantes_pro/apps_script
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar clasp
+        run: npm install -g @google/clasp@3.3.0
+
+      - name: Escribir credenciales de clasp
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then echo "::error::Falta el secret CLASPRC_JSON"; exit 1; fi
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+          clasp show-authorized-user
+
+      - name: Crear la hoja con su proyecto
+        if: github.event_name == 'workflow_dispatch' && inputs.accion == 'crear-proyecto'
+        run: |
+          if [ -f .clasp.json ]; then echo "::error::Ya existe comprobantes_pro/apps_script/.clasp.json; no se crea otra hoja."; exit 1; fi
+          mkdir -p /tmp/nuevo && cd /tmp/nuevo
+          clasp create-script --type sheets --title "📒 Comprobantes SUNAT · Pro" --rootDir .
+          test -f .clasp.json || { echo "::error::clasp no creo el proyecto"; exit 1; }
+          python3 - <<'PY' > "$GITHUB_WORKSPACE/comprobantes_pro/apps_script/.clasp.json"
+          import json
+          c = json.load(open('.clasp.json'))
+          p = c.get('parentId') or []
+          if isinstance(p, str): p = [p]
+          print(json.dumps({"scriptId": c["scriptId"], "rootDir": ".", "parentId": p}))
+          PY
+          cd "$GITHUB_WORKSPACE/comprobantes_pro/apps_script"
+          cat .clasp.json; echo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .clasp.json
+          git commit -m "Comprobantes Pro: hoja y proyecto Apps Script creados [skip ci]"
+          for i in 1 2 3 4; do git push && break; git pull --rebase; sleep $((i*3)); done
+
+      - name: Comparar codigo de la hoja vs repo
+        if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && github.event_name == 'workflow_dispatch' && inputs.accion == 'comparar'
+        run: |
+          SID=$(python3 -c "import json;print(json.load(open('.clasp.json'))['scriptId'])")
+          mkdir -p /tmp/actual
+          printf '{"scriptId":"%s","rootDir":"/tmp/actual"}' "$SID" > /tmp/actual/.clasp.json
+          (cd /tmp/actual && clasp pull) || echo "(proyecto vacio o sin acceso)"
+          for f in *.js *.html appsscript.json; do
+            r="/tmp/actual/$f"; [ -f "$r" ] || r="/tmp/actual/${f%.js}.gs"
+            if [ -f "$r" ]; then
+              if diff -q --strip-trailing-cr "$r" "$f" >/dev/null; then echo "IGUAL      $f"; else echo "DIFERENTE  $f"; fi
+            else echo "NUEVO      $f"; fi
+          done
+
+      # La dirección de la aplicación web y el ID de la hoja se ponen al subir (no quedan en el repositorio).
+      - name: Subir y publicar la aplicación web
+        if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion != 'comparar')
+        run: |
+          HOJA=$(python3 -c "import json;print((json.load(open('.clasp.json')).get('parentId') or [''])[0])")
+          ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Comprobantes Pro')]
+          print(b[0]['deploymentId'] if b else '')")
+          escribir() { printf "/**\n * 📒 Comprobantes Pro — ID de la aplicación web y de la hoja.\n * Este archivo lo REESCRIBE el workflow «Desplegar Comprobantes Pro (hoja)» en cada despliegue; en el repositorio queda vacío.\n */\nvar CP_DEPLOYMENT_ID_ = '%s';\nvar CP_HOJA_ID_ = '%s';\n" "$1" "$HOJA" > CP_Despliegue.js; }
+          [ -n "$ID" ] && echo "::add-mask::$ID"
+          escribir "$ID"
+          clasp push --force
+          DESC="Comprobantes Pro $(date -u +%Y-%m-%d)"
+          if [ -z "$ID" ]; then
+            ID=$(clasp --json create-deployment -d "$DESC" | grep -oE 'AKfy[A-Za-z0-9_-]+' | head -1)
+            [ -n "$ID" ] || { echo "::error::No se pudo crear la aplicación web"; exit 1; }
+            echo "::add-mask::$ID"
+            escribir "$ID"
+            clasp push --force
+          fi
+          clasp create-deployment -i "$ID" -d "$DESC" | sed -E "s/AKfy[A-Za-z0-9_-]+/(oculto)/g"
+          echo "::notice title=Hoja::https://docs.google.com/spreadsheets/d/$HOJA/edit"
+          N=$(clasp --json list-versions 2>/dev/null | grep -c '"versionNumber"' || true)
+          echo "Versiones: $N de 200"
+          if [ "${N:-0}" -ge 180 ]; then echo "::warning::El proyecto tiene $N versiones (Google permite 200)."; fi
+
+      - name: Limpiar credenciales
+        if: always()
+        run: rm -rf "$HOME/.clasprc.json" /tmp/nuevo /tmp/actual
