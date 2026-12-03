@@ -72,25 +72,36 @@ def get(url, tk, intentos=3, timeout=60):
     return ultimo, b""
 
 
+def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas):
+    """Un tramo de fechas. Si SUNAT dice «más de 100 registros» (2021), lo parte en dos mitades hasta llegar a un día."""
+    pag = 1
+    while pag < 50:
+        q = dict(numRucEmisor=ruc if cuales == "emitidas" else "", numRucReceptor=ruc if cuales == "recibidas" else "",
+                 codCpe=cod, numSerie="", numCpe="", fecEmisionIni=a, fecEmisionFin=b, codEstado="", codSubEstado="",
+                 rangoHoras="", page=str(pag), per_page="100", tipBusqueda=tip)
+        est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
+        if est == 422 and b'"cod":2021' in cuerpo and a < b:
+            da, db = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
+            medio = da + (db - da) // 2
+            _lista_tramo(tk, ruc, cuales, tip, cod, a, medio.isoformat(), todas)
+            _lista_tramo(tk, ruc, cuales, tip, cod, (medio + dt.timedelta(days=1)).isoformat(), b, todas)
+            return
+        if est != 200:
+            raise SystemExit(f"SUNAT no dio la lista ({cuales} {cod}, {a} a {b}): {est} {tapar(cuerpo[:200])}")
+        items = json.loads(cuerpo).get("items") or []
+        for x in items:
+            todas[f"{x['rucEmisor']}-{x['codCpe']}-{x['numSerie']}-{x['numCpe']}"] = x
+        if len(items) < 100:
+            break
+        pag += 1
+
+
 def listar(tk, ruc, ini, fin):
     todas = {}
     for a, b in tramos(ini, fin):
         for cuales, tip in (("emitidas", "2"), ("recibidas", "2")):   # «2» = por fechas (la «1» no trae nada)
             for cod in ("09", "31"):
-                pag = 1
-                while pag < 50:
-                    q = dict(numRucEmisor=ruc if cuales == "emitidas" else "", numRucReceptor=ruc if cuales == "recibidas" else "",
-                             codCpe=cod, numSerie="", numCpe="", fecEmisionIni=a, fecEmisionFin=b, codEstado="", codSubEstado="",
-                             rangoHoras="", page=str(pag), per_page="100", tipBusqueda=tip)
-                    est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
-                    if est != 200:
-                        raise SystemExit(f"SUNAT no dio la lista ({cuales} {cod}, {a} a {b}): {est} {tapar(cuerpo[:200])}")
-                    items = json.loads(cuerpo).get("items") or []
-                    for x in items:
-                        todas[f"{x['rucEmisor']}-{x['codCpe']}-{x['numSerie']}-{x['numCpe']}"] = x
-                    if len(items) < 100:
-                        break
-                    pag += 1
+                _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas)
     return list(todas.values())
 
 
