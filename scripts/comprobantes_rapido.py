@@ -43,7 +43,8 @@ VARIANTES_NOTA = ["facturanotacredito", "facturanotadebito", "boletanotacredito"
                   "CreditNote", "creditnote", "creditNote", "credit-note", "credit_note", "DebitNote", "debitnote", "debitNote", "debit-note",
                   "nota", "notas", "notacreditofactura", "notacredito-factura", "factura/notacredito", "facturanotacredito"]
 PALABRA_OK = {}
-# Motivo de la nota (en el JSON viene en «subTipoComprobante»; comprobado contra el XML: «05» = ResponseCode 05 «Descuento por ítem»)
+# Motivo de la nota de CRÉDITO (en el JSON viene en «subTipoComprobante»; coincidió con el XML en 5 de 5 notas). En la nota de
+# DÉBITO no sirve (una dio 41 y el XML dice 01): ahí el motivo escrito viene en «observacion», que ya sale en el PDF.
 MOTIVO_NC = {"01": "Anulación de la operación", "02": "Anulación por error en el RUC", "03": "Corrección por error en la descripción",
              "04": "Descuento global", "05": "Descuento por ítem", "06": "Devolución total", "07": "Devolución por ítem", "08": "Bonificación",
              "09": "Disminución en el valor", "10": "Otros conceptos", "11": "Ajustes de operaciones de exportación",
@@ -377,7 +378,7 @@ def datos_json(d):
                     ("Anticipos", num(g("totalAnticipos"))), ("ISC", num(g("totalISC"))), ("IGV", igv),
                     ("Otros cargos", num(g("totalOtrosCargos"))), ("Otros tributos", num(g("totalOtrosTributos")))],
         "total": total, "hash": "", "referencia": "; ".join(rel), "rel_titulo": "Documentos relacionados",
-        "motivo": (lambda t, c: f"{c} · {(MOTIVO_NC if t == '07' else MOTIVO_ND).get(c, '')}".strip(" ·") if t in ("07", "08") and c else "")(
+        "motivo": (lambda t, c: f"{c} · {(MOTIVO_NC if t == '07' else MOTIVO_ND).get(c, '')}".strip(" ·") if t == "07" and c else "")(
             str(g("tipoComprobante") or ""), str(g("subTipoComprobante") or "")),
         "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
         "igv": igv, "igv_calculado": igv_calc, "todos_totales": True,
