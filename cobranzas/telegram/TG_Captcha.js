@@ -42,6 +42,10 @@ function TGC_doPost_(e) {
       if (!run || !TGC_runValido_(cfg, run, /(^|\/)sunat-comprobante\.ya?ml$/)) return TGW_json_({ ok: false, error: 'Forbidden' });
       return TGW_json_(SCP_gh_(q));
     }
+    if (/^cpr_/.test(String(q.accion || ''))) {   // 🧾 comprobantes rápido: XML + JSON + PDF a Drive (TG_Comprobantes.js)
+      if (!run || !TGC_runValido_(cfg, run, /(^|\/)comprobantes-rapido\.ya?ml$/)) return TGW_json_({ ok: false, error: 'Forbidden' });
+      return TGW_json_(CPR_gh_(q));
+    }
     if (/^rvo_/.test(String(q.accion || ''))) {   // 📊 reporte de vouchers en Excel con imágenes (TG_ReporteVouchers.js)
       if (!run || !TGC_runValido_(cfg, run, /(^|\/)reporte-vouchers\.ya?ml$/)) return TGW_json_({ ok: false, error: 'Forbidden' });
       return TGW_json_(RVO_gh_(q));
