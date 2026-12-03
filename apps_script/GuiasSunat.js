@@ -459,13 +459,12 @@ function GRE_listarTodo_(tk, ruc, ini, fin) {
       }
       var txt = String(r.getContentText());
       if (r.getResponseCode() === 422 && /"cod"\s*:\s*2021/.test(txt)) {
-        if (a < b) {
-          var da = new Date(a + 'T12:00:00').getTime(), db = new Date(b + 'T12:00:00').getTime(), m = da + Math.floor((db - da) / 86400000 / 2) * 86400000;
-          var med = Utilities.formatDate(new Date(m), 'America/Lima', 'yyyy-MM-dd'), sig = Utilities.formatDate(new Date(m + 86400000), 'America/Lima', 'yyyy-MM-dd');
-          tramo(cuales, tip, cod, a, med); tramo(cuales, tip, cod, sig, b);
+        if (a < b) {   // SUNAT no dice cuántas hay si pasan de 100: directo día por día (sin partir en mitades)
+          var da = new Date(a + 'T12:00:00').getTime(), db = new Date(b + 'T12:00:00').getTime();
+          for (var t = da; t <= db; t += 86400000) { var dia = Utilities.formatDate(new Date(t), 'America/Lima', 'yyyy-MM-dd'); tramo(cuales, tip, cod, dia, dia); }
           return;
         }
-        if (!horas && !serie) { for (var hh = 1; hh <= 8; hh++) tramo(cuales, tip, cod, a, b, '', String(hh)); return; }   // franjas de horas (1…8)
+        if (!horas && !serie) { for (var hh = 1; hh <= 6; hh++) tramo(cuales, tip, cod, a, b, '', String(hh)); return; }   // franjas de horas (1…6)
         var series = {};
         if (!serie && cuales === 'emitidas') Object.keys(todas).forEach(function (k) { var x = todas[k]; if (x.codCpe === cod && String(x.rucEmisor) === ruc) series[x.numSerie] = 1; });
         Object.keys(series).sort().forEach(function (se) { tramo(cuales, tip, cod, a, b, se, horas); });
