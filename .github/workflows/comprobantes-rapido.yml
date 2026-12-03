@@ -29,6 +29,10 @@ on:
         description: "si = volver a armar los PDF que ya están en Drive (con el formato de ahora)"
         required: false
         default: "no"
+      fuente_pdf:
+        description: "json = PDF solo con los datos JSON (sin XML) · mixto = JSON + montos, QR y hash del XML"
+        required: false
+        default: "json"
 permissions:
   contents: read
 
@@ -124,6 +128,7 @@ jobs:
           PERIODOS: ${{ needs.preparar.outputs.periodos }}
           PARALELO: ${{ inputs.paralelo }}
           REHACER_PDF: ${{ inputs.rehacer_pdf }}
+          FUENTE_PDF: ${{ inputs.fuente_pdf }}
         run: |
           set -u
           FALLO=0

@@ -132,6 +132,31 @@ def subir(padre, nombre, datos, mime, id_existente=None):
 
 TK = {"t": None}
 REHACER = os.environ.get("REHACER_PDF", "").lower() in ("si", "sí", "true", "1")   # volver a armar los PDF que ya están
+# 🧾 de dónde sale el PDF: «json» = SOLO los datos JSON (sin nada del XML, para ver cómo queda) · «mixto» = JSON + montos/QR del XML
+FUENTE = (os.environ.get("FUENTE_PDF") or "json").lower()
+PERFIL = {"n": 0, "campos": {}, "cero": {}, "items": {}, "rel": {}, "codigos": {}}   # 🔎 cómo viene el JSON (sin valores)
+
+
+def perfilar(j):
+    """Cuenta qué campos vienen llenos / en cero (sin guardar valores, salvo códigos cortos como tipo, moneda o estado)."""
+    with CANDADO:
+        PERFIL["n"] += 1
+        for k, v in j.items():
+            if v not in (None, "", "-", [], {}):
+                PERFIL["campos"][k] = PERFIL["campos"].get(k, 0) + 1
+            if v in (0, 0.0, "0", "0.00"):
+                PERFIL["cero"][k] = PERFIL["cero"].get(k, 0) + 1
+            if k in ("tipoComprobante", "subTipoComprobante", "indicadorEstado", "codigoMoneda", "tipoDocumentoCliente", "simboloMoneda"):
+                c = PERFIL["codigos"].setdefault(k, {})
+                c[str(v)] = c.get(str(v), 0) + 1
+        for it in j.get("detalleComprobanteBean") or []:
+            for k, v in it.items():
+                if v not in (None, "", "-"):
+                    PERFIL["items"][k] = PERFIL["items"].get(k, 0) + 1
+        for it in j.get("documentoRelacionadoBean") or []:
+            for k, v in (it.items() if isinstance(it, dict) else []):
+                if v not in (None, "", "-"):
+                    PERFIL["rel"][k] = PERFIL["rel"].get(k, 0) + 1
 
 
 def token():
@@ -320,6 +345,12 @@ def datos_json(d):
         if dif > 0.005:
             res["totales"] = [(k, (dif if k == "IGV" else v)) for k, v in res["totales"]]
             res["nota"] = (res["nota"] + " · IGV calculado (total − valor de venta): SUNAT lo informó en 0.").strip(" ·")
+    # QR con los datos del JSON (formato SUNAT: RUC|TIPO|SERIE|NÚMERO|IGV|TOTAL|FECHA|TIPO DOC|NÚM DOC|; sin valor resumen: el JSON no lo trae)
+    igv_qr = next((v for k, v in res["totales"] if k == "IGV" and v), 0) or 0
+    m = re.match(r"(\d{2})/(\d{2})/(\d{4})", res["fecha"] or "")
+    if res["emisor_ruc"] and res["serie"] and res["numero"]:
+        res["qr"] = (f"{res['emisor_ruc']}|{res['tipo']}|{res['serie']}|{res['numero']}|{igv_qr:.2f}|{(res['total'] or 0):.2f}|"
+                     f"{m.group(3) + '-' + m.group(2) + '-' + m.group(1) if m else res['fecha']}|{res['cli_tipodoc']}|{res['cli_doc']}|")
     return res
 
 # --------------------------------------------------------------------------------------------- PDF
@@ -418,7 +449,7 @@ def main():
         if r["xml"] and r["json"] and r["pdf"]:
             return r
         x = j = None
-        if not r["xml"] or not r["pdf"]:   # (para el PDF hace falta el XML: de ahí salen el QR y el valor resumen)
+        if not r["xml"] or (not r["pdf"] and FUENTE != "json"):   # en «json» el XML solo se baja para guardarlo, no para el PDF
             e, b = sunat(f"{CPE}/consultaxml/{base}")
             if e == "ok":
                 try:
@@ -435,6 +466,7 @@ def main():
             if e == "ok":
                 try:
                     j = json.loads(b)
+                    perfilar(j)
                 except Exception:  # noqa: BLE001
                     j = None
                 if j is not None and not r["json"]:
@@ -446,7 +478,12 @@ def main():
             try:
                 # 03/12/2026: primero los DATOS (JSON) de SUNAT; del XML se toman el código QR y el valor resumen (el JSON no
                 # los trae). Sin JSON, todo desde el XML.
-                if j:
+                if FUENTE == "json":   # 🧾 PURO JSON: nada del XML
+                    d = datos_json(j) if j else None
+                    if not d:
+                        r["pdf"] = "sin datos JSON (no se armó)"
+                        return r
+                elif j:
                     d = datos_json(j)
                     if x:   # el XML es el comprobante oficial: de ahí los montos exactos, el QR y el valor resumen
                         dx = datos_xml(x)
@@ -463,7 +500,7 @@ def main():
                     d = datos_xml(x) if x else None
                 if d:
                     subir(c_mes, base + ".pdf", armar_pdf(d), "application/pdf", hay.get(base + ".pdf") if REHACER else None)
-                    r["pdf"] = "armado desde " + ("datos (JSON)" + (" + QR del XML" if x else "") if j else "XML")
+                    r["pdf"] = "armado solo con JSON" if FUENTE == "json" else ("armado desde " + ("datos (JSON)" + (" + QR del XML" if x else "") if j else "XML"))
                 else:
                     r["pdf"] = "sin datos para armarlo"
             except Exception as e:  # noqa: BLE001
@@ -497,6 +534,14 @@ def main():
             v = r[k].split(" (")[0] if r[k].startswith("no se pudo") else (r[k][:7] if r[k].startswith("falló") else r[k])
             c[v] = c.get(v, 0) + 1
         return ", ".join(f"{v}: {n}" for v, n in sorted(c.items(), key=lambda kv: -kv[1]))
+    if PERFIL["n"]:   # 🔎 estructura del JSON (para el registro: solo nombres de campos, cuántos vienen llenos / en cero, y códigos)
+        n = PERFIL["n"]
+        print(f"\n🔎 Estructura del JSON ({n} respuestas):")
+        print("   Campos (llenos / en cero): " + ", ".join(f"{k} {PERFIL['campos'].get(k, 0)}/{PERFIL['cero'].get(k, 0)}"
+                                                     for k in sorted(set(PERFIL["campos"]) | set(PERFIL["cero"]))))
+        print("   Ítems (veces lleno): " + ", ".join(f"{k} {v}" for k, v in sorted(PERFIL["items"].items())))
+        print("   Documentos relacionados (veces lleno): " + (", ".join(f"{k} {v}" for k, v in sorted(PERFIL["rel"].items())) or "ninguno"))
+        print("   Códigos: " + " · ".join(f"{k}: {v}" for k, v in PERFIL["codigos"].items()))
     seg = int(time.time() - t0)
     txt = (f"### 🧾 {periodo} · {len(res)} comprobantes · {seg} s\n"
            f"- XML: {cuenta('xml')}\n- JSON: {cuenta('json')}\n- PDF: {cuenta('pdf')}\n")
