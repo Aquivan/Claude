@@ -433,6 +433,36 @@ def descarga_directa(tk):
             print(f"   [{nom}] → {rr.status} · {len(b)} bytes · {list(json.loads(b))[:5] if rr.ok else tapar(b[:100])}")
         except Exception as e:
             print(f"   [{nom}] → {type(e).__name__}: {tapar(str(e))[:150]}")
+    # encabezados de navegador (sec-fetch-*) desde Python
+    hs = {"Authorization": "Bearer " + tk, "Accept": "application/json, text/plain, */*", "User-Agent": G.UA,
+          "Referer": "https://e-factura.sunat.gob.pe/", "Origin": "https://e-factura.sunat.gob.pe", "Accept-Language": "es-PE,es;q=0.9",
+          "sec-fetch-site": "same-site", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty",
+          "sec-ch-ua": '"Chromium";v="129", "Not=A?Brand";v="8"', "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": '"Windows"'}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/descarga/xml", headers=hs), timeout=60) as rr:
+            print(f"   ✅ [Python + sec-fetch] → {rr.status} · {len(rr.read())} bytes")
+    except Exception as e:
+        print(f"   ❌ [Python + sec-fetch] → {type(e).__name__}")
+    # desde DENTRO de la página (fetch del navegador), varios a la vez
+    try:
+        fr = next(f for pg in PW["ctx"].pages for f in pg.frames if "consultagre" in f.url)
+        ids = [f"{x.get('rucEmisor')}-{x.get('codCpe')}-{x.get('numSerie')}-{x.get('numCpe')}" for x in filas]
+        r = fr.evaluate("""async ([ids, tk]) => {
+          const t0 = performance.now();
+          const una = async id => { try { const r = await fetch('https://api-cpe.sunat.gob.pe/v1/contribuyente/gre/comprobantes/' + id + '/descarga/xml',
+              {headers: {Authorization: 'Bearer ' + tk, Accept: 'application/json, text/plain, */*'}});
+            const j = r.ok ? await r.json() : null; return r.status + ':' + (j && j.xml ? j.xml.length : 0); } catch (e) { return 'error:' + e.message; } };
+          const res = [];
+          for (let i = 0; i < ids.length; i += 8) res.push(...await Promise.all(ids.slice(i, i + 8).map(una)));
+          return {res, s: (performance.now() - t0) / 1000}; }""", [ids, tk])
+        bien = sum(1 for x in r["res"] if x.startswith("200:") and int(x.split(":")[1]) > 100)
+        malos = {}
+        for x in r["res"]:
+            if not x.startswith("200:"):
+                malos[x.split(":")[0]] = malos.get(x.split(":")[0], 0) + 1
+        print(f"   ⚡ [fetch dentro de la página, 8 a la vez] {bien} de {len(ids)} XML bien en {r['s']:.1f} s · otros: {malos}")
+    except Exception as e:
+        print(f"   [fetch dentro de la página] → {type(e).__name__}: {tapar(str(e))[:200]}")
     # velocidad: las primeras 10 guías de la lista, una tras otra, con el juego que funcione
     import time as _t
     h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json", "Accept": "application/json, text/plain, */*", "User-Agent": G.UA,
