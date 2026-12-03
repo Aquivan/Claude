@@ -94,6 +94,52 @@ def total_xml(x):
     return float(m.group(1)) if m else None
 
 
+def tapar(t):
+    """Para el registro público: deja la forma, no los datos (dígitos → 9, letras de serie → X)."""
+    return re.sub(r"[A-Z]", "X", re.sub(r"\d", "9", str(t)))
+
+
+PALABRAS_GUIA = ["guiaremision", "guiaremisionremitente", "guiaremisiontransportista", "guia", "guias", "gre", "grr", "grt",
+                 "remitente", "transportista", "guiaremisionelectronica", "despatchadvice", "DespatchAdvice", "09", "31"]
+
+
+def probar_guias(guias):
+    """🔎 ¿Se puede bajar el XML (o el JSON) de una guía de remisión por la misma vía? Prueba cada forma y cuenta."""
+    print(f"\n🔎 GUÍAS: {len(guias)} guías encontradas dentro del JSON de las facturas (se prueban hasta 12)")
+    res = {}
+    for ru, tg, se, nu in guias[:12]:
+        nu2 = str(int(nu)) if nu.isdigit() else nu
+        formas = [(f"consultaxml {t}", f"{BASE}/consultaxml/{ru}-{t}-{se}-{n}") for t in (tg, "09", "31") for n in {nu, nu2}]
+        formas += [(f"comprobantes/{w}", f"{BASE}/comprobantes/{w}/{ru}-{se}-{nu2}") for w in PALABRAS_GUIA]
+        formas += [(f"comprobantes/{w} con tipo", f"{BASE}/comprobantes/{w}/{ru}-{tg}-{se}-{nu2}") for w in ("guiaremision", "guia")]
+        vistos = set()
+        for nombre, url in formas:
+            if url in vistos:
+                continue
+            vistos.add(url)
+            e, b, _ = pedir(url, intentos=1)
+            res.setdefault(nombre, {}).setdefault(e, 0)
+            res[nombre][e] += 1
+            if e == "ok":
+                det = f"{len(b)} bytes"
+                try:
+                    if b[:2] == b"PK":
+                        with zipfile.ZipFile(io.BytesIO(b)) as z:
+                            det += f" · ZIP {[tapar(n) for n in z.namelist()]}"
+                            x = xml_de_zip(b) or b""
+                            m = re.search(rb"<(?:\w+:)?(\w+)[\s>]", re.sub(rb"<\?xml[^>]*\?>", b"", x).lstrip())
+                            det += f" · documento «{m.group(1).decode() if m else '?'}»"
+                    else:
+                        d = json.loads(b)
+                        det += f" · JSON campos {sorted(d)[:12] if isinstance(d, dict) else type(d).__name__}"
+                except Exception as ex:
+                    det += f" · ({type(ex).__name__})"
+                print(f"   ✅ guía tipo {tg}: «{nombre}» respondió · {det}")
+    print("🔎 GUÍAS — respuestas por forma de pedir:")
+    for k, v in res.items():
+        print(f"   {k}: {v}")
+
+
 def main():
     facturas, guardadas, paralelo = sys.argv[1], sys.argv[2], int(sys.argv[3])
     filas = []
@@ -119,6 +165,17 @@ def main():
                     print(f"   (nota tipo {cod}: la palabra que funciona es «{p2}» → {e2})")
                     break
         r = {"tipo": cod, "xml": ex, "json": ej, "sx": xs, "sj": js}
+        if ej == "ok":
+            try:
+                for dr in json.loads(jb).get("documentoRelacionadoBean") or []:
+                    t = str(dr.get("tipoDocumentoRelacionado") or "").zfill(2)
+                    n = str(dr.get("numeroDocumentoRelacionadoInicial") or "").replace(" ", "")
+                    m = re.match(r"^([A-Z0-9]{4})-0*(\d+)$", n)
+                    if t in ("09", "31") and m:
+                        GUIAS.append((ru, t, m.group(1), m.group(2)))
+                    TIPOS_REL[f"{t} {dr.get('desTipoDocuRela') or ''}".strip()] = TIPOS_REL.get(f"{t} {dr.get('desTipoDocuRela') or ''}".strip(), 0) + 1
+            except Exception:
+                pass
         if ex == "ok":
             try:
                 x = xml_de_zip(xb)
@@ -153,6 +210,7 @@ def main():
                 pass
         return r
 
+    GUIAS, TIPOS_REL = [], {}
     t1 = time.time()
     with ThreadPoolExecutor(max_workers=paralelo) as ex:
         res = list(ex.map(uno, filas))
@@ -200,6 +258,9 @@ def main():
     ]
     txt = "\n".join(lineas)
     print(txt)
+    print(f"Documentos relacionados vistos en el JSON (tipo: cantidad): {TIPOS_REL}")
+    if os.environ.get("PROBAR_GUIAS") == "si":
+        probar_guias(GUIAS)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(txt + "\n")
