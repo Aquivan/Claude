@@ -569,16 +569,35 @@ function GRE_prepararLibro_(ss) {
 /** Control del libro en memoria: {hoja, filas: [[...]], idx: {clave: i}}. */
 function GRE_control_(ss) {
   var h = ss.getSheetByName('✔ Control'), n = h.getLastRow() - 1, filas = n > 0 ? h.getRange(2, 1, n, GRE_COLS_CONTROL_.length).getValues() : [], idx = {};
-  filas.forEach(function (f, i) { idx[f[0]] = i; });
+  var form = n > 0 ? h.getRange(2, 19, n, 2).getFormulas() : [];
+  filas.forEach(function (f, i) {
+    idx[f[0]] = i;
+    [18, 19].forEach(function (c, j) { var m = String(form[i][j] || '').match(/HYPERLINK\("([^"]+)"/i); if (m) f[c] = m[1]; });   // el enlace corto guarda la dirección dentro
+  });
   return { hoja: h, filas: filas, idx: idx, n0: n };
 }
 
 function GRE_guardarControl_(ctl) {
   if (!ctl.filas.length) return;
   var h = ctl.hoja;
-  h.getRange(2, 1, ctl.filas.length, GRE_COLS_CONTROL_.length).setValues(ctl.filas);
+  h.getRange(2, 1, ctl.filas.length, GRE_COLS_CONTROL_.length).setValues(ctl.filas.map(function (f) {
+    var g = f.slice();
+    if (/^https?:/.test(String(g[18]))) g[18] = '=HYPERLINK("' + g[18] + '","📄 Ver XML")';   // enlace corto en vez de la dirección larga
+    if (/^https?:/.test(String(g[19]))) g[19] = '=HYPERLINK("' + g[19] + '","📕 Ver PDF")';
+    return g;
+  }));
+  GRE_filasParejas_(h, ctl.filas.length, GRE_COLS_CONTROL_.length);
   h.getRange(2, 8, ctl.filas.length, 2).setNumberFormat('dd/mm/yyyy hh:mm');
   h.getRange(2, 16, ctl.filas.length, 2).setNumberFormat('dd/mm/yyyy hh:mm');
+}
+
+/** Todas las filas de la misma altura: el texto largo no se reparte en varias líneas (se ve entero al tocar la celda). */
+function GRE_filasParejas_(h, n, cols) {
+  if (!n) return;
+  try {
+    h.getRange(2, 1, n, cols).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP).setVerticalAlignment('middle');
+    h.setRowHeightsForced(2, n, 21);
+  } catch (e) {}
 }
 
 /** Pone la lista de SUNAT en ✔ Control (nuevas como ⏳; cambios de estado como «Novedad»). */
@@ -790,7 +809,9 @@ function GRE_detalle_(ss, ctl, lim, completo) {
     });
     if (!filas.length) return;
     filas.sort(function (a, b) { return (b[4] || 0) - (a[4] || 0); });
+    filas = filas.map(function (f) { return f.map(function (v) { return typeof v === 'string' && v.charAt(0) !== '=' ? v.replace(/\s*[\r\n]+\s*/g, ' · ') : v; }); });   // textos en una línea
     h.getRange(2, 1, filas.length, GRE_COLS_DET_.length).setValues(filas);
+    GRE_filasParejas_(h, filas.length, GRE_COLS_DET_.length);
     h.getRange(2, 5, filas.length, 1).setNumberFormat('dd/mm/yyyy'); h.getRange(2, 17, filas.length, 1).setNumberFormat('dd/mm/yyyy');
     if (!h.getFilter()) h.getRange(1, 1, h.getLastRow(), GRE_COLS_DET_.length).createFilter();
     // de baja en rojo
