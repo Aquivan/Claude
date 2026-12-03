@@ -14,6 +14,38 @@ ruc = e["SUNAT_RUC"]
 sun = S.Sunat(ruc, e["SUNAT_USUARIO"], e["SUNAT_CLAVE"], e["SIRE_CLIENT_ID"], e["SIRE_CLIENT_SECRET"])
 periodo = e.get("PERIODO") or "202611"
 
+if e.get("MODO") == "tipos":   # recorre meses: cuántos de cada tipo, liquidaciones (04) y la columna Detracción
+    import collections as C
+    tot = C.Counter(); det = C.Counter(); est = C.Counter()
+    a, m = int(periodo[:4]), int(periodo[4:])
+    for _ in range(int(e.get("MESES") or 6)):
+        per = f"{a}{m:02d}"
+        try:
+            fl, _md = sun.sire(per, "compra")
+        except Exception as x:
+            print(per, "error", str(x)[:80]); fl = []
+        c = C.Counter(S.col(f, r"^tipo cp") for f in fl)
+        tot.update(c)
+        for f in fl:
+            det[S.col(f, r"^detrac") or "(vacío)"] += 1
+            est[S.col(f, r"^est\. comp") or "(vacío)"] += 1
+            if S.col(f, r"^tipo cp") in ("04", "4"):
+                x = sun.xml(S.col(f, r"^nro doc identidad"), "04", S.col(f, r"^serie"), S.col(f, r"^nro cp o doc|^nro cp"))
+                j = sun.datos(S.col(f, r"^nro doc identidad"), "04", S.col(f, r"^serie"), S.col(f, r"^nro cp o doc|^nro cp"))
+                print(f"  {per} liquidación: XML {'sí' if x else 'no'} · JSON {'sí ' + sun.palabra_ok.get('04','') if j else 'no'}")
+        print(per, dict(c))
+        m -= 1
+        if m == 0: a, m = a - 1, 12
+    print("TOTAL por tipo:", dict(tot)); print("Columna Detracción (valores):", dict(det)); print("Est. Comp.:", dict(est))
+    for nombre, grant, ruta in (("validez-sol", "password", "clientessol"),):
+        try:
+            sun._tk.pop("validez", None)
+            t = sun._token("v2", "https://api.sunat.gob.pe/v1/contribuyente/contribuyentes", grant=grant, ruta=ruta)
+            print("Validez por", nombre, ": token OK")
+        except Exception as x:
+            print("Validez por", nombre, ":", str(x)[:100])
+    sys.exit(0)
+
 t0 = time.time()
 filas, modo = sun.sire(periodo, "compra")
 print(f"SIRE compras {periodo}: {len(filas)} filas · modo {modo} · {time.time()-t0:.1f}s")
