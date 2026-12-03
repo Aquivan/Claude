@@ -1,0 +1,94 @@
+# 📒 Comprobantes SUNAT · Pro — robot rápido. Lo lanza la hoja con una LLAVE de un solo uso (vence en 8 h).
+# Baja la lista del SIRE, el XML y los datos (JSON) de cada comprobante, arma el PDF y guarda todo en el Drive de la hoja.
+# En este registro solo aparecen cantidades y tiempos: nada de RUC de proveedores, series, nombres ni montos.
+name: Comprobantes Pro
+run-name: Comprobantes Pro (${{ inputs.modo }})
+on:
+  workflow_dispatch:
+    inputs:
+      destino:
+        description: "Aplicación web de la hoja (la pone la hoja)"
+        required: true
+      llave:
+        description: "Llave de un solo uso (la pone la hoja)"
+        required: true
+      modo:
+        description: "descargar / claves"
+        required: false
+        default: "descargar"
+      paralelo:
+        description: "Comprobantes a la vez"
+        required: false
+        default: "24"
+permissions:
+  contents: read
+concurrency:
+  group: comprobantes-pro-${{ github.run_id }}
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rucs: ${{ steps.p.outputs.rucs }}
+    steps:
+      - id: p
+        env:
+          DESTINO: ${{ inputs.destino }}
+          LLAVE: ${{ inputs.llave }}
+        run: |
+          echo "::add-mask::$DESTINO"
+          echo "::add-mask::$LLAVE"
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          cuerpo = json.dumps({"accion": "pedido", "llave": os.environ["LLAVE"]}).encode()
+          for i in range(1, 6):
+              try:
+                  req = urllib.request.Request(os.environ["DESTINO"], data=cuerpo, headers={"Content-Type": "application/json"})
+                  j = json.loads(urllib.request.urlopen(req, timeout=120).read().decode())
+                  break
+              except Exception as e:
+                  print(f"intento {i}: {type(e).__name__}"); time.sleep(10 * i)
+          else:
+              raise SystemExit("La hoja no respondió")
+          if not j.get("ok"):
+              raise SystemExit("La hoja respondió: " + str(j.get("error"))[:200])
+          print(f"{len(j['rucs'])} empresa(s)")
+          open(os.environ["GITHUB_OUTPUT"], "a").write("rucs=" + json.dumps(j["rucs"]) + "\n")
+          PY
+  empresa:
+    needs: preparar
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        ruc: ${{ fromJson(needs.preparar.outputs.rucs) }}
+    environment: ${{ matrix.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: comprobantes_pro/scripts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: comprobantes_pro/scripts/requirements.txt
+      - run: pip install --quiet -r comprobantes_pro/scripts/requirements.txt
+      - name: Comprobantes
+        env:
+          DESTINO: ${{ inputs.destino }}
+          LLAVE: ${{ inputs.llave }}
+          MODO: ${{ inputs.modo }}
+          PARALELO: ${{ inputs.paralelo }}
+          RUC: ${{ matrix.ruc }}
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
+        run: |
+          echo "::add-mask::$DESTINO"
+          echo "::add-mask::$LLAVE"
+          python3 comprobantes_pro/scripts/cp_robot.py
