@@ -506,6 +506,73 @@ def descarga_directa(tk):
             print(f"   ❌ descarga/{tip} → {type(e).__name__}")
 
 
+def grabar_login(nav, ruc, usuario, clave):
+    """Graba CÓMO SUNAT entrega el permiso al ingresar (direcciones, redirecciones, formularios; sin valores)."""
+    ctx = nav.new_context(viewport={"width": 1366, "height": 1000}, locale="es-PE", user_agent=G.UA)
+    pasos = []
+
+    def req(r):
+        if r.resource_type in ("image", "stylesheet", "font", "media", "script"):
+            return
+        if not re.search(r"sunat\.gob\.pe", r.url):
+            return
+        cuerpo = r.post_data or ""
+        campos = sorted({x.split("=")[0] for x in cuerpo.split("&") if "=" in x})[:20] if cuerpo and "{" not in cuerpo[:2] else (
+            "JSON" if cuerpo else "")
+        pasos.append(f"→ {r.method} {ruta(r.url)}" + (f" · campos {campos}" if campos else ""))
+
+    def resp(r):
+        if r.request.resource_type in ("image", "stylesheet", "font", "media", "script") or not re.search(r"sunat\.gob\.pe", r.url):
+            return
+        loc = r.headers.get("location", "")
+        extra = f" · va a {ruta(loc)}" if loc else ""
+        ck = r.headers.get("set-cookie", "")
+        if ck:
+            extra += f" · cookies {sorted({c.split('=')[0].strip() for c in ck.split(chr(10))})[:8]}"
+        tipo = (r.headers.get("content-type") or "").split(";")[0]
+        if "json" in tipo:
+            try:
+                d = r.json()
+                extra += f" · JSON {list(d)[:10] if isinstance(d, dict) else type(d).__name__}"
+            except Exception:
+                pass
+        pasos.append(f"   ← {r.status} {tipo}{extra}")
+    ctx.on("request", req)
+    ctx.on("response", resp)
+    pag = ctx.new_page()
+    pag.goto(f"{G.SEC}/loginMenuSol?lang=es-PE&showDni=true&showLanguages=false&originalUrl={G.ORIG}&state={G.STATE}", wait_until="networkidle", timeout=60000)
+    try:
+        print("   formulario de ingreso:", tapar(pag.evaluate("() => [...document.forms].map(f => ({action: f.action, method: f.method, campos: [...f.elements].map(e => e.name || e.id).filter(Boolean)}))")))
+    except Exception:
+        pass
+    pag.fill("#txtRuc", ruc)
+    pag.fill("#txtUsuario", usuario)
+    pag.fill("#txtContrasena", clave)
+    pag.click("#btnAceptar")
+    pag.wait_for_load_state("networkidle", timeout=60000)
+    G.esperar(pag, 3000)
+    G.pasar_avisos_sol(pag)
+    for i in G.MENU_CONSULTA:
+        for f in pag.frames:
+            try:
+                if f.evaluate("i => { const e = document.getElementById(i); if (!e) return false; (e.querySelector('a') || e).click(); return true; }", i):
+                    break
+            except Exception:
+                continue
+        G.esperar(pag, 1500)
+    G.esperar(pag, 12000)
+    print("\n================ Cómo entrega SUNAT el permiso al ingresar (en orden, sin datos)")
+    for x in pasos[:140]:
+        print("  ", tapar(x)[:330])
+    try:   # dónde guarda la página el permiso (solo los nombres)
+        for f in pag.frames:
+            if "consultagre" in f.url:
+                print("   almacenamiento de la página:", f.evaluate("() => ({session: Object.keys(sessionStorage), local: Object.keys(localStorage)})"))
+    except Exception:
+        pass
+    ctx.close()
+
+
 def main():
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     if not (ruc and usuario and clave):
@@ -515,6 +582,10 @@ def main():
     hasta = os.environ.get("HASTA") or hoy.strftime("%d/%m/%Y")
     with sync_playwright() as p:
         nav = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
+        if os.environ.get("SOLO_LOGIN") == "si":
+            grabar_login(nav, ruc, usuario, clave)
+            nav.close()
+            return
         ctx = pag = None
         for intento in range(3):
             try:
