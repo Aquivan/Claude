@@ -1,0 +1,68 @@
+# 🧪 PRUEBA: «Comprobantes rápido» hecho SOLO en Apps Script (apps_script/ComprobantesDirecto.js). Este workflow solo
+# llama a la hoja SIRE (accion 'cprd') y la vuelve a llamar mientras quede «pendiente»; todo el trabajo (SUNAT, PDF, Drive)
+# lo hace Apps Script. Guarda en la carpeta de prueba «🧾 Comprobantes SUNAT · prueba Apps Script». El registro solo
+# muestra cantidades y tiempos.
+name: Comprobantes directo en Apps Script - prueba
+run-name: "Comprobantes directo (.gs) · ${{ inputs.periodo }}"
+on:
+  workflow_dispatch:
+    inputs:
+      ruc:
+        description: "RUC de la empresa (debe tener guardadas las credenciales del SIRE directo en la hoja)"
+        required: true
+      periodo:
+        description: "Mes AAAAMM"
+        required: true
+        default: "202611"
+      que:
+        description: "Qué bajar"
+        type: choice
+        options: [todo, facturas, guias]
+        default: todo
+      paralelo:
+        description: "Pedidos a la vez"
+        required: false
+        default: "8"
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: ${{ inputs.ruc }}
+    steps:
+      - name: Llamar a la hoja hasta terminar
+        env:
+          URL: ${{ secrets.SHEET_WEBHOOK_URL || secrets.SHEETS_WEBHOOK_URL }}
+          SECRETO: ${{ secrets.SHEET_WEBHOOK_SECRET || secrets.SHEETS_WEBHOOK_SECRET }}
+          RUC: ${{ inputs.ruc }}
+          PERIODO: ${{ inputs.periodo }}
+          QUE: ${{ inputs.que }}
+          PARALELO: ${{ inputs.paralelo }}
+        run: |
+          [ -z "$URL" ] && { echo "::error::Falta el secreto SHEET_WEBHOOK_URL"; exit 1; }
+          python3 - <<'EOF'
+          import json, os, re, subprocess, time
+          cuerpo = {"accion": "cprd", "secreto": os.environ["SECRETO"], "ruc": os.environ["RUC"], "periodo": os.environ["PERIODO"],
+                    "facturas": os.environ["QUE"] != "guias", "guias": os.environ["QUE"] != "facturas", "paralelo": int(os.environ["PARALELO"] or 8)}
+          t0, filas, r = time.time(), [], {}
+          for vuelta in range(1, 9):
+              t = time.time()
+              p = subprocess.run(["curl", "-sS", "-L", "--max-time", "380", os.environ["URL"], "-H", "Content-Type: application/json",
+                                  "-d", json.dumps(cuerpo)], capture_output=True, text=True)
+              try:
+                  r = json.loads(p.stdout)
+              except Exception:
+                  print(f"Vuelta {vuelta}: respuesta no JSON ({len(p.stdout)} caracteres) {p.stderr[:200]}")
+                  break
+              txt = re.sub(r"\d{8,}", "#####", json.dumps(r, ensure_ascii=False, indent=1))
+              print(f"\n=== Vuelta {vuelta} · {time.time() - t:.0f} s ===\n{txt}")
+              filas.append(f"| {vuelta} | {time.time() - t:.0f} s | {json.dumps(r.get('facturas'), ensure_ascii=False)} | {json.dumps(r.get('guias'), ensure_ascii=False)} |")
+              if not r.get("ok") or not r.get("pendiente"):
+                  break
+          res = "\n".join(["## 🧾 Comprobantes directo en Apps Script", "", f"Total {time.time() - t0:.0f} s · ok: {r.get('ok')} {r.get('error') or ''}", "",
+                           "| Vuelta | Tiempo | Facturas | Guías |", "|---|---|---|---|"] + filas)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(re.sub(r"\d{8,}", "#####", res) + "\n")
+          if not r.get("ok"):
+              raise SystemExit(1)
+          EOF
