@@ -17,7 +17,7 @@ var TGW_MAX_ARCHIVOS_ = 10;
 var TGW_SISTEMA_ = TG_SISTEMA_.replace('ESTÁS RESPONDIENDO POR TELEGRAM', 'ESTÁS RESPONDIENDO POR WHATSAPP') + '\n' + [
   '',
   'PARTICULARIDADES DE WHATSAPP:',
-  '- No hay recordatorios ni avisos por WhatsApp: si los piden, di que se configuran en el bot de Telegram.',
+  '- Por WhatsApp solo llegan solos los avisos del Buzón SUNAT (notificaciones y mensajes nuevos sin leer, con 👁 ver y 📥 descargar; se apagan en la pestaña 🤖 Telegram). Los demás recordatorios y avisos se configuran en el bot de Telegram.',
   '- lanzar_descarga: el usuario la confirma con un botón aquí mismo en WhatsApp. Los cambios en la hoja se confirman en Telegram o en la hoja.',
   '- Las fotos de vouchers y los archivos sí se mandan por WhatsApp con enviar_voucher / enviar_archivo.',
 ].join('\n');
@@ -248,6 +248,10 @@ function TGW_archivo_(blob, titulo) {
 /** Botón 🚀 Sí, descargar / ✖ Cancelar tocado en WhatsApp. */
 function TGW_boton_(k, op, numero) {
   var acc = TG_leerBoton_(k);
+  if (/^np\w+$/.test(String(k))) {   // 📥 PDF del aviso del Buzón SUNAT (TG_Avisos.js), guardado 7 días
+    var np = PropertiesService.getScriptProperties().getProperty('TGNP_' + k);
+    return np ? TG_notifPdfWA_(JSON.parse(np), op) : { ok: true, respuesta: 'Ese aviso ya venció (duran 7 días). Pídame «notificaciones» para verlas.' };
+  }
   if (acc && acc.t === 'rlee') return TGRL_botonWA_(acc, op, numero);   // 🔁 volver a leer una página (TG_Releer.js)
   if (acc && acc.t === 'cre') return TGR_botonWA_(acc, k, op, numero);
   if (acc && acc.t === 'gre') return TGG_botonWA_(acc, k, op, numero);
