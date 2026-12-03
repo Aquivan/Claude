@@ -25,6 +25,10 @@ on:
         description: "Comprobantes a la vez"
         required: true
         default: "8"
+      rehacer_pdf:
+        description: "si = volver a armar los PDF que ya están en Drive (con el formato de ahora)"
+        required: false
+        default: "no"
 permissions:
   contents: read
 
@@ -119,6 +123,7 @@ jobs:
           RUC: ${{ matrix.ruc }}
           PERIODOS: ${{ needs.preparar.outputs.periodos }}
           PARALELO: ${{ inputs.paralelo }}
+          REHACER_PDF: ${{ inputs.rehacer_pdf }}
         run: |
           set -u
           FALLO=0
