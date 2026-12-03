@@ -160,12 +160,12 @@ function SDIR_probar(ruc, periodo, tipo, buscar, t0Global, guardar) {
     });
     paso(guardar ? '📄 Leído' : '📄 Leído y guardado en Drive (carpeta de prueba)');
     var guardado = null;
-    if (guardar && filas > 0) {   // ⚡ actualiza el archivo «Compra/Venta AAAAMM» como lo hace la importación por GitHub
+    if (guardar === true && filas > 0) {   // ⚡ actualiza el archivo «Compra/Venta AAAAMM» como lo hace la importación por GitHub
       guardado = SDIR_guardar_(ruc, periodo, tipo, txts, modo, filas, zips);
       paso('💾 Hoja «' + guardado.nombre + '» actualizada (' + guardado.filas + ' filas' + (guardado.conservadas ? ', datos de facturas conservados en ' + guardado.conservadas : '') + ')');
     }
     var res = { ok: true, pasos: pasos, total: Math.round((Date.now() - t0) / 1000), modo: modo, filas: filas, encontrado: encontrados.slice(0, 10), url: url, zip: zipMetodo, archivos: lista,
-      guardado: guardado };
+      guardado: guardado, txts: guardar === 'lista' ? txts : undefined };   // 'lista': solo devuelve el reporte (🧾 ComprobantesDirecto.js)
     console.log('Prueba SIRE directa ' + ruc + ' ' + tipo + ' ' + periodo + ': ' + JSON.stringify({ total: res.total, modo: modo, filas: filas, zip: zipMetodo, pasos: pasos }));
     return res;
   } catch (e) {
