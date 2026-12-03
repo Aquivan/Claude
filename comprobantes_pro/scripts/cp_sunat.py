@@ -105,8 +105,9 @@ class Sunat:
         return self._token("cpe", CPE + "/consultaxml")
 
     def tk_validez(self):
-        return self._token("validez", "https://api.sunat.gob.pe/v1/contribuyente/contribuyentes",
-                           grant="client_credentials", ruta="clientesextranet")
+        """Consulta Integrada: con el usuario SOL de la empresa (comprobado el 03/12/2026: las credenciales del SIRE sirven así;
+        por «client_credentials» SUNAT las rechaza)."""
+        return self._token("validez", "https://api.sunat.gob.pe/v1/contribuyente/contribuyentes")
 
     # ------------------------------------------------------------------ SIRE
     def _sget(self, url, params=None, accept="application/json", intentos=4):
