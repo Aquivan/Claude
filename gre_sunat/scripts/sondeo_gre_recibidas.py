@@ -121,7 +121,25 @@ def fecha_fc(fr, pag, fc, valor):
     f = fr.locator(f"input[formcontrolname={fc}]").first
     d, mes, a = (int(x) for x in valor.split("/"))
     try:
-        f.locator("xpath=ancestor::*[.//button][1]//button").first.click(timeout=4000)
+        print(f"   campo {fc}:", tapar(f.evaluate("e => { let p = e; for (let i = 0; i < 3 && p.parentElement; i++) p = p.parentElement; return p.outerHTML.replace(/\\s+/g, ' ').slice(0, 900); }")))
+    except Exception:
+        pass
+    # 1) teclado real (como una persona): clic, borrar y escribir
+    try:
+        f.click(timeout=3000)
+        pag.keyboard.press("Control+A")
+        pag.keyboard.press("Backspace")
+        pag.keyboard.type(valor, delay=80)
+        pag.keyboard.press("Tab")
+        G.esperar(pag, 500)
+        if (f.input_value() or "").strip() == valor:
+            print(f"   fecha {fc}: puesta (teclado)")
+            return
+    except Exception as e:
+        print(f"   teclado {fc}: {type(e).__name__}")
+    try:
+        bt = f.locator("xpath=ancestor::*[.//button or .//*[contains(@class,'calendar') or contains(@class,'fa-')]][1]").locator("button, i, span[class*=calendar], [class*=fa-calendar]").first
+        bt.click(timeout=4000)
         G.esperar(pag, 900)
         cal = fr.locator("ngb-datepicker:visible").last
         cal.wait_for(timeout=4000)
@@ -174,6 +192,24 @@ def llenar_fechas(fr, pag, desde, hasta):
         except Exception as e:
             print(f"   no pude llenar la fecha {i}: {type(e).__name__}")
     return marcados
+
+
+def contexto_servicios():
+    """Trozos del código donde se arma cada dirección de la API (qué ruta, con qué datos)."""
+    out = []
+    for u, t in CODIGO_JS.items():
+        if not re.search(r"main\.|common\.|^\d+\.", u.split("/")[-1]):
+            continue
+        for m in re.finditer(r"/gre/comprobantes[A-Za-z0-9_/{}$.+\"' -]{0,60}|comprobantes/[a-z]{4,40}|/v1/contribuyente/gre[^\"'`]{0,80}", t):
+            ini = max(0, m.start() - 160)
+            out.append(re.sub(r"\s+", " ", t[ini:m.end() + 120]))
+    vistos, res = set(), []
+    for x in out:
+        k = re.sub(r"[^a-z/]", "", x.lower())[:120]
+        if k not in vistos:
+            vistos.add(k)
+            res.append(x)
+    return res
 
 
 def nombres_de_servicios():
@@ -260,7 +296,13 @@ def con_permiso_api(llamadas):
         except Exception as e:
             print(f"   alcance {scope.split('.pe')[1] or '/'}: sin permiso ({type(e).__name__})")
             continue
-        print(f"   alcance {scope.split('.pe')[1] or '/'}: aud {tapar(json.dumps(jwt_claims(tk).get('aud', '')))[:300]}")
+        aud = jwt_claims(tk).get("aud", "")
+        try:
+            aud = json.loads(aud) if isinstance(aud, str) else aud
+            aud = [f"{x.get('api', '').split('//')[-1]}{r.get('id')}" for x in aud for r in x.get("recurso", [])]
+        except Exception:
+            pass
+        print(f"   alcance {scope.split('.pe')[1] or '/'}: recursos de NUESTRO permiso de API: {aud}")
         vistos = set()
         for met, u, est, tipo, hdr, cuerpo, _ in llamadas:
             if "api-cpe" not in u or est >= 400 or (met, u.split("?")[0]) in vistos:
@@ -419,6 +461,9 @@ def main():
         print("\n================ Nombres de servicios en el código de la página")
         for r_ in nombres_de_servicios()[:150]:
             print("   ", tapar(r_))
+        print("\n================ Dónde arma la página las direcciones de guías (trozos del código)")
+        for x in contexto_servicios()[:60]:
+            print("   …", tapar(x)[:420])
         permiso_de_la_pagina()
         repetir_directo(LLAMADAS)
         con_permiso_api(LLAMADAS)
