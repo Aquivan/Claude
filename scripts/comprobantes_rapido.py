@@ -131,6 +131,7 @@ def subir(padre, nombre, datos, mime, id_existente=None):
 
 
 TK = {"t": None}
+REHACER = os.environ.get("REHACER_PDF", "").lower() in ("si", "sí", "true", "1")   # volver a armar los PDF que ya están
 
 
 def token():
@@ -345,9 +346,9 @@ def armar_pdf(d):
     cli.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     filas = [["Cant.", "U.M.", "Código", "Descripción", "V. unit.", "P. unit.", "Valor venta"]]
     for it in d["items"]:
-        filas.append([dinero(it["cant"]).rstrip("0").rstrip(".") if it["cant"] is not None else "", it["um"], Paragraph(esc(it["cod"]), p),
+        filas.append([dinero(it["cant"]).rstrip("0").rstrip(".") if it["cant"] is not None else "", Paragraph(esc(it["um"]), p), Paragraph(esc(it["cod"]), p),
                       Paragraph(esc(it["desc"]), p), dinero(it["vunit"]), dinero(it["punit"]), dinero(it["valor"])])
-    det = Table(filas, colWidths=[14 * mm, 12 * mm, 20 * mm, 76 * mm, 20 * mm, 20 * mm, 20 * mm], repeatRows=1)
+    det = Table(filas, colWidths=[14 * mm, 18 * mm, 18 * mm, 72 * mm, 20 * mm, 20 * mm, 20 * mm], repeatRows=1)
     det.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.5), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.5),
                              ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EAF6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
                              ("ALIGN", (4, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
@@ -364,7 +365,7 @@ def armar_pdf(d):
         izq = [dib] + izq
     pie = Table([[izq, ttot]], colWidths=[112 * mm, 70 * mm])
     pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    leyenda = (f"Representación generada a partir del {'XML' if d['origen'] == 'XML' else 'registro (datos) de SUNAT'} del comprobante "
+    leyenda = (f"Representación generada a partir {'del XML del comprobante' if d['origen'] == 'XML' else 'de los datos del comprobante'} "
                f"(SUNAT, consulta de comprobantes). No es la representación impresa del emisor."
                + (f" Valor resumen (hash): {esc(d['hash'])}" if d["hash"] else ""))
     doc.build([cab, Spacer(1, 4 * mm), cli, Spacer(1, 4 * mm), det, Spacer(1, 4 * mm), pie, Spacer(1, 4 * mm),
@@ -398,11 +399,11 @@ def main():
         ru, cod, pal, se, nu = c
         base = f"{ru}-{cod}-{se}-{nu}"
         r = {"comprobante": base, "xml": "ya estaba" if base + ".xml" in hay else "", "json": "ya estaba" if base + ".json" in hay else "",
-             "pdf": "ya estaba" if base + ".pdf" in hay else ""}
+             "pdf": "ya estaba" if base + ".pdf" in hay and not REHACER else ""}
         if r["xml"] and r["json"] and r["pdf"]:
             return r
         x = j = None
-        if not r["xml"] or not r["pdf"]:
+        if not r["xml"] or not r["pdf"]:   # (para el PDF hace falta el XML: de ahí salen el QR y el valor resumen)
             e, b = sunat(f"{CPE}/consultaxml/{base}")
             if e == "ok":
                 try:
@@ -414,7 +415,7 @@ def main():
                     r["xml"] = "nuevo"
             if not r["xml"]:
                 r["xml"] = "SUNAT no lo tiene" if e == "no-existe" else ("ZIP sin XML" if e == "ok" else "falló: " + e)
-        if not r["json"] or (not r["pdf"] and not x):
+        if not r["json"] or not r["pdf"]:   # 🧾 el PDF se arma con los DATOS (JSON), como Darwin IA
             e, b = sunat(f"{CPE}/comprobantes/{pal}/{ru}-{se}-{nu}")
             if e == "ok":
                 try:
@@ -428,10 +429,19 @@ def main():
                 r["json"] = "SUNAT no lo tiene" if e == "no-existe" else "falló: " + e
         if not r["pdf"]:
             try:
-                d = datos_xml(x) if x else (datos_json(j) if j else None)
+                # 03/12/2026: primero los DATOS (JSON) de SUNAT; del XML se toman el código QR y el valor resumen (el JSON no
+                # los trae). Sin JSON, todo desde el XML.
+                if j:
+                    d = datos_json(j)
+                    if x:
+                        dx = datos_xml(x)
+                        d["qr"], d["hash"] = dx["qr"], dx["hash"]
+                        d["vence"] = d["vence"] or dx["vence"]
+                else:
+                    d = datos_xml(x) if x else None
                 if d:
-                    subir(c_mes, base + ".pdf", armar_pdf(d), "application/pdf")
-                    r["pdf"] = "armado desde " + ("XML" if x else "datos")
+                    subir(c_mes, base + ".pdf", armar_pdf(d), "application/pdf", hay.get(base + ".pdf") if REHACER else None)
+                    r["pdf"] = "armado desde " + ("datos (JSON)" + (" + QR del XML" if x else "") if j else "XML")
                 else:
                     r["pdf"] = "sin datos para armarlo"
             except Exception as e:  # noqa: BLE001
