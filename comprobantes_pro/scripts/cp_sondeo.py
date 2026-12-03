@@ -1,0 +1,104 @@
+"""📒 Comprobantes Pro — sondeo (solo para probar qué ofrece SUNAT). Imprime SOLO cantidades, nombres de campos y tiempos:
+nunca RUC, series, números, nombres ni montos (el registro de GitHub es público)."""
+import collections
+import os
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(__file__))
+import cp_sunat as S  # noqa: E402
+
+e = os.environ
+ruc = e["SUNAT_RUC"]
+sun = S.Sunat(ruc, e["SUNAT_USUARIO"], e["SUNAT_CLAVE"], e["SIRE_CLIENT_ID"], e["SIRE_CLIENT_SECRET"])
+periodo = e.get("PERIODO") or "202611"
+
+t0 = time.time()
+filas, modo = sun.sire(periodo, "compra")
+print(f"SIRE compras {periodo}: {len(filas)} filas · modo {modo} · {time.time()-t0:.1f}s")
+if filas:
+    print("Columnas del TXT:", " | ".join(filas[0].keys()))
+tipos = collections.Counter(S.col(f, r"^tipo cp") for f in filas)
+print("Por tipo:", dict(tipos))
+
+docs = []
+for f in filas:
+    t = ("0" + S.col(f, r"^tipo cp").lstrip("0"))[-2:]
+    docs.append((S.col(f, r"^nro doc identidad"), t, S.col(f, r"^serie"), S.col(f, r"^nro cp o doc|^nro cp"),
+                 S.col(f, r"fecha de emisi"), S.col(f, r"^total cp")))
+
+# 1) liquidaciones de compra (04) y boletas: ¿existen XML / JSON?
+for tipo in ["04", "03", "07", "08"]:
+    muestra = [d for d in docs if d[1] == tipo][:2]
+    for d in muestra:
+        x = sun.xml(d[0], d[1], d[2], d[3])
+        j = sun.datos(d[0], d[1], d[2], d[3])
+        print(f"tipo {tipo}: XML {'sí' if x else 'no'} · JSON {'sí (' + sun.palabra_ok.get(tipo, '') + ')' if j else 'no'}")
+
+# 2) campos del JSON de una factura (solo nombres)
+fac = [d for d in docs if d[1] == "01"]
+claves, claves_item, claves_rel = set(), set(), set()
+for d in fac[:5]:
+    j = sun.datos(d[0], d[1], d[2], d[3]) or {}
+    claves |= set(j.keys())
+    for it in j.get("detalleComprobanteBean") or []:
+        claves_item |= set(it.keys())
+    for r in j.get("documentoRelacionadoBean") or []:
+        claves_rel |= set(r.keys())
+print("Campos JSON:", sorted(claves))
+print("Campos de cada ítem:", sorted(claves_item))
+print("Campos documento relacionado:", sorted(claves_rel))
+# ¿Qué campos traen algo que suene a detracción / pago / cuotas? (solo el nombre y si viene lleno)
+for d in fac[:30]:
+    j = sun.datos(d[0], d[1], d[2], d[3]) or {}
+    llenos = [k for k, v in j.items() if any(p in k.lower() for p in ("detrac", "pago", "cuota", "credito", "spot", "porcent", "medio"))
+              and v not in (None, "", "-", [], {})]
+    if llenos:
+        print("  campos con datos (detracción/pago):", sorted(llenos))
+        break
+
+# 3) velocidad: XML + JSON de hasta 120 facturas, con 8, 16 y 24 a la vez
+lote = fac[:120]
+for par in (8, 16, 24):
+    sub = lote[: max(1, len(lote) // 3)] if par != 24 else lote[2 * len(lote) // 3:]
+    if par == 16:
+        sub = lote[len(lote) // 3: 2 * len(lote) // 3]
+    t1, err = time.time(), 0
+
+    def uno(d):
+        try:
+            return bool(sun.xml(d[0], d[1], d[2], d[3])), bool(sun.datos(d[0], d[1], d[2], d[3]))
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(par) as ex:
+        res = list(ex.map(uno, sub))
+    dt = time.time() - t1
+    ok = sum(1 for r in res if r and r[0] and r[1])
+    print(f"velocidad {par} a la vez: {len(sub)} comprobantes en {dt:.1f}s ({dt/max(1,len(sub)):.2f}s c/u) · completos {ok} · sin respuesta {sum(1 for r in res if r is None)}")
+
+# 4) validez (Consulta Integrada) con las credenciales del SIRE
+try:
+    sun.tk_validez()
+    print("Validez: token OK con las credenciales del SIRE")
+    est = collections.Counter()
+    for d in fac[:10]:
+        f = d[4]
+        if "-" in f[:5] or len(f.split("/")) != 3:
+            a = f[:10].split("-")
+            f = f"{a[2]}/{a[1]}/{a[0]}" if len(a) == 3 else f
+        r = sun.validar(d[0], d[1], d[2], d[3], f, d[5])
+        est[str((r or {}).get("estadoCp", (r or {}).get("error", "sin respuesta")))[:40]] += 1
+    print("Validez estados:", dict(est))
+except Exception as x:
+    print("Validez: no funcionó con las credenciales del SIRE →", str(x)[:120])
+
+# 5) SSCO
+try:
+    lista = S.ssco()
+    prov = {d[0] for d in docs}
+    print(f"SSCO: {len(lista)} en el padrón · proveedores del mes en la lista: {len(prov & set(lista))}")
+except Exception as x:
+    print("SSCO: error", str(x)[:120])
+print(f"Total {time.time()-t0:.0f}s")
