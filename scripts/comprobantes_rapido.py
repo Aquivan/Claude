@@ -33,6 +33,11 @@ TIPOS = {"11": ("01", "factura"), "14": ("07", "notacredito"), "16": ("08", "not
 NOMBRE_TIPO = {"01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA", "07": "NOTA DE CRÉDITO ELECTRÓNICA",
                "08": "NOTA DE DÉBITO ELECTRÓNICA"}
 FOLDER = "application/vnd.google-apps.folder"
+# 🔎 cómo se llama cada nota en controlcpe/comprobantes/{palabra}/{id}: «factura» está confirmado (Darwin IA); para las notas no hay
+# documentación: si la palabra de TIPOS da «no existe», se prueban estas variantes y se recuerda la que funcione.
+VARIANTES_NOTA = ["notacredito", "notaCredito", "nota-credito", "nota_credito", "notadecredito", "notascredito", "credito", "nc", "07", "F7",
+                  "factura", "boleta", "comprobante", "notadebito", "notaDebito", "nota-debito", "debito", "nd", "08", "F8"]
+PALABRA_OK = {}
 
 # --------------------------------------------------------------------------------------------- bot (permiso de Drive)
 
@@ -506,7 +511,22 @@ def main():
             if not r["xml"]:
                 r["xml"] = "SUNAT no lo tiene" if e == "no-existe" else ("ZIP sin XML" if e == "ok" else "falló: " + e)
         if not r["json"] or not r["pdf"]:   # 🧾 el PDF se arma con los DATOS (JSON), como Darwin IA
-            e, b = sunat(f"{CPE}/comprobantes/{pal}/{ru}-{se}-{nu}")
+            e, b = sunat(f"{CPE}/comprobantes/{PALABRA_OK.get(cod, pal)}/{ru}-{se}-{nu}")
+            if e == "no-existe" and cod in ("07", "08") and cod not in PALABRA_OK:   # 🔎 buscar el nombre de la nota
+                for p2 in VARIANTES_NOTA:
+                    for forma, idd in (("RUC-SERIE-NUM", f"{ru}-{se}-{nu}"), ("RUC-TIPO-SERIE-NUM", f"{ru}-{cod}-{se}-{nu}"),
+                                       ("RUC-F7/F8-SERIE-NUM", f"{ru}-{'F7' if cod == '07' else 'F8'}-{se}-{nu}")):
+                        e2, b2 = sunat(f"{CPE}/comprobantes/{p2}/{idd}", intentos=1)
+                        if e2 == "ok":
+                            print(f"   🔎 nota tipo {cod}: responde con la palabra «{p2}» y el número como {forma}")
+                            if forma == "RUC-SERIE-NUM":
+                                PALABRA_OK[cod] = p2
+                            e, b = e2, b2
+                            break
+                    if e == "ok":
+                        break
+                else:
+                    print(f"   🔎 nota tipo {cod}: ninguna de las {len(VARIANTES_NOTA)} palabras × 3 formas respondió")
             if e == "ok":
                 try:
                     j = json.loads(b)
