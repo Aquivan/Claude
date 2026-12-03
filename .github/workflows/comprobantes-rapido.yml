@@ -129,6 +129,7 @@ jobs:
           PARALELO: ${{ inputs.paralelo }}
           REHACER_PDF: ${{ inputs.rehacer_pdf }}
           FUENTE_PDF: ${{ inputs.fuente_pdf }}
+          VALIDAR_JSON: ${{ inputs.fuente_pdf == 'json' && inputs.rehacer_pdf == 'si' && 'si' || 'no' }}
         run: |
           set -u
           FALLO=0
