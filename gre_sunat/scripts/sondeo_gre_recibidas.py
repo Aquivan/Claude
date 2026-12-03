@@ -45,6 +45,7 @@ def ruta(u):
 
 
 LLAMADAS = []      # (método, url completa, estado, tipo, encabezados del pedido, cuerpo del pedido, claves de la respuesta)
+PW = {}            # playwright y el contexto (para probar su cliente HTTP)
 CODIGO_JS = {}     # url → texto del código de la página (para buscar nombres de servicios)
 DATOS = []         # (url, json) de las respuestas de api-cpe (solo en memoria; nunca se imprimen)
 
@@ -413,6 +414,25 @@ def descarga_directa(tk):
                 print(f"   ❌ [{nom}] descarga/{tip} → HTTP {e.code} · {tapar(e.read()[:120].decode('utf-8', 'replace'))}")
             except Exception as e:
                 print(f"   ❌ [{nom}] descarga/{tip} → {type(e).__name__}")
+    # ¿es la forma de conectarse? curl (HTTP/1.1 y HTTP/2) y el cliente HTTP de Playwright (con y sin cookies)
+    import subprocess
+    for nom, extra in (("curl HTTP/1.1", ["--http1.1"]), ("curl HTTP/2", ["--http2"])):
+        try:
+            out = subprocess.run(["curl", "-sS", "-m", "60", *extra, "-o", "/tmp/gx", "-w", "%{http_code} %{size_download} %{http_version}",
+                                  "-H", "Authorization: Bearer " + tk, "-H", "Accept: application/json, text/plain, */*",
+                                  "-H", "Referer: https://e-factura.sunat.gob.pe/", "-A", G.UA, f"{base}/descarga/xml"],
+                                 capture_output=True, text=True, timeout=90)
+            print(f"   [{nom}] → {out.stdout.strip()} {tapar(out.stderr.strip())[:150]}")
+        except Exception as e:
+            print(f"   [{nom}] → {type(e).__name__}")
+    for nom, rc in (("Playwright sin cookies", PW["p"].request.new_context(user_agent=G.UA)), ("Playwright con cookies", PW["ctx"].request)):
+        try:
+            rr = rc.get(f"{base}/descarga/xml", headers={"Authorization": "Bearer " + tk, "Accept": "application/json, text/plain, */*",
+                                                          "Referer": "https://e-factura.sunat.gob.pe/"}, timeout=60000)
+            b = rr.body()
+            print(f"   [{nom}] → {rr.status} · {len(b)} bytes · {list(json.loads(b))[:5] if rr.ok else tapar(b[:100])}")
+        except Exception as e:
+            print(f"   [{nom}] → {type(e).__name__}: {tapar(str(e))[:150]}")
     # velocidad: las primeras 10 guías de la lista, una tras otra, con el juego que funcione
     import time as _t
     h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json", "Accept": "application/json, text/plain, */*", "User-Agent": G.UA,
@@ -479,6 +499,7 @@ def main():
         else:
             sys.exit("No se pudo abrir Consulta de GRE")
         grabar(ctx)
+        PW["p"], PW["ctx"] = p, ctx
         try:   # código de la página (los nombres de sus servicios): se baja por su dirección
             srcs = fr.evaluate("() => [...document.scripts].map(s => s.src).filter(Boolean)")
             for u in srcs[:30]:
