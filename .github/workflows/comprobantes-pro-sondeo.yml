@@ -5,13 +5,21 @@ on:
   workflow_dispatch:
     inputs:
       empresa:
-        description: "Posición de la empresa en empresas.json (0, 1, 2…)"
+        description: "Posición de la empresa en empresas.json (0, 1, 2…) o todas"
         required: true
         default: "1"
       periodo:
         description: "Mes AAAAMM"
         required: true
         default: "202611"
+      modo:
+        description: "completo / tipos (recorre meses contando tipos)"
+        required: false
+        default: "completo"
+      meses:
+        description: "Meses hacia atrás (modo tipos)"
+        required: false
+        default: "6"
 permissions:
   contents: read
 jobs:
@@ -27,12 +35,16 @@ jobs:
       - id: e
         env:
           N: ${{ inputs.empresa }}
-        run: python3 -c "import json,os; print('ruc='+json.load(open('empresas.json'))['empresas'][int(os.environ['N'])]['ruc'])" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json,os; e=json.load(open('empresas.json'))['empresas']; n=os.environ['N']; print('ruc='+json.dumps([x['ruc'] for x in e] if n=='todas' else [e[int(n)]['ruc']]))" >> "$GITHUB_OUTPUT"
   sondeo:
     needs: empresa
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ needs.empresa.outputs.ruc }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ruc: ${{ fromJson(needs.empresa.outputs.ruc) }}
+    environment: ${{ matrix.ruc }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,4 +59,6 @@ jobs:
           SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
           SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
           PERIODO: ${{ inputs.periodo }}
+          MODO: ${{ inputs.modo }}
+          MESES: ${{ inputs.meses }}
         run: python3 comprobantes_pro/scripts/cp_sondeo.py
