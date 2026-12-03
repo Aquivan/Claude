@@ -14,6 +14,10 @@ var WA_MAX_COLA_MS_ = 45 * 60 * 1000;
 var WA_MAX_SEGUIR_MS_ = 24 * 60 * 60 * 1000; // un "⏳ Revisar" se sigue mirando hasta 24 h
 
 function WA_cadaMinuto() {
+  try { WA_cadaMinutoCuerpo_(); } catch (e) { WA_anotarFallo_('revisión de cada minuto', e); }
+}
+
+function WA_cadaMinutoCuerpo_() {
   var props = WA_props_().getProperties(), ahora = Date.now();
   try { WA_greCadaMinuto_(props); } catch (e) { console.error('Guías: ' + e.message); }   // 🚚 WA_Gre.js
   try { WA_autoprueba_(props); } catch (e) { console.error('Autoprueba: ' + e.message); }   // 🩺 prueba sola «procesar al instante»
@@ -43,10 +47,23 @@ function WA_cadaMinuto() {
   // Solo se procesa si de verdad hay algo nuevo en Entrada (una tanda que espera el nombre no cuenta).
   if (procesar) WA_props_().deleteProperty('WA_PROCESAR_PEND');
   if (enCola || procesar) { WA_procesarYa_(); datos = hoja.getDataRange().getValues(); }
-  var quedan = WA_revisarCola_(hoja, datos, ahora);
+  var quedan = 1;
+  try { quedan = WA_revisarCola_(hoja, datos, ahora); }
+  catch (e) { WA_anotarFallo_('revisar resultados', e); }   // 🩺 antes fallaba en silencio y el aviso no salía nunca
   // Nunca se apaga la marca con datos viejos: se vuelve a mirar la hoja.
   WA_props_().setProperty('WA_HAY_COLA', quedan || WA_quedaEnCola_(hoja) ? '1' : '0');
-  WA_avisarResultados_(hoja, datos);
+  try { WA_avisarResultados_(hoja, datos); } catch (e) { WA_anotarFallo_('avisar resultados', e); }
+}
+
+/** 🩺 Anota en el Registro técnico un error de la revisión de cada minuto (a lo más una vez cada 15 min por paso). */
+function WA_anotarFallo_(paso, e) {
+  console.error(paso + ': ' + (e && e.stack || e));
+  try {
+    var c = CacheService.getScriptCache(), k = 'wa_fallo_' + paso.replace(/\W/g, '');
+    if (c.get(k)) return;
+    c.put(k, '1', 900);
+    REG_anotar_('WhatsApp', '❌ ' + paso, '', String(e && e.message || e).slice(0, 300));
+  } catch (x) {}
 }
 
 function WA_acuse_(hoja, datos, de) {
@@ -143,6 +160,11 @@ function WA_revisarCola_(hoja, datos, ahora) {
 
 // Filas de la hoja de Vouchers por "tipo|Archivo Original" (solo las últimas 2000 de cada pestaña).
 function WA_indiceVouchers_() {
+  try { return WA_indiceVouchersUna_(); }
+  catch (e) { Utilities.sleep(5000); return WA_indiceVouchersUna_(); }   // la hoja de Vouchers pudo estar ocupada: un reintento
+}
+
+function WA_indiceVouchersUna_() {
   var ss = SpreadsheetApp.openById(WA_VOUCHERS_.hoja), indice = {};
   ['original', 'foto'].forEach(function (tipo) {
     var h = ss.getSheetByName(WA_VOUCHERS_.pestana[tipo]);
