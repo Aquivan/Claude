@@ -103,6 +103,41 @@ jobs:
                   return "sin respuesta (" + type(e).__name__ + ")", time.time() - t
           # 🔎 ¿y el PDF / CDR por el mismo servicio? (02/12/2026) — se sondean las direcciones posibles y se muestra solo QUÉ
           # devuelve cada una (código, tipo de archivo, tamaño, nombres de campos), nunca su contenido.
+          if os.environ.get("SONDEO_PDF") == "nc":   # 🔎 ¿cómo se llama la nota de crédito en controlcpe/comprobantes/…? (solo códigos y campos)
+              B = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/comprobantes/"
+              ncs = [i for i in ids if i.split("-")[1] == "07"][:3]
+              print(f"Notas de crédito de compra con XML conocido, para probar: {len(ncs)}")
+              palabras = ["notacredito", "notaCredito", "nota-credito", "nota_credito", "notadecredito", "nota-de-credito", "notacreditoelectronica",
+                          "notacred", "credito", "nc", "NC", "07", "F7", "creditnote", "notascredito", "notacreditos", "factura", "boleta",
+                          "comprobante", "cpe", "documento"]
+              def probar(url):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Bearer " + TK, "User-Agent": UA}), timeout=30) as r:
+                          b = r.read()
+                      try:
+                          d = json.loads(b); return "200 JSON " + (f"tipoComprobante={d.get('tipoComprobante')} ítems={len(d.get('detalleComprobanteBean') or [])} relacionados={len(d.get('documentoRelacionadoBean') or [])}" if isinstance(d, dict) else type(d).__name__)
+                      except Exception:
+                          return f"200 ({len(b)} bytes, no JSON)"
+                  except urllib.error.HTTPError as e:
+                      c = e.read()[:200].decode("utf-8", "replace"); m = re.search(r'"codError"\s*:\s*"(\d+)"', c)
+                      return f"HTTP {e.code}" + (f" codError {m.group(1)}" if m else "")
+                  except Exception as e:
+                      return "sin respuesta (" + type(e).__name__ + ")"
+              for n, i in enumerate(ncs, 1):
+                  ru, tp, se, nu = i.split("-")
+                  print(f"\n== Nota de crédito {n}:")
+                  vistos = set()
+                  for pal in palabras:
+                      for forma, idd in (("RUC-SERIE-NUM", f"{ru}-{se}-{nu}"), ("RUC-07-SERIE-NUM", f"{ru}-07-{se}-{nu}"), ("RUC-F7-SERIE-NUM", f"{ru}-F7-{se}-{nu}")):
+                          if pal in ("07", "F7") and forma != "RUC-SERIE-NUM":
+                              continue
+                          res = probar(f"{B}{pal}/{idd}")
+                          if not res.startswith("HTTP 404"):
+                              print(f"   ✅ {pal}/{forma}: {res}")
+                          vistos.add(res.split(":")[0][:12])
+                  print("   (lo demás: «no existe», 404)" if vistos else "")
+                  print("   ¿consultaxml de la misma nota?:", probar(f"https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/consultaxml/{i}"))
+              raise SystemExit(0)
           if os.environ.get("SONDEO_PDF") == "json":   # 🔎 datos de la factura (JSON) por el mismo permiso: ¿responde bien y rápido?
               B = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/comprobantes/"
               pal = {"01": "factura", "07": "notacredito", "08": "notadebito"}
