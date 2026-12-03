@@ -68,6 +68,18 @@ if e.get("MODO") == "validez":   # respuesta cruda de la Consulta Integrada (sol
                     print(f"{variante} · {nombre}: {type(x).__name__}")
     sys.exit(0)
 
+if e.get("MODO") == "ventas":   # columnas y cantidades del registro de VENTAS (nada de datos)
+    import collections as C
+    fl, md = sun.sire(periodo, "venta")
+    print(f"SIRE ventas {periodo}: {len(fl)} filas · modo {md}")
+    if fl:
+        print("Columnas:", " | ".join(fl[0].keys()))
+    print("Por tipo:", dict(C.Counter(S.col(f, r"^tipo cp") for f in fl)))
+    print("Doc. cliente (largo):", dict(C.Counter(len(S.col(f, r"^nro doc identidad")) for f in fl)))
+    vacias = {k: sum(1 for f in fl if str(f.get(k) or "").strip() not in ("", "0", "0.00")) for k in (fl[0].keys() if fl else [])}
+    print("Columnas con datos:", {k: v for k, v in vacias.items() if v})
+    sys.exit(0)
+
 t0 = time.time()
 filas, modo = sun.sire(periodo, "compra")
 print(f"SIRE compras {periodo}: {len(filas)} filas · modo {modo} · {time.time()-t0:.1f}s")
