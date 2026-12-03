@@ -106,19 +106,45 @@ def sondeo_masiva(sol, tk):
     loc = sol.ubicacion(f"{MENU}?action=execute&code={CODIGO_CONSULTA_GRE}") or ""
     pagina = loc.split("?")[0].split("#")[0]
     print(f"\n🔎 Página de consulta: {pagina}")
-    _, html = sol.pedir(loc)
-    srcs = re.findall(r'<script[^>]+src="([^"]+)"', html)
-    print(f"   scripts en la página: {srcs}")
-    base = pagina.rsplit("/", 1)[0] + "/"
-    codigo = ""
-    for sr in srcs:
-        u = sr if sr.startswith("http") else (("https://" + pagina.split("/")[2] + sr) if sr.startswith("/") else base + sr)
+    host = "https://" + pagina.split("/")[2]
+
+    def absoluta(sr, base):
+        sr = sr.split("?")[0]
+        return sr if sr.startswith("http") else (host + sr if sr.startswith("/") else base + sr)
+    # se siguen las páginas (loader → página real → iframes) y se leen sus scripts propios de SUNAT
+    pendientes, vistas, codigo, leidos = [loc], set(), "", set()
+    re_src = re.compile(r"<script[^>]+src=[\"']([^\"']+)[\"']")
+    re_js = re.compile(r"[\"']([^\"'\s]+\.js)(?:\?[^\"']*)?[\"']")
+    re_pag = re.compile(r"(?:<iframe[^>]+src=|location(?:\.href)?\s*=\s*|window\.open\()\s*[\"']([^\"']+\.html?[^\"']*)[\"']")
+    while pendientes and len(vistas) < 8:
+        u = pendientes.pop(0)
+        if u.split("?")[0] in vistas:
+            continue
+        vistas.add(u.split("?")[0])
         try:
-            _, js = sol.pedir(u, intentos=2)
-            codigo += "\n" + js
-            print(f"   leído {u.split('/')[-1]}: {len(js)} caracteres")
+            _, html = sol.pedir(u, intentos=2)
         except Exception as e:
-            print(f"   no se pudo leer {u}: {type(e).__name__}")
+            print(f"   no abrió {u.split('?')[0]}: {type(e).__name__}")
+            continue
+        base = u.split("?")[0].rsplit("/", 1)[0] + "/"
+        limpio = re.sub(r"\s+", " ", re.sub(r"token=[^&\"'\s]+", "token=…", html))
+        print(f"\n   📄 {u.split('?')[0]} ({len(html)} caracteres):\n{limpio[:1500]}")
+        codigo += "\n" + html
+        for sr in re_src.findall(html) + re_js.findall(html):
+            if "ruxitagent" in sr or "jquery" in sr or "jslibs" in sr:
+                continue
+            j = absoluta(sr, base)
+            if j in leidos or len(leidos) > 40:
+                continue
+            leidos.add(j)
+            try:
+                _, js = sol.pedir(j, intentos=2)
+                codigo += "\n" + js
+                print(f"   leído {j.split('/')[-1]}: {len(js)} caracteres")
+            except Exception as e:
+                print(f"   no se pudo leer {j}: {type(e).__name__}")
+        for fr in re_pag.findall(html):
+            pendientes.append(absoluta(fr, base) + ("?" + u.split("?", 1)[1] if "?" in u else ""))
     # direcciones de API
     rutas = sorted(set(re.findall(r"""["'`](/v1/[A-Za-z0-9_/{}\-.$:]+|https://api[^"'`\s]+)["'`]""", codigo)))
     print(f"\n🔗 Direcciones de API en el código ({len(rutas)}):")
