@@ -1,0 +1,71 @@
+# 🧪 PRUEBA APARTE: XML + datos (JSON) de las facturas de COMPRA por la vía «controlcpe» de SUNAT (la de Darwin IA),
+# con credenciales API (client_id/secret del SIRE). NO toca la descarga diaria (sire-cadena-completa.yml) y NO guarda
+# nada: baja a la máquina temporal de GitHub, revisa (ZIP válido, igual al XML que ya teníamos, total JSON = total XML)
+# y deja un resumen solo con cantidades y tiempos. Ver scripts/prueba_xml_json.py.
+name: Prueba XML + JSON (vía rápida, no guarda nada)
+run-name: "Prueba XML + JSON · ${{ inputs.ruc }} · ${{ inputs.periodo }} · ${{ inputs.paralelo }} a la vez"
+on:
+  workflow_dispatch:
+    inputs:
+      ruc:
+        description: "RUC de la empresa (su «environment» con las claves)"
+        required: true
+        default: "20999000202"
+      periodo:
+        description: "Mes AAAAMM (compras)"
+        required: true
+        default: "202611"
+      paralelo:
+        description: "Comprobantes a la vez"
+        required: true
+        default: "8"
+permissions:
+  contents: read
+concurrency:
+  group: prueba-xml-json-${{ inputs.ruc }}
+  cancel-in-progress: false
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/
+            facturas_descargadas/${{ inputs.ruc }}/*/compra/${{ inputs.periodo }}/oficial/*-XML.zip
+          sparse-checkout-cone-mode: false
+
+      - name: Lista de compras del SIRE (vía API, segundos)
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
+          RUC: ${{ inputs.ruc }}
+          P: ${{ inputs.periodo }}
+        run: |
+          set -u
+          W="$RUNNER_TEMP/w"; mkdir -p "$W/sire/$RUC/compra" "$W/sire/$RUC/extraido_compra"
+          python3 "$GITHUB_WORKSPACE/scripts/sire_client.py" --ruc "$SUNAT_RUC" --usuario-sol "$SUNAT_USUARIO" --clave-sol "$SUNAT_CLAVE" \
+            --client-id "$SIRE_CLIENT_ID" --client-secret "$SIRE_CLIENT_SECRET" --periodo "$P" --tipo compra --formato txt \
+            --out-dir "$W/sire/$RUC/compra" > "$W/log.txt" 2>&1 || { grep -E "^(AVISO|SIN_MOV|PENDIENTE|Error)" "$W/log.txt" | head -5; echo "No se pudo bajar la lista del SIRE."; exit 1; }
+          ZIP=$(find "$W/sire/$RUC/compra" -maxdepth 1 -iname '*.zip' | head -1)
+          [ -n "$ZIP" ] && unzip -oq "$ZIP" -d "$W/sire/$RUC/extraido_compra/" || cp "$W/sire/$RUC/compra"/*.txt "$W/sire/$RUC/extraido_compra/" 2>/dev/null || true
+          (cd "$W" && python3 "$GITHUB_WORKSPACE/scripts/sire_convertir.py" compra salida.csv facturas.csv "$RUC" si > /dev/null 2>&1) || true
+          [ -s "$W/facturas.csv" ] || { echo "El SIRE no trae comprobantes de compra en $P."; exit 0; }
+          echo "Lista lista: $(( $(wc -l < "$W/facturas.csv") - 1 )) comprobantes."
+
+      - name: Bajar XML + JSON y revisar
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
+        run: |
+          W="$RUNNER_TEMP/w"
+          [ -s "$W/facturas.csv" ] || { echo "Nada que probar."; exit 0; }
+          python3 "$GITHUB_WORKSPACE/scripts/prueba_xml_json.py" "$W/facturas.csv" "$GITHUB_WORKSPACE/facturas_descargadas/${{ inputs.ruc }}" "${{ inputs.paralelo }}"
