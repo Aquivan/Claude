@@ -739,6 +739,7 @@ function GRE_dir_(el) { if (!el) return ''; return GRE_t_(el, 'AddressLine/Line'
 
 /** Una fila del reporte desde el XML de la guía. */
 function GRE_leerXml_(s, f) {
+  s = String(s).replace(/^\uFEFF?\s*<\?xml[^>]*\?>/, '');   // el texto ya está bien leído: sin la cabecera, el lector no lo vuelve a convertir (tildes)
   var raiz = XmlService.parse(s).getRootElement(), cod = GRE_t_(raiz, 'DespatchAdviceTypeCode');
   var parte = function (ruta) { var p = GRE_x_(raiz, ruta)[0]; return p ? [GRE_t_(p, 'PartyIdentification/ID'), GRE_t_(p, 'PartyLegalEntity/RegistrationName')] : ['', '']; };
   var em = parte('DespatchSupplierParty/Party'), de = parte('DeliveryCustomerParty/Party');
