@@ -100,6 +100,46 @@ def listar(tk, ruc, cod, ini, fin):
     return []
 
 
+def sondeo_masiva(sol, tk):
+    """SONDEO=masiva: lee el código de la página «Consulta de GRE» de SUNAT y lista las direcciones de la API y los textos
+    sobre descargar varias/todas (masiva, zip, lote, seleccionadas). Solo lee código público de SUNAT; no muestra datos."""
+    loc = sol.ubicacion(f"{MENU}?action=execute&code={CODIGO_CONSULTA_GRE}") or ""
+    pagina = loc.split("?")[0].split("#")[0]
+    print(f"\n🔎 Página de consulta: {pagina}")
+    _, html = sol.pedir(loc)
+    srcs = re.findall(r'<script[^>]+src="([^"]+)"', html)
+    print(f"   scripts en la página: {srcs}")
+    base = pagina.rsplit("/", 1)[0] + "/"
+    codigo = ""
+    for sr in srcs:
+        u = sr if sr.startswith("http") else (("https://" + pagina.split("/")[2] + sr) if sr.startswith("/") else base + sr)
+        try:
+            _, js = sol.pedir(u, intentos=2)
+            codigo += "\n" + js
+            print(f"   leído {u.split('/')[-1]}: {len(js)} caracteres")
+        except Exception as e:
+            print(f"   no se pudo leer {u}: {type(e).__name__}")
+    # direcciones de API
+    rutas = sorted(set(re.findall(r"""["'`](/v1/[A-Za-z0-9_/{}\-.$:]+|https://api[^"'`\s]+)["'`]""", codigo)))
+    print(f"\n🔗 Direcciones de API en el código ({len(rutas)}):")
+    for r in rutas:
+        print("   ", r)
+    rest = sorted(set(re.findall(r"REST\d+\s*[:=]\s*[\"'`][^\"'`]+[\"'`]", codigo)))
+    print(f"\n🔗 Constantes REST ({len(rest)}):")
+    for r in rest:
+        print("   ", r[:200])
+    print("\n🔎 Textos sobre descargar varias/todas:")
+    vistos = set()
+    for kw in ("masiv", "Masiv", "zip", "ZIP", "lote", "Lote", "seleccionad", "todos", "Todos", "descargas", "Descargas", "multiple", "zipear", "comprimid"):
+        for m in list(re.finditer(kw, codigo))[:6]:
+            frag = re.sub(r"\s+", " ", codigo[max(0, m.start() - 140): m.end() + 160])
+            clave = frag[100:200]
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            print(f"   [{kw}] …{frag}…")
+
+
 def sondeo(tk, ruc, per):
     """SONDEO=si: (1) por qué falla alguna guía (reintenta y muestra el motivo, sin datos); (2) cuántos días de rango acepta la lista."""
     import datetime as dt
@@ -151,6 +191,8 @@ def main():
     print(f"🔑 Ingreso a SOL sin navegador: {t1 - t0:.1f} s · permiso de guías: {t2 - t1:.1f} s")
     if os.environ.get("SONDEO") == "si":
         return sondeo(tk, ruc, per)
+    if os.environ.get("SONDEO") == "masiva":
+        return sondeo_masiva(sol, tk)
     resumen = []
     for cod, nombre in (("09", "GRE Remitente"), ("31", "GRE Transportista")):
         t3 = time.time()

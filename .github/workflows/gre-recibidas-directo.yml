@@ -19,9 +19,9 @@ on:
         options: [recibidas, emitidas]
         default: recibidas
       sondeo:
-        description: "si = ver por qué falla alguna guía y cuántos días de rango acepta"
+        description: "si = motivo de fallas y rango de días · masiva = buscar descarga de todo junto en la página de SUNAT"
         type: choice
-        options: ["no", "si"]
+        options: ["no", "si", "masiva"]
         default: "no"
       paralelo:
         description: "XML a la vez"
