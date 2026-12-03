@@ -314,10 +314,12 @@ function CPRD_guias_(ruc, periodo, c, dir, o, t0, tope, paso) {
   var hay = CPRD_nombres_(dir.guias), st = { remitente: 0, transportista: 0, xml: 0, ya_estaban: 0, errores: 0 };
   var h = JSON.parse(JSON.stringify(CPRD_NAVEGADOR_)); h.Authorization = 'Bearer ' + tk;
   var todas = [];
-  [['09', 'remitente'], ['31', 'transportista']].forEach(function (t) {
+  // SUNAT acepta como máximo 30 días por consulta (error 2026): el mes va en dos tramos, 1-15 y 16-fin
+  var tramos = [['01', '15'], ['16', ('0' + fin).slice(-2)]];
+  [['09', 'remitente'], ['31', 'transportista']].forEach(function (t) { tramos.forEach(function (tr) {
     for (var pag = 1; pag < 30; pag++) {
-      var q = { numRucEmisor: '', numRucReceptor: ruc, codCpe: t[0], numSerie: '', numCpe: '', fecEmisionIni: a + '-' + mm + '-01',
-        fecEmisionFin: a + '-' + mm + '-' + ('0' + fin).slice(-2), codEstado: '', codSubEstado: '', rangoHoras: '', page: String(pag), per_page: '100', tipBusqueda: '2' };
+      var q = { numRucEmisor: '', numRucReceptor: ruc, codCpe: t[0], numSerie: '', numCpe: '', fecEmisionIni: a + '-' + mm + '-' + tr[0],
+        fecEmisionFin: a + '-' + mm + '-' + tr[1], codEstado: '', codSubEstado: '', rangoHoras: '', page: String(pag), per_page: '100', tipBusqueda: '2' };
       var r = UrlFetchApp.fetch(CPRD_GRE_ + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'),
         { headers: h, muteHttpExceptions: true });
       if (r.getResponseCode() !== 200) { st.errores++; st['lista_' + t[1]] = 'HTTP ' + r.getResponseCode(); break; }
@@ -325,7 +327,7 @@ function CPRD_guias_(ruc, periodo, c, dir, o, t0, tope, paso) {
       items.forEach(function (x) { todas.push(x); st[t[1]]++; });
       if (items.length < 100) break;
     }
-  });
+  }); });
   paso('📋 guías recibidas: ' + st.remitente + ' remitente · ' + st.transportista + ' transportista');
   var faltan = todas.filter(function (x) { var n = x.rucEmisor + '-' + x.codCpe + '-' + x.numSerie + '-' + x.numCpe + '.xml'; if (hay[n]) { st.ya_estaban++; return false; } return true; });
   var lote = Math.max(1, Math.min(o.paralelo || 8, 15));
