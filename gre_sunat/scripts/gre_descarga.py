@@ -75,32 +75,41 @@ def get(url, tk, intentos=3, timeout=60):
 INCOMPLETOS = []   # días que SUNAT no quiso dar (más de 100 en un solo día y serie): se avisan, no detienen el resto
 
 
-def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie=""):
-    """Un tramo de fechas. Si SUNAT dice «más de 100 registros» (2021), lo parte en dos mitades hasta llegar a un día;
-    un día con más de 100 se pide serie por serie (las series que ya se vieron); si aun así no se puede, se salta con aviso."""
+def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie="", horas=""):
+    """Un tramo de fechas. SUNAT no da más de 100 por pedido (error 2021): el tramo se parte en mitades hasta un día; un día
+    se pide por franjas de horas (rangoHoras 1…8, comprobado el 03/12/2026); una franja con más de 100, serie por serie
+    (las ya vistas). Si aun así no se puede, se avisa y se sigue con lo demás."""
     pag = 1
     while pag < 50:
         q = dict(numRucEmisor=ruc if cuales == "emitidas" else "", numRucReceptor=ruc if cuales == "recibidas" else "",
                  codCpe=cod, numSerie=serie, numCpe="", fecEmisionIni=a, fecEmisionFin=b, codEstado="", codSubEstado="",
-                 rangoHoras="", page=str(pag), per_page="100", tipBusqueda=tip)
+                 rangoHoras=horas, page=str(pag), per_page="100", tipBusqueda=tip)
         est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
-        if est == 422 and b'"cod":2021' in cuerpo and a < b:
+        demasiadas = est == 422 and b'"cod":2021' in cuerpo
+        if demasiadas and a < b:
             da, db = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
             medio = da + (db - da) // 2
             _lista_tramo(tk, ruc, cuales, tip, cod, a, medio.isoformat(), todas)
             _lista_tramo(tk, ruc, cuales, tip, cod, (medio + dt.timedelta(days=1)).isoformat(), b, todas)
             return
-        if est == 422 and b'"cod":2021' in cuerpo:
+        if demasiadas and not horas and not serie:
+            for h in range(1, 9):
+                _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, "", str(h))
+            return
+        if demasiadas and not serie:
             series = set()
-            if not serie:
-                yo = ruc if cuales == "emitidas" else None
-                series = {x["numSerie"] for x in todas.values() if x.get("codCpe") == cod and (yo is None or x.get("rucEmisor") == yo)}
-                series = series if cuales == "emitidas" else set()
+            if cuales == "emitidas":
+                series = {x["numSerie"] for x in todas.values() if x.get("codCpe") == cod and str(x.get("rucEmisor")) == ruc}
             for se in sorted(series):
-                _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, se)
-            INCOMPLETOS.append(f"{cuales} {cod} {a}" + (" (por series)" if series else ""))
-            print(f"⚠️ SUNAT da más de 100 guías ({cuales} {cod}) en un solo día {a}" +
-                  (f": se pidió por {len(series)} serie(s); puede faltar alguna serie nueva" if series else ": ese día queda incompleto"))
+                _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, se, horas)
+            if not series:
+                INCOMPLETOS.append(f"{cuales} {cod} {a} franja {horas}")
+            return
+        if demasiadas:
+            INCOMPLETOS.append(f"{cuales} {cod} {a} franja {horas} serie {serie}")
+            print(f"⚠️ más de 100 guías ({cuales} {cod}) el {a} en una misma franja y serie: quedan incompletas", flush=True)
+            return
+        if est == 422 and horas:   # franja que SUNAT no reconoce (p. ej. 7 u 8): no hay más franjas
             return
         if est != 200:
             raise SystemExit(f"SUNAT no dio la lista ({cuales} {cod}, {a} a {b}): {est} {tapar(cuerpo[:200])}")
