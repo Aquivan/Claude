@@ -235,6 +235,22 @@ def main():
     if not tk:
         raise SystemExit("SOL no entregó el permiso de «Consulta de GRE»")
     print(f"::add-mask::{tk}", flush=True)
+    if modo == "horas":   # 🧪 sondeo: ¿SUNAT deja partir un día por horas (rangoHoras)? Solo imprime códigos y cantidades.
+        dia = ini
+        for rh in ("", "1", "2", "3", "4", "5", "6", "01", "00-06", "0-6", "00:00-06:00", "0006", "06", "6", "M", "T", "N"):
+            q = dict(numRucEmisor=ruc, numRucReceptor="", codCpe="09", numSerie="", numCpe="", fecEmisionIni=dia, fecEmisionFin=dia,
+                     codEstado="", codSubEstado="", rangoHoras=rh, page="1", per_page="100", tipBusqueda="2")
+            est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
+            n = len(json.loads(cuerpo).get("items") or []) if est == 200 else 0
+            cod = re.search(rb'"cod"\s*:\s*"?(\d+)', cuerpo or b"")
+            print(f"rangoHoras={rh!r}: HTTP {est} · {n} guías · cod {cod.group(1).decode() if cod else '-'}", flush=True)
+        for ce in ("01", "02", "03", "04", "05", "06", "07", "08"):
+            q = dict(numRucEmisor=ruc, numRucReceptor="", codCpe="09", numSerie="", numCpe="", fecEmisionIni=dia, fecEmisionFin=dia,
+                     codEstado=ce, codSubEstado="", rangoHoras="", page="1", per_page="100", tipBusqueda="2")
+            est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
+            n = len(json.loads(cuerpo).get("items") or []) if est == 200 else 0
+            print(f"codEstado={ce}: HTTP {est} · {n} guías", flush=True)
+        return
     t1 = time.time()
     items = listar(tk, ruc, ini, fin)
     t2 = time.time()
