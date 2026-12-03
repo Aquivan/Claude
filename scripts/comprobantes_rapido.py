@@ -29,13 +29,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 CPE = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
-TIPOS = {"11": ("01", "factura"), "14": ("07", "notacredito"), "16": ("08", "notadebito")}   # tipo de facturas.csv (compras)
+# tipo de facturas.csv (compras) → (código, palabra en controlcpe/comprobantes). «factura» lo usa Darwin IA; «facturanotacredito»
+# lo encontramos el 03/12/2026 (siguiendo el nombre que la consulta del XML da a la nota: «CreditNote»).
+TIPOS = {"11": ("01", "factura"), "14": ("07", "facturanotacredito"), "16": ("08", "facturanotadebito")}
 NOMBRE_TIPO = {"01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA", "07": "NOTA DE CRÉDITO ELECTRÓNICA",
                "08": "NOTA DE DÉBITO ELECTRÓNICA"}
 FOLDER = "application/vnd.google-apps.folder"
 # 🔎 cómo se llama cada nota en controlcpe/comprobantes/{palabra}/{id}: «factura» está confirmado (Darwin IA); para las notas no hay
 # documentación: si la palabra de TIPOS da «no existe», se prueban estas variantes y se recuerda la que funcione.
-VARIANTES_NOTA = ["notacredito", "notaCredito", "nota-credito", "nota_credito", "notadecredito", "notascredito", "credito", "nc", "07", "F7",
+VARIANTES_NOTA = ["facturanotacredito", "facturanotadebito", "boletanotacredito", "boletanotadebito", "notacredito", "notaCredito", "nota-credito", "nota_credito", "notadecredito", "notascredito", "credito", "nc", "07", "F7",
                   "factura", "boleta", "comprobante", "notadebito", "notaDebito", "nota-debito", "debito", "nd", "08", "F8",
                   # 03/12/2026: el nombre que usa el XML de la nota («CreditNote» / «DebitNote»), en sus variantes
                   "CreditNote", "creditnote", "creditNote", "credit-note", "credit_note", "DebitNote", "debitnote", "debitNote", "debit-note",
