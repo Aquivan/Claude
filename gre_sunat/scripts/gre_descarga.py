@@ -72,6 +72,7 @@ def get(url, tk, intentos=4, timeout=60):
     return ultimo, b""
 
 
+PENDIENTES = None   # franjas con más de 100 que esperan a conocer todas las series
 SERIES, CANDADO_SERIES = set(), threading.Lock()   # series propias vistas (para partir un día cargado serie por serie)
 INCOMPLETOS = []   # días que SUNAT no quiso dar (más de 100 en un solo día y serie): se avisan, no detienen el resto
 
@@ -96,6 +97,9 @@ def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie="", horas=""):
         if demasiadas and not horas and not serie:
             for h in range(1, 7):   # SUNAT acepta las franjas 1…6
                 _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, "", str(h))
+            return
+        if demasiadas and not serie and PENDIENTES is not None:   # se deja para el final, cuando ya se conocen todas las series
+            PENDIENTES.append((cuales, tip, cod, a, b, horas, todas))
             return
         if demasiadas and not serie:
             series = set()
@@ -140,10 +144,16 @@ def listar(tk, ruc, ini, fin, a_la_vez=6):
                     _lista_tramo(tk, ruc, cuales, tip, cod, a, b, propias)
         return propias
 
-    todas = {}
+    global PENDIENTES
+    PENDIENTES = []
     with ThreadPoolExecutor(max_workers=max(1, min(a_la_vez, len(meses) or 1))) as ex:
-        for propias in ex.map(un_mes, list(meses.values())):
-            todas.update(propias)
+        resultados = list(ex.map(un_mes, list(meses.values())))
+    pend, PENDIENTES = PENDIENTES, None
+    for cuales, tip, cod, a, b, horas, propias in pend:   # franjas cargadas: serie por serie, con todas las series del año
+        _lista_tramo(tk, ruc, cuales, tip, cod, a, b, propias, "", horas)
+    todas = {}
+    for propias in resultados:
+        todas.update(propias)
     return list(todas.values())
 
 
