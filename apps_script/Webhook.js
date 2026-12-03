@@ -39,6 +39,8 @@ function doPost(e) {
     var body = JSON.parse(e.postData.contents);
     // ⚡ El bot de Telegram/WhatsApp pide el SIRE DIRECTO (sin GitHub, como el menú «Actualizar SIRE directo»): SireDirecto.js
     if (body.accion === 'sdir') return ContentService.createTextOutput(JSON.stringify(SDIR_puente_(body))).setMimeType(ContentService.MimeType.JSON);
+    // 🧾 Comprobantes directo (facturas XML/JSON/PDF + guías recibidas) solo con Apps Script — prueba: ComprobantesDirecto.js
+    if (body.accion === 'cprd') return ContentService.createTextOutput(JSON.stringify(CPRD_puente_(body))).setMimeType(ContentService.MimeType.JSON);
     var secretoEsperado = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
 
     if (!secretoEsperado) {
