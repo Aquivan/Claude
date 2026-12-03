@@ -18,6 +18,11 @@ on:
         type: choice
         options: [recibidas, emitidas]
         default: recibidas
+      sondeo:
+        description: "si = ver por qué falla alguna guía y cuántos días de rango acepta"
+        type: choice
+        options: ["no", "si"]
+        default: "no"
       paralelo:
         description: "XML a la vez"
         required: false
@@ -43,4 +48,5 @@ jobs:
           PERIODO: ${{ inputs.periodo }}
           PARALELO: ${{ inputs.paralelo }}
           CUALES: ${{ inputs.cuales }}
+          SONDEO: ${{ inputs.sondeo }}
         run: python3 gre_sunat/scripts/guias_recibidas_directo.py
