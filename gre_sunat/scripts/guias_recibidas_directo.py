@@ -100,6 +100,40 @@ def listar(tk, ruc, cod, ini, fin):
     return []
 
 
+def sondeo(tk, ruc, per):
+    """SONDEO=si: (1) por qué falla alguna guía (reintenta y muestra el motivo, sin datos); (2) cuántos días de rango acepta la lista."""
+    import datetime as dt
+    a, m = int(per[:4]), int(per[4:])
+    ini, fin = f"{a}-{m:02d}-01", f"{a}-{m:02d}-{calendar.monthrange(a, m)[1]:02d}"
+    tapar = lambda t: re.sub(r"[A-Z0-9]{4}-\d+", "SERIE-NUM", re.sub(r"\d{6,}", "#####", t))  # noqa: E731
+    print("\n🔎 1) Guías que no bajan: motivo")
+    for cod in ("09", "31"):
+        for x in listar(tk, ruc, cod, ini, fin):
+            ide = f"{x.get('rucEmisor')}-{x.get('codCpe')}-{x.get('numSerie')}-{x.get('numCpe')}"
+            est, b = pedir(f"{API}/{ide}/descarga/xml", tk)
+            if est == 200:
+                continue
+            print(f"   {cod}: {est} · estado en la lista: {x.get('desEstado')} / {x.get('desSubEstado')} · CDR: {'sí' if x.get('fecGenCdr') else 'no'} "
+                  f"· por evento: {x.get('cantGreXEvento')}")
+            print(f"      respuesta: {tapar(b[:300].decode('utf-8', 'replace'))}")
+            for ruta in ("pdf", "XML", "cdr", ""):   # otras formas de pedir el mismo documento
+                e2, b2 = pedir(f"{API}/{ide}" + (f"/descarga/{ruta}" if ruta else ""), tk, intentos=1)
+                print(f"      /{ruta or '(detalle)'}: {e2} · {tapar(b2[:160].decode('utf-8', 'replace'))}")
+    print("\n🔎 2) Rango de fechas máximo (guías recibidas remitente, hasta el fin del mes)")
+    f_fin = dt.date(a, m, calendar.monthrange(a, m)[1])
+    for dias in (31, 45, 62, 92, 183, 366, 730):
+        f_ini = f_fin - dt.timedelta(days=dias - 1)
+        q = dict(numRucEmisor="", numRucReceptor=ruc, codCpe="09", numSerie="", numCpe="", fecEmisionIni=str(f_ini),
+                 fecEmisionFin=str(f_fin), codEstado="", codSubEstado="", rangoHoras="", page="1", per_page="100", tipBusqueda="2")
+        t = time.time()
+        est, b = pedir(API + "?" + urllib.parse.urlencode(q), tk, intentos=1)
+        if est == 200:
+            d = json.loads(b)
+            print(f"   {dias:>4} días: OK · {(d.get('paginacion') or {}).get('totalRegistros')} guías · {time.time() - t:.1f} s")
+        else:
+            print(f"   {dias:>4} días: {est} · {tapar(b[:250].decode('utf-8', 'replace'))}")
+
+
 def main():
     ruc, usuario, clave = (os.environ.get(k, "") for k in ("SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"))
     per = os.environ.get("PERIODO") or time.strftime("%Y%m")
@@ -115,6 +149,8 @@ def main():
     if not tk:
         sys.exit("No salió el permiso de Consulta de GRE (¿cambió el código de menú?)")
     print(f"🔑 Ingreso a SOL sin navegador: {t1 - t0:.1f} s · permiso de guías: {t2 - t1:.1f} s")
+    if os.environ.get("SONDEO") == "si":
+        return sondeo(tk, ruc, per)
     resumen = []
     for cod, nombre in (("09", "GRE Remitente"), ("31", "GRE Transportista")):
         t3 = time.time()
