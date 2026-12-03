@@ -103,6 +103,33 @@ jobs:
                   return "sin respuesta (" + type(e).__name__ + ")", time.time() - t
           # 🔎 ¿y el PDF / CDR por el mismo servicio? (02/12/2026) — se sondean las direcciones posibles y se muestra solo QUÉ
           # devuelve cada una (código, tipo de archivo, tamaño, nombres de campos), nunca su contenido.
+          if os.environ.get("SONDEO_PDF") == "json":   # 🔎 datos de la factura (JSON) por el mismo permiso: ¿responde bien y rápido?
+              B = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/comprobantes/"
+              pal = {"01": "factura", "07": "notacredito", "08": "notadebito"}
+              lista = [i for i in ids if i.split("-")[1] == "01"]
+              print(f"Facturas (tipo 01) para probar: {len(lista)}")
+              def datos(i):
+                  ru, tp, se, nu = i.split("-"); t = time.time()
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(f"{B}{pal[tp]}/{ru}-{se}-{nu}", headers={"Authorization": "Bearer " + TK, "User-Agent": UA}), timeout=60) as r:
+                          d = json.loads(r.read())
+                      return ("ok con ítems" if d.get("detalleComprobanteBean") else "ok sin ítems"), time.time() - t
+                  except urllib.error.HTTPError as e:
+                      c = e.read()[:300].decode("utf-8", "replace"); m = re.search(r'"codError"\s*:\s*"(\d+)"', c)
+                      return f"HTTP {e.code}" + (f" (codError {m.group(1)})" if m else ""), time.time() - t
+                  except Exception as e:
+                      return "sin respuesta (" + type(e).__name__ + ")", time.time() - t
+              usados = 0
+              for nivel, n in ((1, 5), (5, 30), (8, 40), (12, 40)):
+                  lote = lista[usados:usados + n] or lista[:n]; usados += n
+                  t0 = time.time()
+                  with ThreadPoolExecutor(max_workers=nivel) as ex:
+                      res = list(ex.map(datos, lote))
+                  cuenta = {}
+                  for r in res: cuenta[r[0]] = cuenta.get(r[0], 0) + 1
+                  print(f"{nivel:>3} a la vez · {len(lote):>3} pedidos · {time.time()-t0:5.1f} s · {cuenta}")
+                  time.sleep(5)
+              raise SystemExit(0)
           if os.environ.get("SONDEO_PDF") == "si":
               def ver(url, tk):
                   t = time.time()
