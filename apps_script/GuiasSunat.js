@@ -925,8 +925,10 @@ function GRE_puente_(b) {
     });
     GRE_encolar_(Object.keys(tocados).concat(GRE_aniosDe_(String(b.ini), String(b.fin))).filter(function (a, i, l) { return l.indexOf(a) === i; })
       .map(function (a) { return { tipo: 'reporte', ruc: ruc, anio: a }; }));
-    var r = GRE_trabajar(200000);
-    var ok = (b.resultados || []).filter(function (x) { return x.estado === 'ok'; }).length, mal = (b.resultados || []).filter(function (x) { return x.estado === 'error'; }).length;
+    if (b.ultimo === false) return { ok: true, reporte: 'sigue', s: Math.round((Date.now() - t0) / 1000) };   // parte intermedia: solo se anota
+    var r = GRE_trabajar(150000);   // lo que no alcance sigue solo en 1 minuto
+    var ok = b.okTotal != null ? b.okTotal : (b.resultados || []).filter(function (x) { return x.estado === 'ok'; }).length;
+    var mal = b.malTotal != null ? b.malTotal : (b.resultados || []).filter(function (x) { return x.estado === 'error'; }).length;
     GRE_ultima_('✅ ' + (GRE_nombre_(ruc) || ruc) + ' · ' + b.ini + ' a ' + b.fin + ' (GitHub): ' + (b.total || 0) + ' guías en SUNAT · ' + ok + ' archivos nuevos' + (mal ? ' · ⏳ ' + mal + ' por reintentar' : ' · nada pendiente'));
     return { ok: true, reporte: r && r.quedan ? 'sigue solo' : 'al día', s: Math.round((Date.now() - t0) / 1000) };
   }
