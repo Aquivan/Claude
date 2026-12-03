@@ -1,7 +1,7 @@
 """📒 Comprobantes SUNAT · Pro — robot de GitHub (motor rápido). Lo pide la hoja con una LLAVE de un solo uso.
 
 Por empresa y mes:
-  1. Lista del SIRE (compras).
+  1. Lista del SIRE (compras y/o ventas, según lo pedido).
   2. XML + datos (JSON) de cada comprobante, muchos a la vez (lo que ya está en Drive no se vuelve a pedir a SUNAT).
   3. PDF armado con esos datos (cp_pdf.py).
   4. Validez en SUNAT (Consulta Integrada) y padrón SSCO.
@@ -133,16 +133,23 @@ def subir(padre, nombre, datos, mime, existente=None):
 
 
 # ============================================================================================ un mes
-def un_mes(sun, ini, periodo, ssco):
+def un_mes(sun, ini, periodo, ssco, libro="compra"):
+    """libro: compra | venta. En ventas el emisor es la propia empresa: XML, datos y validez se piden con su RUC."""
     t0 = time.time()
     op = ini["opciones"]
-    filas, modo = sun.sire(periodo, "compra")
-    regs = [M.de_sire(f, periodo) for f in filas]
+    venta = libro == "venta"
+    filas, modo = sun.sire(periodo, libro)
+    regs = [M.de_sire(f, periodo, libro, E["RUC"]) for f in filas]
+    for r in regs:
+        r["emisor_nombre"] = ini.get("empresa") or ""
     st = {"total": len(regs), "modo": modo, "xml": 0, "json": 0, "pdf": 0, "ya": 0, "sin_xml": 0, "sin_json": 0, "no_electronico": 0,
           "errores": 0, "validados": 0}
-    log(f"  📋 SIRE {periodo}: {len(regs)} comprobantes ({modo}) · {time.time() - t0:.0f}s")
+    nom = "ventas" if venta else "compras"
+    log(f"  📋 SIRE {nom} {periodo}: {len(regs)} comprobantes ({modo}) · {time.time() - t0:.0f}s")
     anio, mes = periodo[:4], int(periodo[4:])
     c_anio = carpeta(anio, ini["c_empresa"])
+    if venta:   # ventas en su propia subcarpeta «Ventas» del año (las compras siguen como estaban)
+        c_anio = carpeta("Ventas", c_anio)
     c_mes = carpeta(f"{mes:02d} · {MESES[mes]}", c_anio)
     c_dat = carpeta("_datos", c_mes)
     hay, hay_d = listar(c_mes), listar(c_dat)
@@ -151,7 +158,7 @@ def un_mes(sun, ini, periodo, ssco):
         base = r["clave"]
         res = {"xml": "", "pdf": "", "json": ""}
         try:
-            if r["tipo"] not in S.TIPOS_CPE or len(r["ruc"]) != 11:
+            if r["tipo"] not in S.TIPOS_CPE or len(r["emisor"]) != 11:
                 r["obs"].append("sin XML: tipo no electrónico en SUNAT")
                 return "no_electronico", res
             # datos (JSON): de Drive si ya están; si no, de SUNAT
@@ -163,7 +170,7 @@ def un_mes(sun, ini, periodo, ssco):
                     dj_raw = None
             nuevo_json = False
             if dj_raw is None:
-                dj_raw = sun.datos(r["ruc"], r["tipo"], r["serie"], r["numero"])
+                dj_raw = sun.datos(r["emisor"], r["tipo"], r["serie"], r["numero"])
                 nuevo_json = dj_raw is not None
             xb = None
             if hay.get(base + ".xml") and not op.get("rehacer"):
@@ -173,7 +180,7 @@ def un_mes(sun, ini, periodo, ssco):
                     xb = None
             nuevo_xml = False
             if xb is None:
-                xb = sun.xml(r["ruc"], r["tipo"], r["serie"], r["numero"])
+                xb = sun.xml(r["emisor"], r["tipo"], r["serie"], r["numero"])
                 nuevo_xml = xb is not None
             dj = M.de_json(dj_raw) if dj_raw else None
             dx = None
@@ -225,16 +232,16 @@ def un_mes(sun, ini, periodo, ssco):
             st["pdf"] += bool(res["pdf"]) and estado != "ya"
             st["sin_xml"] += "SUNAT no tiene el XML" in r["obs"]
             st["sin_json"] += "SUNAT no tiene los datos (JSON)" in r["obs"]
-    log(f"  ⬇ archivos {periodo}: XML nuevos {st['xml']} · JSON nuevos {st['json']} · PDF armados {st['pdf']} · ya estaban {st['ya']} · "
+    log(f"  ⬇ archivos {nom} {periodo}: XML nuevos {st['xml']} · JSON nuevos {st['json']} · PDF armados {st['pdf']} · ya estaban {st['ya']} · "
         f"sin XML {st['sin_xml']} · no electrónicos {st['no_electronico']} · errores {st['errores']} · {time.time() - t0:.0f}s")
 
     # validez (Consulta Integrada) y SSCO
     if op.get("validar", True) and sun.validez_cred:
         def val(r):
-            if r["tipo"] not in ("01", "03", "04", "07", "08") or len(r["ruc"]) != 11:
+            if r["tipo"] not in ("01", "03", "04", "07", "08") or len(r["emisor"]) != 11:
                 return None
             try:
-                return sun.validar(r["ruc"], r["tipo"], r["serie"], r["numero"], M.dmy(r["fecha"]), abs(r["total"]))
+                return sun.validar(r["emisor"], r["tipo"], r["serie"], r["numero"], M.dmy(r["fecha"]), abs(r["total"]))
             except Exception:  # noqa: BLE001
                 return None
         with ThreadPoolExecutor(8) as ex:
@@ -246,17 +253,18 @@ def un_mes(sun, ini, periodo, ssco):
                 st["validados"] += 1
             elif v and v.get("error"):
                 r["validez"] = {"cp": "E", "obs": v["error"], "fecha": time.strftime("%Y-%m-%d")}
-        log(f"  ✔ validez {periodo}: {st['validados']} de {len(regs)} · {time.time() - t0:.0f}s")
+        log(f"  ✔ validez {nom} {periodo}: {st['validados']} de {len(regs)} · {time.time() - t0:.0f}s")
     for r in regs:
-        if ssco and r["ruc"] in ssco:
+        r.pop("emisor_nombre", None)
+        if not venta and ssco and r["ruc"] in ssco:   # SSCO solo importa en compras (proveedores)
             r["ssco"] = ssco[r["ruc"]]
 
-    paquete = {"v": 1, "ruc": E["RUC"], "periodo": periodo, "libro": "compra", "modo": modo, "motor": "GitHub",
-               "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco), "comprobantes": regs}
+    paquete = {"v": 1, "ruc": E["RUC"], "periodo": periodo, "libro": libro, "modo": modo, "motor": "GitHub",
+               "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco) and not venta, "comprobantes": regs}
     fid = subir(c_dat, "_paquete.json", json.dumps(paquete, ensure_ascii=False).encode("utf-8"), "application/json",
                 listar(c_dat).get("_paquete.json"))
-    r = hoja({"accion": "mes", "ruc": E["RUC"], "periodo": periodo, "paquete": fid, "resumen": st})
-    log(f"  📊 hoja {periodo}: {r.get('texto', 'ok')} · {time.time() - t0:.0f}s")
+    r = hoja({"accion": "mes", "ruc": E["RUC"], "periodo": periodo, "libro": libro, "paquete": fid, "resumen": st})
+    log(f"  📊 hoja {nom} {periodo}: {r.get('texto', 'ok')} · {time.time() - t0:.0f}s")
     return st
 
 
@@ -297,24 +305,26 @@ def main():
             log(f"⚠️ padrón SSCO no disponible ({type(e).__name__})")
     fallos = 0
     total = {"total": 0}
+    libros = [x for x in (ini["opciones"].get("libros") or ["compra"]) if x in ("compra", "venta")] or ["compra"]
     for periodo in ini["periodos"]:
-        log(f"########## {periodo} ##########")
-        try:
-            st = un_mes(sun, ini, periodo, ssco)
-            total["total"] += st["total"]
-        except Exception as e:  # noqa: BLE001
-            fallos += 1
-            msg = str(e)
-            for k in ("SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE", "SIRE_CLIENT_ID", "SIRE_CLIENT_SECRET"):
-                if E.get(k):
-                    msg = msg.replace(E[k], "***")
-            log(f"  ❌ {periodo}: {msg[:200]}")
+        for libro in libros:
+            log(f"########## {periodo} · {'ventas' if libro == 'venta' else 'compras'} ##########")
             try:
-                hoja({"accion": "error", "ruc": ruc, "periodo": periodo, "error": msg[:300]})
-            except Exception:  # noqa: BLE001
-                pass
+                st = un_mes(sun, ini, periodo, ssco, libro)
+                total["total"] += st["total"]
+            except Exception as e:  # noqa: BLE001
+                fallos += 1
+                msg = str(e)
+                for k in ("SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE", "SIRE_CLIENT_ID", "SIRE_CLIENT_SECRET"):
+                    if E.get(k):
+                        msg = msg.replace(E[k], "***")
+                log(f"  ❌ {periodo}: {msg[:200]}")
+                try:
+                    hoja({"accion": "error", "ruc": ruc, "periodo": periodo, "libro": libro, "error": msg[:300]})
+                except Exception:  # noqa: BLE001
+                    pass
     hoja({"accion": "fin", "ruc": ruc, "fallos": fallos})
-    log(f"✅ listo: {total['total']} comprobantes en {len(ini['periodos'])} mes(es), {fallos} mes(es) con error")
+    log(f"✅ listo: {total['total']} comprobantes en {len(ini['periodos'])} mes(es) × {len(libros)} libro(s), {fallos} con error")
     return 1 if fallos else 0
 
 

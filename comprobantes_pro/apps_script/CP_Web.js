@@ -74,13 +74,13 @@ function doPost(e) {
       try {
         var paq = JSON.parse(DriveApp.getFileById(d.paquete).getBlob().getDataAsString('UTF-8'));
         var r = CP_escribirMes_(paq);
-        CP_log_('🚀 GitHub · ' + paq.periodo, CP_empresa_(ruc).nombre, r.texto + ' · ' + CP_resumenTxt_(d.resumen));
+        CP_log_('🚀 GitHub · ' + (CP_lib_(paq.libro) === 'venta' ? 'ventas ' : 'compras ') + paq.periodo, CP_empresa_(ruc).nombre, r.texto + ' · ' + CP_resumenTxt_(d.resumen));
         return salida({ ok: true, texto: r.texto });
       } finally { lock.releaseLock(); }
     }
     if (d.accion === 'error') {
-      CP_log_('❌ GitHub · ' + d.periodo, CP_empresa_(ruc).nombre, String(d.error || '').slice(0, 300));
-      CP_estadoError_(ruc, d.periodo, String(d.error || '').slice(0, 200));
+      CP_log_('❌ GitHub · ' + (CP_lib_(d.libro) === 'venta' ? 'ventas ' : 'compras ') + d.periodo, CP_empresa_(ruc).nombre, String(d.error || '').slice(0, 300));
+      CP_estadoError_(ruc, d.periodo, String(d.error || '').slice(0, 200), d.libro);
       return salida({ ok: true });
     }
     if (d.accion === 'fin') {

@@ -12,13 +12,13 @@ function CP_menuDescargar() {
 function CP_dlgDatos() {
   var c = CP_cfg_(), per = CP_mesAtras_(1);
   return { empresas: CP_empresas_(false).map(function (e) { return { ruc: e.ruc, nombre: e.nombre, activa: e.activa, cred: !!CP_cred_(e.ruc) }; }),
-    desde: per.slice(0, 4) + '-' + per.slice(4), hasta: per.slice(0, 4) + '-' + per.slice(4), motor: c.motor, xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar };
+    desde: per.slice(0, 4) + '-' + per.slice(4), hasta: per.slice(0, 4) + '-' + per.slice(4), motor: c.motor, libros: c.libros, xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar };
 }
 
 function CP_dlgPedir(o) {
   var per = CP_periodos_(String(o.desde).replace('-', ''), String(o.hasta || o.desde).replace('-', ''));
   var op = o.opciones || {};
-  CP_guardarCfg_({ motor: o.motor, xml: !!op.xml, json: !!op.json, pdf: !!op.pdf, validar: !!op.validar });
+  CP_guardarCfg_({ motor: o.motor, xml: !!op.xml, json: !!op.json, pdf: !!op.pdf, validar: !!op.validar, libros: op.libros || ['compra'] });
   return CP_lanzar_({ rucs: o.rucs, periodos: per, opciones: op, motor: o.motor });
 }
 
@@ -45,25 +45,27 @@ function CP_menuMesAnterior() {
   var ui = SpreadsheetApp.getUi(), c = CP_cfg_(), rucs = CP_empresas_(true).map(function (e) { return e.ruc; }), per = CP_mesAtras_(1);
   if (ui.alert('⚡ Mes anterior', 'Descargar ' + per.slice(4) + '/' + per.slice(0, 4) + ' de ' + rucs.length + ' empresa(s) activa(s) con el motor ' +
     (c.motor === 'hoja' ? '⚙️ Apps Script' : '🚀 GitHub') + '?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
-  ui.alert(CP_lanzar_({ rucs: rucs, periodos: [per], opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar }, motor: c.motor }));
+  ui.alert(CP_lanzar_({ rucs: rucs, periodos: [per], opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar, libros: c.libros }, motor: c.motor }));
 }
 
 /** Vuelve a pedir los meses del año del panel que tienen algo por completar (o con error). */
 function CP_menuCompletar() {
   var ui = SpreadsheetApp.getUi(), c = CP_cfg_(), est = CP_estados_();
   var anio = String(CP_ss_().getSheetByName(CP_.H_PANEL) ? CP_ss_().getSheetByName(CP_.H_PANEL).getRange('C2').getValue() : '') || CP_mesAtras_(1).slice(0, 4);
-  var porEmp = {};
+  var porEmp = {};   // ruc|libro → meses
   Object.keys(est).forEach(function (k) {
     var x = est[k];
     if (String(x[2]).slice(0, 4) !== anio) return;
-    if ((+x[5] || 0) > 0 || String(x[19] || '')) (porEmp[x[1]] = porEmp[x[1]] || []).push(String(x[2]));
+    var g = x[1] + '|' + (CP_estEsVenta_(k) ? 'venta' : 'compra');
+    if ((+x[5] || 0) > 0 || String(x[19] || '')) (porEmp[g] = porEmp[g] || []).push(String(x[2]));
   });
-  var rucs = Object.keys(porEmp);
-  if (!rucs.length) { ui.alert('✅ En ' + anio + ' no hay nada por completar.'); return; }
+  var grupos = Object.keys(porEmp);
+  if (!grupos.length) { ui.alert('✅ En ' + anio + ' no hay nada por completar.'); return; }
   var txt = [];
-  rucs.forEach(function (r) {
-    var per = porEmp[r].sort();
-    txt.push(CP_lanzar_({ rucs: [r], periodos: CP_periodos_(per[0], per[per.length - 1]), opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar }, motor: c.motor }).split('\n')[0]);
+  grupos.forEach(function (g) {
+    var per = porEmp[g].sort(), p = g.split('|');
+    txt.push((p[1] === 'venta' ? '💰 ' : '🛒 ') + CP_lanzar_({ rucs: [p[0]], periodos: CP_periodos_(per[0], per[per.length - 1]),
+      opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar, libros: [p[1]] }, motor: c.motor }).split('\n')[0]);
   });
   ui.alert('🔁 Completar ' + anio, txt.join('\n'), ui.ButtonSet.OK);
 }
@@ -73,13 +75,13 @@ function CP_menuCompletar() {
 function CP_elegirLibro_(titulo) {
   var ui = SpreadsheetApp.getUi(), emp = CP_empresas_(false);
   var lista = emp.map(function (e, i) { return (i + 1) + '. ' + e.nombre; }).join('\n');
-  var r = ui.prompt(titulo, 'Escriba el número de la empresa y el año, por ejemplo «2 2026»:\n\n' + lista, ui.ButtonSet.OK_CANCEL);
+  var r = ui.prompt(titulo, 'Escriba el número de la empresa y el año, por ejemplo «2 2026» (compras) o «2 2026 v» (ventas):\n\n' + lista, ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return null;
-  var m = r.getResponseText().match(/(\d+)\s+(20\d{2})/);
-  if (!m || !emp[+m[1] - 1]) { ui.alert('No entendí. Ejemplo: 2 2026'); return null; }
-  var e = emp[+m[1] - 1], libro = CP_libro_(e.ruc, m[2], false);
-  if (!libro) { ui.alert('Aún no hay libro de ' + e.nombre + ' en ' + m[2] + '.'); return null; }
-  return { e: e, anio: m[2], libro: libro };
+  var m = r.getResponseText().match(/(\d+)\s+(20\d{2})\s*(v)?/i);
+  if (!m || !emp[+m[1] - 1]) { ui.alert('No entendí. Ejemplo: 2 2026  ·  ventas: 2 2026 v'); return null; }
+  var lib = m[3] ? 'venta' : 'compra', e = emp[+m[1] - 1], libro = CP_libro_(e.ruc, m[2], false, lib);
+  if (!libro) { ui.alert('Aún no hay libro de ' + (lib === 'venta' ? 'ventas' : 'compras') + ' de ' + e.nombre + ' en ' + m[2] + '.'); return null; }
+  return { e: e, anio: m[2], libro: libro, lib: lib };
 }
 
 function CP_abrirUrl_(url, texto) {
@@ -107,7 +109,7 @@ function CP_menuRevalidar() {
   if (!/^\d{6}$/.test(per)) { ui.alert('Escriba el mes como AAAAMM.'); return; }
   var c = CP_cfg_();
   ui.alert(CP_lanzar_({ rucs: CP_empresas_(true).map(function (e) { return e.ruc; }), periodos: [per],
-    opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true }, motor: c.motor }));
+    opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true, libros: c.libros }, motor: c.motor }));
 }
 
 /** Baja el padrón SSCO de SUNAT y marca de nuevo la columna ⚠ SSCO de todos los libros (sin volver a bajar comprobantes). */
@@ -115,7 +117,7 @@ function CP_menuSsco() {
   var ss = CP_ss_();
   ss.toast('Bajando la lista SSCO de SUNAT…', CP_.TITULO, 10);
   var lista = CP_sscoBajar_(), n = 0, marcados = 0, est = CP_estados_(), libros = {};
-  Object.keys(est).forEach(function (k) { if (est[k][17]) libros[est[k][1] + '|' + String(est[k][2]).slice(0, 4)] = 1; });
+  Object.keys(est).forEach(function (k) { if (est[k][17] && !CP_estEsVenta_(k)) libros[est[k][1] + '|' + String(est[k][2]).slice(0, 4)] = 1; });   // SSCO: solo compras
   Object.keys(libros).forEach(function (k) {
     var p = k.split('|'), libro = CP_libro_(p[0], p[1], false);
     if (!libro) return;
@@ -207,7 +209,7 @@ function CP_diario() {
   var rucs = CP_empresas_(true).map(function (e) { return e.ruc; });
   if (!rucs.length) return;
   var hasta = Utilities.formatDate(new Date(), CP_.ZONA, 'yyyyMM'), desde = CP_mesAtras_(c.autoMeses);
-  var t = CP_lanzar_({ rucs: rucs, periodos: CP_periodos_(desde, hasta), opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar }, motor: c.motor, respaldo: true });
+  var t = CP_lanzar_({ rucs: rucs, periodos: CP_periodos_(desde, hasta), opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar, libros: c.libros }, motor: c.motor, respaldo: true });
   CP_log_('⏰ Automático', rucs.length + ' empresa(s)', t.split('\n')[0]);
 }
 
@@ -226,17 +228,18 @@ function CP_menuEstado() {
 /** ↩️ Deshacer un mes: muestra lo que se va a borrar y pide confirmación (carpeta a la papelera 30 días + filas del libro). */
 function CP_menuDeshacer() {
   var ui = SpreadsheetApp.getUi(), emp = CP_empresas_(false);
-  var r = ui.prompt('↩️ Deshacer un mes', 'Número de empresa y mes AAAAMM, por ejemplo «2 202611»:\n\n' + emp.map(function (e, i) { return (i + 1) + '. ' + e.nombre; }).join('\n'), ui.ButtonSet.OK_CANCEL);
+  var r = ui.prompt('↩️ Deshacer un mes', 'Número de empresa y mes AAAAMM, por ejemplo «2 202611» (compras) o «2 202611 v» (ventas):\n\n' + emp.map(function (e, i) { return (i + 1) + '. ' + e.nombre; }).join('\n'), ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return;
-  var m = r.getResponseText().match(/(\d+)\s+(20\d{4})/);
-  if (!m || !emp[+m[1] - 1]) { ui.alert('No entendí. Ejemplo: 2 202611'); return; }
+  var m = r.getResponseText().match(/(\d+)\s+(20\d{4})\s*(v)?/i);
+  if (!m || !emp[+m[1] - 1]) { ui.alert('No entendí. Ejemplo: 2 202611  ·  ventas: 2 202611 v'); return; }
+  var lib = m[3] ? 'venta' : 'compra', nomLib = lib === 'venta' ? 'VENTAS' : 'COMPRAS';
   var e = emp[+m[1] - 1], per = m[2], anio = per.slice(0, 4), mesTxt = ('0' + (+per.slice(4))).slice(-2) + ' · ' + CP_.MESES[+per.slice(4)];
-  var carpAnio = CP_carpetaEmpresa_(e.ruc).getFoldersByName(anio), carp = carpAnio.hasNext() ? carpAnio.next().getFoldersByName(mesTxt) : null;
+  var cAnio = CP_carpetaLibro_(e.ruc, anio, lib, false), carp = cAnio ? cAnio.getFoldersByName(mesTxt) : null;
   carp = carp && carp.hasNext() ? carp.next() : null;
   var nArch = 0;
   if (carp) { var it = carp.getFiles(); while (it.hasNext()) { it.next(); nArch++; } }
-  var libro = CP_libro_(e.ruc, anio, false);
-  if (ui.alert('↩️ Confirmar', 'Se hará lo siguiente con ' + e.nombre + ' · ' + per + ':\n\n• Carpeta «' + mesTxt + '» (' + nArch + ' archivo(s) + _datos) → a la PAPELERA de Drive (se puede recuperar 30 días).\n' +
+  var libro = CP_libro_(e.ruc, anio, false, lib);
+  if (ui.alert('↩️ Confirmar', 'Se hará lo siguiente con ' + e.nombre + ' · ' + nomLib + ' ' + per + ':\n\n• Carpeta «' + mesTxt + '» (' + nArch + ' archivo(s) + _datos) → a la PAPELERA de Drive (se puede recuperar 30 días).\n' +
     '• Filas de ese mes en el libro «' + (libro ? libro.getName() : '—') + '» → se quitan y se rehacen los resúmenes.\n\n¿Continuar?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
   if (carp) carp.setTrashed(true);
   if (libro) {
@@ -247,11 +250,11 @@ function CP_menuDeshacer() {
     CP_volcar_(h, quedan, CP_COLS_.length);
     var hp = libro.getSheetByName('📦 Productos');
     CP_volcar_(hp, CP_leer_(hp, CP_PCOLS_.length).filter(function (f) { return String(f[15]) !== perTxt; }), CP_PCOLS_.length, CP_PCOLS_);
-    CP_rehacerLibro_(e.ruc, anio);
+    CP_rehacerLibro_(e.ruc, anio, lib);
   }
-  var he = CP_hojaEst_(), fila = CP_estadoFila_(he, e.ruc + '|' + per);
+  var he = CP_hojaEst_(), fila = CP_estadoFila_(he, CP_estClave_(e.ruc, per, lib));
   if (fila) he.deleteRow(fila);
-  CP_log_('↩️ Deshacer ' + per, e.nombre, nArch + ' archivo(s) a la papelera; filas quitadas del libro');
+  CP_log_('↩️ Deshacer ' + nomLib.toLowerCase() + ' ' + per, e.nombre, nArch + ' archivo(s) a la papelera; filas quitadas del libro');
   CP_panel_();
   ui.alert('↩️ Listo.');
 }

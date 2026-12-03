@@ -1,5 +1,6 @@
 /**
- * 📒 Comprobantes Pro — CP_Libro.js: el libro de cada empresa y año («📊 Compras AAAA · Empresa», en su carpeta del año).
+ * 📒 Comprobantes Pro — CP_Libro.js: el libro de cada empresa y año: «📊 Compras AAAA · Empresa» (en la carpeta del año) y
+ * «📊 Ventas AAAA · Empresa» (en la subcarpeta «Ventas» del año). Mismas pestañas; en ventas la columna es «Cliente».
  *
  *   📋 Resumen        un renglón por mes: cantidades, base, IGV, total, notas, detracciones, observados, SSCO.
  *   🧾 Comprobantes   un renglón por comprobante; 📦 Productos en UNA celda (separados con ┃ y en colores; al pasar el mouse,
@@ -40,18 +41,39 @@ var CP_DOMI_ = { '00': '', '09': 'domicilio pendiente', '11': 'domicilio por ver
 
 /* ============================================================ el libro */
 
-function CP_libro_(ruc, anio, crear) {
-  var k = 'CP_LIBRO_' + ruc + '_' + anio, id = CP_prop_(k);
+/** Libro que se está armando (compra | venta): cambia los títulos «Proveedor» ↔ «Cliente» de las pestañas de análisis. */
+var CP_VENTA_ = false;
+function CP_lib_(l) { return l === 'venta' ? 'venta' : 'compra'; }
+function CP_quien_() { return CP_VENTA_ ? 'Cliente' : 'Proveedor'; }
+
+/** Carpeta del año (compras) o su subcarpeta «Ventas». */
+function CP_carpetaLibro_(ruc, anio, lib, crear) {
+  var emp = CP_carpetaEmpresa_(ruc), c;
+  if (crear) c = CP_sub_(emp, String(anio));
+  else { var it = emp.getFoldersByName(String(anio)); c = it.hasNext() ? it.next() : null; }
+  if (!c || CP_lib_(lib) !== 'venta') return c;
+  if (crear) return CP_sub_(c, 'Ventas');
+  var iv = c.getFoldersByName('Ventas');
+  return iv.hasNext() ? iv.next() : null;
+}
+
+function CP_libro_(ruc, anio, crear, lib) {
+  var venta = CP_lib_(lib) === 'venta';
+  var k = (venta ? 'CP_LIBROV_' : 'CP_LIBRO_') + ruc + '_' + anio, id = CP_prop_(k);
   if (id) { try { var ss = SpreadsheetApp.openById(id); if (!DriveApp.getFileById(id).isTrashed()) return ss; } catch (e) {} }
   if (!crear) return null;
-  var nombre = '📊 Compras ' + anio + ' · ' + (CP_empresa_(ruc).nombre || ruc);
-  var carpeta = CP_sub_(CP_carpetaEmpresa_(ruc), String(anio));
+  var nombre = (venta ? '📊 Ventas ' : '📊 Compras ') + anio + ' · ' + (CP_empresa_(ruc).nombre || ruc);
+  var carpeta = CP_carpetaLibro_(ruc, anio, lib, true);
   var it = carpeta.getFilesByName(nombre);
   var libro = it.hasNext() ? SpreadsheetApp.open(it.next()) : null;
   if (!libro) {
     libro = SpreadsheetApp.create(nombre);
     DriveApp.getFileById(libro.getId()).moveTo(carpeta);
     CP_prepararLibro_(libro);
+    if (venta) {
+      libro.getSheetByName('🧾 Comprobantes').getRange(1, CP_C_['Proveedor'] + 1).setValue('Cliente');
+      libro.getSheetByName('📦 Productos').getRange(1, 5).setValue('Cliente');
+    }
   }
   CP_props_().setProperty(k, libro.getId());
   return libro;
@@ -91,8 +113,9 @@ function CP_hojaDatos_(h, cols) {
 
 /** paq: {ruc, periodo, comprobantes:[…], ssco_revisado, motor} → reemplaza ese mes en el libro y rehace todo. */
 function CP_escribirMes_(paq) {
-  var t0 = Date.now(), ruc = paq.ruc, periodo = String(paq.periodo), anio = periodo.slice(0, 4);
-  var libro = CP_libro_(ruc, anio, true);
+  var t0 = Date.now(), ruc = paq.ruc, periodo = String(paq.periodo), anio = periodo.slice(0, 4), lib = CP_lib_(paq.libro);
+  CP_VENTA_ = lib === 'venta';
+  var libro = CP_libro_(ruc, anio, true, lib);
   var per = periodo.slice(0, 4) + '-' + periodo.slice(4);
   var regs = (paq.comprobantes || []).slice().sort(function (a, b) { return (a.fecha + a.serie + ('000000000' + a.numero).slice(-9)) < (b.fecha + b.serie + ('000000000' + b.numero).slice(-9)) ? -1 : 1; });
 
@@ -102,7 +125,7 @@ function CP_escribirMes_(paq) {
   var nuevas = regs.map(function (r) { return CP_fila_(r, per, paq); });
   var todas = viejas.concat(nuevas).sort(CP_orden_);
   CP_reponerLinks_(todas);
-  CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1));
+  CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1, lib));
   CP_volcar_(h, todas, nc);
   CP_productosCelda_(h, todas);
 
@@ -126,13 +149,13 @@ function CP_escribirMes_(paq) {
   CP_notas_(libro, todas);
   CP_detracciones_(libro, todas);
   var res = CP_resumen_(libro, todas, anio);
-  CP_estadoGuardar_(ruc, periodo, res[periodo] || {}, paq.motor || '', libro.getId(), paq.carpeta || '');
+  CP_estadoGuardar_(ruc, periodo, res[periodo] || {}, paq.motor || '', libro.getId(), paq.carpeta || '', lib);
   // notas de este mes que modifican comprobantes del año anterior → se rehace ese libro (su «Neto» y «Detracción neta»)
   var claves = {};
   todas.forEach(function (f) { claves[String(f[CP_C_['Clave']])] = 1; });
   var tardias = nuevas.some(function (f) { var k = String(f[CP_C_['Clave modificado']] || ''); return k && !claves[k]; });
-  if (tardias) { try { CP_rehacerLibro_(ruc, +anio - 1); } catch (e) { console.warn('libro anterior: ' + e.message); } }
-  return { texto: regs.length + ' comprobante(s) · ' + pn.length + ' producto(s) · ' + Math.round((Date.now() - t0) / 1000) + ' s' };
+  if (tardias) { try { CP_rehacerLibro_(ruc, +anio - 1, lib); } catch (e) { console.warn('libro anterior: ' + e.message); } }
+  return { texto: (CP_VENTA_ ? 'ventas: ' : 'compras: ') + regs.length + ' comprobante(s) · ' + pn.length + ' producto(s) · ' + Math.round((Date.now() - t0) / 1000) + ' s' };
 }
 
 function CP_leer_(h, nc) {
@@ -219,18 +242,20 @@ function CP_derivados_(filas, extra) {
 }
 
 /** Notas (07/08) de otro libro de la misma empresa (para las notas de enero que modifican facturas de diciembre). */
-function CP_notasDe_(ruc, anio) {
-  var l = CP_libro_(ruc, String(anio), false);
+function CP_notasDe_(ruc, anio, lib) {
+  var l = CP_libro_(ruc, String(anio), false, lib);
   if (!l) return [];
   return CP_leer_(l.getSheetByName('🧾 Comprobantes'), CP_COLS_.length).filter(function (f) { return /^0[78]/.test(String(f[CP_C_['Tipo']])); });
 }
 
 /** Rehace un libro completo (derivados y pestañas de análisis) sin bajar nada: tras notas tardías, o desde el menú. */
-function CP_rehacerLibro_(ruc, anio) {
-  var libro = CP_libro_(ruc, String(anio), false);
+function CP_rehacerLibro_(ruc, anio, lib) {
+  lib = CP_lib_(lib);
+  CP_VENTA_ = lib === 'venta';
+  var libro = CP_libro_(ruc, String(anio), false, lib);
   if (!libro) return null;
   var h = libro.getSheetByName('🧾 Comprobantes'), todas = CP_leer_(h, CP_COLS_.length).sort(CP_orden_);
-  CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1));
+  CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1, lib));
   CP_reponerLinks_(todas);
   CP_volcar_(h, todas, CP_COLS_.length);
   CP_productosCelda_(h, todas);
@@ -239,7 +264,7 @@ function CP_rehacerLibro_(ruc, anio) {
   CP_notas_(libro, todas);
   CP_detracciones_(libro, todas);
   var res = CP_resumen_(libro, todas, String(anio));
-  Object.keys(res).forEach(function (p) { CP_estadoGuardar_(ruc, p, res[p], '', libro.getId(), ''); });
+  Object.keys(res).forEach(function (p) { CP_estadoGuardar_(ruc, p, res[p], '', libro.getId(), '', lib); });
   return libro;
 }
 
@@ -340,7 +365,9 @@ function CP_porProducto_(libro, prod) {
     return [x.desc, x.um, Math.round(x.cant * 1000) / 1000, Math.round(x.val * 100) / 100, x.cant ? Math.round(x.val / x.cant * 100) / 100 : '',
       x.pu, x.n, Object.keys(x.prov).length, x.uprov, x.ult || '', x.prim || ''];
   }).sort(function (a, b) { return b[3] - a[3]; });
-  CP_tabla_(libro, '🏷 Por producto', ['Producto', 'U.M.', 'Cantidad', 'Valor S/ (sin IGV)', 'Precio prom. S/', 'Último P. unit.', 'Compras', 'Proveedores', 'Último proveedor', 'Última compra', 'Primera compra'],
+  var v = CP_VENTA_;
+  CP_tabla_(libro, '🏷 Por producto', ['Producto', 'U.M.', 'Cantidad', 'Valor S/ (sin IGV)', 'Precio prom. S/', 'Último P. unit.', v ? 'Ventas' : 'Compras', v ? 'Clientes' : 'Proveedores',
+    v ? 'Último cliente' : 'Último proveedor', v ? 'Última venta' : 'Última compra', v ? 'Primera venta' : 'Primera compra'],
     [360, 80, 90, 120, 100, 100, 70, 84, 240, 92, 92], filas, ['', '', '#,##0.###', M, '#,##0.00', '#,##0.00##', '0', '0', '', 'dd/mm/yyyy', 'dd/mm/yyyy']);
 }
 
@@ -353,7 +380,7 @@ function CP_notas_(libro, filas) {
     return [f[C['Fecha']], f[C['Tipo']], f[C['Serie-N°']], f[C['RUC']], f[C['Proveedor']], f[C['Motivo']], f[C['Doc. modificado']], f[C['Total S/']],
       o ? o[C['Total S/']] : '', o ? o[C['Neto S/']] : '', o ? '✅ en este libro' : f[C['Clave modificado']] ? '⚠ no está en este año' : '—', f[C['Período']]];
   });
-  CP_tabla_(libro, '🔻 Notas', ['Fecha', 'Tipo', 'Serie-N°', 'RUC', 'Proveedor', 'Motivo', 'Doc. modificado', 'Nota S/', 'Doc. original S/', 'Neto del doc. S/', '¿Encontrado?', 'Período'],
+  CP_tabla_(libro, '🔻 Notas', ['Fecha', 'Tipo', 'Serie-N°', 'RUC', CP_quien_(), 'Motivo', 'Doc. modificado', 'Nota S/', 'Doc. original S/', 'Neto del doc. S/', '¿Encontrado?', 'Período'],
     [82, 92, 104, 96, 240, 240, 130, 100, 110, 110, 150, 64], out, ['dd/mm/yyyy', '', '', '@', '', '', '', M, M, M, '', '@']);
 }
 
@@ -365,7 +392,7 @@ function CP_detracciones_(libro, filas) {
     return [f[C['Fecha']], f[C['Serie-N°']], f[C['RUC']], f[C['Proveedor']], f[C['Detracción (bien)']], f[C['Det. %']], f[C['Total S/']],
       det || '', f[C['N/C aplicadas S/']], f[C['Neto S/']], neta, neta !== '' && det ? Math.round((neta - det) * 100) / 100 : '', f[C['Período']]];
   });
-  CP_tabla_(libro, '🏦 Detracciones', ['Fecha', 'Serie-N°', 'RUC', 'Proveedor', 'Bien / servicio', '%', 'Total S/', 'Detracción (comprobante) S/', 'N/C aplicadas S/', 'Neto S/', 'Detracción neta S/', 'Diferencia S/', 'Período'],
+  CP_tabla_(libro, '🏦 Detracciones', ['Fecha', 'Serie-N°', 'RUC', CP_quien_(), 'Bien / servicio', '%', 'Total S/', 'Detracción (comprobante) S/', 'N/C aplicadas S/', 'Neto S/', 'Detracción neta S/', 'Diferencia S/', 'Período'],
     [82, 104, 96, 240, 220, 50, 100, 150, 110, 100, 120, 100, 64], out, ['dd/mm/yyyy', '', '@', '', '', '0.0#', M, M, M, M, '#,##0', M, '@']);
 }
 
