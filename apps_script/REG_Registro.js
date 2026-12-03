@@ -43,7 +43,7 @@ function REG_anotar_(sistema, evento, segundos, detalle) {
 // el código que pregunta «¿ya hay uno programado?» creería que sí y el proceso no volvería a programarse (pasó en
 // Vouchers: un PDF largo esperaba la vuelta de 10 min en vez de seguir al minuto). Si Google ya lo borró, no pasa nada.
 // Ninguno de estos procesos tiene además un disparador que se repite (lo revisa scripts/registro_tecnico.py).
-var REG_UNA_VEZ_ = ["LVER_continuar", "LVER_diferida", "actualizarPanelSegundoPlano", "continuarColaLiquidaciones", "procesarColaWebhook", "reintentarSirePendientes", "repararEnlacesSegundoPlano", "seguimientoAutomatico"];
+var REG_UNA_VEZ_ = ["GRE_seguir", "LVER_continuar", "LVER_diferida", "actualizarPanelSegundoPlano", "continuarColaLiquidaciones", "procesarColaWebhook", "reintentarSirePendientes", "repararEnlacesSegundoPlano", "seguimientoAutomatico"];
 
 function REG_disparadorUsado_(e) {
   try {

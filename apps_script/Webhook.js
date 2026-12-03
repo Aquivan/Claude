@@ -41,6 +41,7 @@ function doPost(e) {
     if (body.accion === 'sdir') return ContentService.createTextOutput(JSON.stringify(SDIR_puente_(body))).setMimeType(ContentService.MimeType.JSON);
     // 🧾 Comprobantes directo (facturas XML/JSON/PDF + guías recibidas) solo con Apps Script — prueba: ComprobantesDirecto.js
     if (body.accion === 'cprd') return ContentService.createTextOutput(JSON.stringify(CPRD_puente_(body))).setMimeType(ContentService.MimeType.JSON);
+    if (body.accion === 'gre') return ContentService.createTextOutput(JSON.stringify(GRE_puente_(body))).setMimeType(ContentService.MimeType.JSON);
     var secretoEsperado = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
 
     if (!secretoEsperado) {

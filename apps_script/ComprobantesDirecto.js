@@ -262,50 +262,8 @@ function CPRD_html_(d) {
 
 /* ------------------------------------------------ guías de remisión recibidas (SOL sin navegador) */
 
-/** Cookies a mano (UrlFetchApp no las guarda): por dominio. */
-function CPRD_sol_() {
-  var jar = {};
-  var host = function (u) { return String(u).replace(/^https?:\/\//, '').split('/')[0]; };
-  var guardar = function (u, r) {
-    var h = r.getAllHeaders()['Set-Cookie'] || r.getAllHeaders()['set-cookie'];
-    if (!h) return;
-    (Array.isArray(h) ? h : [h]).forEach(function (c) {
-      var kv = String(c).split(';')[0], i = kv.indexOf('='), dom = (String(c).match(/domain=\.?([^;]+)/i) || [])[1] || host(u);
-      if (i > 0) { jar[dom] = jar[dom] || {}; jar[dom][kv.slice(0, i).trim()] = kv.slice(i + 1); }
-    });
-  };
-  var cookies = function (u) {
-    var h = host(u), out = [];
-    Object.keys(jar).forEach(function (d) { if (h === d || h.slice(-(d.length + 1)) === '.' + d) Object.keys(jar[d]).forEach(function (k) { out.push(k + '=' + jar[d][k]); }); });
-    return out.join('; ');
-  };
-  var pedir = function (u, payload, seguir) {   // → respuesta final (sigue redirecciones a mano, guardando cookies)
-    for (var i = 0; i < 8; i++) {
-      var op = { method: payload ? 'post' : 'get', followRedirects: false, muteHttpExceptions: true, headers: { Cookie: cookies(u), 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36' } };
-      if (payload) op.payload = payload;
-      var r = UrlFetchApp.fetch(u, op);
-      guardar(u, r);
-      var loc = r.getAllHeaders()['Location'] || r.getAllHeaders()['location'];
-      if (!(r.getResponseCode() >= 300 && r.getResponseCode() < 400 && loc) || seguir === false) return r;
-      u = /^https?:/.test(loc) ? loc : 'https://' + host(u) + loc; payload = null;
-    }
-    return r;
-  };
-  return { pedir: pedir };
-}
-
-function CPRD_tokenGre_(ruc, c) {
-  var s = CPRD_sol_(), S = CPRD_SOL_;
-  s.pedir(S.sec + '/loginMenuSol?lang=es-PE&showDni=true&showLanguages=false&originalUrl=' + S.orig + '&state=' + S.state);
-  var r = s.pedir(S.sec + '/j_security_check', { tipo: '2', dni: '', custom_ruc: ruc, j_username: SDIR_usuario_(ruc, c.u), j_password: c.c,
-    captcha: '', originalUrl: S.orig, state: S.state });
-  if (String(r.getContentText()).indexOf('Men') < 0) throw new Error('SOL no aceptó el ingreso (usuario o clave SOL)');
-  s.pedir(S.menu, { action: 'prevApp' });
-  var r2 = s.pedir(S.menu + '?action=execute&code=' + S.gre, null, false);
-  var loc = String(r2.getAllHeaders()['Location'] || r2.getAllHeaders()['location'] || ''), m = loc.match(/token=([^&]+)/);
-  if (!m) throw new Error('SOL no entregó el permiso de «Consulta de GRE»');
-  return decodeURIComponent(m[1]);
-}
+/** El ingreso a SOL y el permiso de guías viven en GuiasSunat.js (🚚 Guías SUNAT). */
+function CPRD_tokenGre_(ruc, c) { return GRE_tokenSol_(ruc, c); }
 
 function CPRD_guias_(ruc, periodo, c, dir, o, t0, tope, paso) {
   var tk = CPRD_tokenGre_(ruc, c);

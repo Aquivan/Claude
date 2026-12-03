@@ -1,0 +1,106 @@
+# 🚚 Guías de remisión SUNAT (motor GitHub). Lo pide la hoja SIRE (menú 🚚 Guías SUNAT, o su descarga diaria).
+# Por empresa: lista de SUNAT → la hoja anota y dice qué falta → baja XML y PDF oficial → los sube a Drive → la hoja
+# arma el reporte. No guarda nada en el repositorio. El registro no muestra RUC, series, números ni permisos.
+name: Guías SUNAT - descargar (XML + PDF a Drive)
+run-name: "Guías SUNAT · ${{ inputs.modo }} · ${{ inputs.desde }} a ${{ inputs.hasta }}"
+on:
+  workflow_dispatch:
+    inputs:
+      empresa:
+        description: "RUC de una empresa, o 'todas' (las activas de empresas.json)"
+        required: true
+        default: "todas"
+      desde:
+        description: "Desde (AAAA-MM-DD; vacío = hace 15 días)"
+        required: false
+        default: ""
+      hasta:
+        description: "Hasta (AAAA-MM-DD; vacío = hoy)"
+        required: false
+        default: ""
+      modo:
+        description: "dias / mes = bajar · verificar = solo revisar cuáles pasaron a Baja"
+        type: choice
+        options: [dias, mes, verificar]
+        default: dias
+      paralelo:
+        description: "Descargas a la vez (si SUNAT frena, se baja sola a la mitad)"
+        required: false
+        default: "20"
+permissions:
+  contents: read
+concurrency:
+  group: gre-descarga-${{ inputs.empresa }}
+  cancel-in-progress: false
+jobs:
+  empresas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lista: ${{ steps.e.outputs.lista }}
+      una: ${{ steps.una.outputs.una }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: empresas.json
+          sparse-checkout-cone-mode: false
+      - id: una
+        env:
+          CLAVES: ${{ secrets.SUNAT_CLAVES }}
+        run: if [ -n "$CLAVES" ]; then echo "una=true" >> "$GITHUB_OUTPUT"; else echo "una=false" >> "$GITHUB_OUTPUT"; fi
+      - id: e
+        env:
+          EMPRESA: ${{ inputs.empresa }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          sel = os.environ["EMPRESA"].strip()
+          emp = [e for e in json.load(open("empresas.json"))["empresas"] if e.get("activo")]
+          print("lista=" + json.dumps([e["ruc"] for e in emp] if sel.lower() == "todas" else [sel]))
+          PY
+
+  descargar:
+    needs: empresas
+    if: needs.empresas.outputs.lista != '[]' && needs.empresas.outputs.una != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        ruc: ${{ fromJson(needs.empresas.outputs.lista) }}
+    environment: ${{ matrix.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar guías y subirlas a Drive
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          HOJA_URL: ${{ secrets.SHEET_WEBHOOK_URL || secrets.SHEETS_WEBHOOK_URL }}
+          HOJA_SECRETO: ${{ secrets.SHEET_WEBHOOK_SECRET || secrets.SHEETS_WEBHOOK_SECRET }}
+          DESDE: ${{ inputs.desde }}
+          HASTA: ${{ inputs.hasta }}
+          MODO: ${{ inputs.modo }}
+          PARALELO: ${{ inputs.paralelo }}
+        run: python3 gre_sunat/scripts/gre_descarga.py
+
+  descargar-todas:
+    name: descargar (todas)
+    needs: empresas
+    if: needs.empresas.outputs.lista != '[]' && needs.empresas.outputs.una == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar guías de todas las empresas y subirlas a Drive
+        env:
+          SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
+          LISTA: ${{ needs.empresas.outputs.lista }}
+          HOJA_URL: ${{ secrets.SHEET_WEBHOOK_URL || secrets.SHEETS_WEBHOOK_URL }}
+          HOJA_SECRETO: ${{ secrets.SHEET_WEBHOOK_SECRET || secrets.SHEETS_WEBHOOK_SECRET }}
+          DESDE: ${{ inputs.desde }}
+          HASTA: ${{ inputs.hasta }}
+          MODO: ${{ inputs.modo }}
+          PARALELO: ${{ inputs.paralelo }}
+        run: python3 scripts/por_empresa.py --rucs "$LISTA" --minutos 30 -- python3 gre_sunat/scripts/gre_descarga.py
