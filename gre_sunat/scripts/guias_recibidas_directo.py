@@ -118,7 +118,7 @@ def sondeo(tk, ruc, per):
             print(f"      respuesta: {tapar(b[:300].decode('utf-8', 'replace'))}")
             for ruta in ("pdf", "XML", "cdr", ""):   # otras formas de pedir el mismo documento
                 e2, b2 = pedir(f"{API}/{ide}" + (f"/descarga/{ruta}" if ruta else ""), tk, intentos=1)
-                print(f"      /{ruta or '(detalle)'}: {e2} · {tapar(b2[:160].decode('utf-8', 'replace'))}")
+                print(f"      /{ruta or '(detalle)'}: {e2}")   # solo el código: el contenido trae serie y número
     print("\n🔎 2) Rango de fechas máximo (guías recibidas remitente, hasta el fin del mes)")
     f_fin = dt.date(a, m, calendar.monthrange(a, m)[1])
     for dias in (31, 45, 62, 92, 183, 366, 730):
@@ -154,7 +154,8 @@ def main():
     resumen = []
     for cod, nombre in (("09", "GRE Remitente"), ("31", "GRE Transportista")):
         t3 = time.time()
-        filas = listar(tk, ruc, cod, ini, fin)
+        # SUNAT acepta como máximo 30 días por consulta (error 2026): el mes va en dos tramos
+        filas = listar(tk, ruc, cod, ini, f"{a}-{m:02d}-15") + listar(tk, ruc, cod, f"{a}-{m:02d}-16", fin)
         t4 = time.time()
         print(f"\n📋 {nombre} {CUALES} en {per}: {len(filas)} (lista en {t4 - t3:.1f} s)")
         if filas:
