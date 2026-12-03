@@ -61,8 +61,16 @@ function llamarGeminiSolo_(base64, mimeType, esPDF, totalPaginasLote, opc) {
   const ESPERAS = opc.sinEsperas ? ((Date.now() - INICIO_EJECUCION_) < 200000 ? [15000] : []) : [15000, 30000];
 
   if (!modelos.length) throw new Error('API_SATURADA');   // todos saturados hace poco y hay respaldo: directo al respaldo
+  let intentos = 0;
   for (let vuelta = 0; vuelta <= ESPERAS.length; vuelta++) {
     for (let m = 0; m < modelos.length; m++) {
+      // ⏱ Gemini saturado puede tardar 60-90 s en contestar CADA intento: pasados 3 min 20 s de esta ejecución no se prueba
+      // otro modelo (antes se encadenaban 3-4 esperas y Google cortaba la ejecución a los 6 min sin guardar el avance).
+      // Se pasa al lector de respaldo o se guarda lo hecho y sigue en la próxima vuelta.
+      if (intentos++ > 0 && (Date.now() - INICIO_EJECUCION_) > 200000) {
+        Logger.log('⏱ Sin tiempo para otro intento con Gemini en esta ejecución: se pasa al respaldo o sigue en la próxima vuelta.');
+        throw new Error('API_SATURADA');
+      }
       const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
                   modelos[m] + ':generateContent?key=' + CFG.API_KEY;
       let tPet = Date.now();
@@ -76,7 +84,7 @@ function llamarGeminiSolo_(base64, mimeType, esPDF, totalPaginasLote, opc) {
       // 🔁 «Saturado» (5xx) que llegó RÁPIDO (< 10 s): muchas veces dura segundos. Se espera 8 s y se intenta UNA vez más
       // el mismo modelo antes de pasar al siguiente (o a NVIDIA). No con «sin cupo» (429: no vuelve en segundos), ni si
       // Google ya hizo esperar mucho, ni si a esta ejecución le queda poco tiempo.
-      if (code >= 500 && segPet < 10 && (Date.now() - INICIO_EJECUCION_) < 250000) {
+      if (code >= 500 && segPet < 10 && (Date.now() - INICIO_EJECUCION_) < 200000) {
         Logger.log('Modelo ' + modelos[m] + ': HTTP ' + code + ' en ' + segPet + ' s. Se espera 8 s y se intenta una vez más.');
         const tEsp = Date.now();
         Utilities.sleep(8000);
@@ -101,6 +109,7 @@ function llamarGeminiSolo_(base64, mimeType, esPDF, totalPaginasLote, opc) {
       }
       throw new Error('GEMINI_HTTP_' + code + ': ' + resp.getContentText().substring(0, 200));
     }
+    if (vuelta < ESPERAS.length && (Date.now() - INICIO_EJECUCION_) > 200000) break;   // ⏱ no esperar si ya no queda tiempo
     if (vuelta < ESPERAS.length) {
       Logger.log('Todos los modelos ocupados. Esperando ' + (ESPERAS[vuelta] / 1000) + 's...');
       Utilities.sleep(ESPERAS[vuelta]);
