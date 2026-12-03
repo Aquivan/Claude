@@ -435,7 +435,7 @@ function GRE_tramos_(ini, fin) {
 function GRE_listarTodo_(tk, ruc, ini, fin) {
   var todas = {}, h = GRE_cab_(tk);
   GRE_tramos_(ini, fin).forEach(function (tr) {
-    [['emitidas', '1'], ['recibidas', '2']].forEach(function (s) {
+    [['emitidas', '2'], ['recibidas', '2']].forEach(function (s) {
       ['09', '31'].forEach(function (cod) {
         for (var pag = 1; pag < 50; pag++) {
           var q = { numRucEmisor: s[0] === 'emitidas' ? ruc : '', numRucReceptor: s[0] === 'recibidas' ? ruc : '', codCpe: cod, numSerie: '', numCpe: '',
@@ -652,8 +652,8 @@ function GRE_bajarPendientes_(tk, t, lim) {
           var b = Utilities.base64Decode(JSON.parse(r.getContentText())[p.tip] || ''), bien = false;
           if (p.tip === 'xml') {
             var s = Utilities.newBlob(b).getDataAsString('UTF-8'), num = p.clave.split('-').slice(2).join('-').replace(/-0*(\d+)$/, '-$1');
-            var id = (s.match(/<cbc:ID>([^<]+)<\/cbc:ID>/) || [])[1] || '';
-            bien = /DespatchAdvice/.test(s.slice(0, 800)) && id.replace(/-0*(\d+)$/, '-$1') === num;
+            var ides = (s.match(/<(?:\w+:)?ID(?:\s[^>]*)?>[^<]+<\//g) || []).map(function (x) { return x.replace(/^<[^>]+>|<\/$/g, '').trim().replace(/-0*(\d+)$/, '-$1').toUpperCase(); });
+            bien = /DespatchAdvice/.test(s) && ides.indexOf(num.toUpperCase()) >= 0;
             if (!bien) motivo = 'el XML no corresponde a la guía';
           } else {
             bien = b.length > 100 && b[0] === 37 && b[1] === 80 && b[2] === 68 && b[3] === 70;   // %PDF
