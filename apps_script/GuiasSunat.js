@@ -239,7 +239,7 @@ function GRE_arrancar_(o, avisar) {
       githubFetch_(cfg, '/repos/' + cfg.GITHUB_OWNER + '/' + cfg.GITHUB_REPO + '/actions/workflows/' + c.workflow + '/dispatches', { method: 'post',
         payload: { ref: cfg.GITHUB_BRANCH, inputs: { empresa: o.ruc || 'todas', desde: rango.ini, hasta: rango.fin, modo: o.modo, paralelo: String(c.paralelo) } } });
       GRE_ultima_('▶️ Pedido a GitHub: ' + (o.ruc || 'todas') + ' · ' + rango.ini + ' a ' + rango.fin);
-      if (avisar) GRE_ui_().alert('Guías SUNAT', 'Listo: GitHub ya está bajando las guías (' + rango.ini + ' a ' + rango.fin + ').\nEn unos minutos quedan en Drive y en el reporte de cada empresa.\n(Menú → «Ver cómo va»)', GRE_ui_().ButtonSet.OK);
+      if (avisar) SpreadsheetApp.getActive().toast('GitHub ya está bajando las guías (' + rango.ini + ' a ' + rango.fin + '). En unos minutos quedan en Drive y en el reporte. Menú → «Ver cómo va».', '🚚 Guías SUNAT', 15);
       return;
     } catch (e) {
       GRE_ultima_('⚠️ GitHub no respondió (' + String(e.message).slice(0, 120) + '): se baja con la hoja.');
@@ -288,16 +288,23 @@ function GRE_verificarSemanal() {
 function GRE_cola_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('GRE_COLA') || '[]'); } catch (e) { return []; } }
 function GRE_guardarCola_(q) { PropertiesService.getScriptProperties().setProperty('GRE_COLA', JSON.stringify(q)); }
 
+/** Deja trabajos para el trabajador SIN esperar el candado (cada pedido en su propia llave: nada se pisa aunque
+ *  otra corrida esté trabajando). El trabajador los junta a la cola al empezar. */
 function GRE_encolar_(trabajos) {
-  var l = LockService.getScriptLock(); l.waitLock(20000);
-  try {
-    var q = GRE_cola_();
-    trabajos.forEach(function (t) {
-      var k = JSON.stringify(t);
-      if (!q.some(function (x) { return JSON.stringify(x) === k; })) q.push(t);
-    });
-    GRE_guardarCola_(q);
-  } finally { l.releaseLock(); }
+  if (!trabajos || !trabajos.length) return;
+  PropertiesService.getScriptProperties().setProperty('GRE_ENC_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), JSON.stringify(trabajos));
+  try { GRE_seguirEn1Min_(); } catch (e) {}
+}
+
+function GRE_juntarEncolados_(q) {
+  var p = PropertiesService.getScriptProperties(), todo = p.getProperties();
+  Object.keys(todo).filter(function (k) { return k.indexOf('GRE_ENC_') === 0; }).sort().forEach(function (k) {
+    try {
+      JSON.parse(todo[k]).forEach(function (t) { var j = JSON.stringify(t); if (!q.some(function (x) { return JSON.stringify(x) === j; })) q.push(t); });
+    } catch (e) {}
+    p.deleteProperty(k);
+  });
+  return q;
 }
 
 /** Trabaja la cola ~4.5 min; si queda algo, se programa para seguir en 1 minuto. */
@@ -306,7 +313,8 @@ function GRE_trabajar(tope) {
   if (!l.tryLock(1000)) return { ocupado: true };
   var t0 = Date.now(), lim = t0 + (tope || GRE_TOPE_MS_), hechos = [];
   try {
-    var q = GRE_cola_();
+    var q = GRE_juntarEncolados_(GRE_cola_());
+    GRE_guardarCola_(q);
     while (q.length && Date.now() < lim - 20000) {
       var t = q[0], r;
       try { r = GRE_hacer_(t, lim); } catch (e) { r = { listo: true, texto: '❌ ' + (t.ruc || '') + ': ' + String(e.message || e).replace(/\b\d{12,}\b/g, '…').slice(0, 200) }; }
@@ -615,7 +623,8 @@ function GRE_pendientes_(ruc, t) {
       if (!enRango && !t.reintentar) return;
       [['xml', 12], ['pdf', 13]].forEach(function (p) {
         var v = String(f[p[1]]);
-        if (v === '⏳' || /^❌/.test(v) || (v === '' && enRango)) out.push({ a: a, ctl: ctl, ss: ss, i: i, tip: p[0], clave: f[0] });
+        var reservado = /^🔄/.test(v) && f[16] instanceof Date && Date.now() - f[16].getTime() < 20 * 60000;   // otra corrida lo está bajando
+        if ((v === '⏳' || /^❌/.test(v) || /^🔄/.test(v) || (v === '' && enRango)) && !reservado) out.push({ a: a, ctl: ctl, ss: ss, i: i, tip: p[0], clave: f[0] });
       });
     });
   });
@@ -865,6 +874,7 @@ function GRE_puente_(b) {
       var nombres = GRE_nombresCache_(car), ya = nombres[p.clave + '.' + p.tip];
       if (ya && ya.getSize() > 0) { f[p.tip === 'xml' ? 12 : 13] = '✅'; f[p.tip === 'xml' ? 18 : 19] = ya.getUrl(); ctls[p.a] = p.ctl; return; }
       out.push({ clave: p.clave, tip: p.tip, carpeta: car.getId() });
+      f[p.tip === 'xml' ? 12 : 13] = '🔄 bajando'; f[16] = new Date(); ctls[p.a] = p.ctl;   // reservado: otra corrida a la vez no lo repite
     });
     Object.keys(ctls).forEach(function (a) { GRE_guardarControl_(ctls[a]); });
     return { ok: true, pedidos: out, drive: ScriptApp.getOAuthToken(), novedades: reg.novedades.length, s: Math.round((Date.now() - t0) / 1000) };
