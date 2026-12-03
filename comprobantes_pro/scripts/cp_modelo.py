@@ -87,25 +87,36 @@ def _c(f, *pat):
     return ""
 
 
-def de_sire(f, periodo):
-    """Fila del TXT del SIRE (compras) → registro base."""
+def de_sire(f, periodo, libro="compra", ruc_propio=""):
+    """Fila del TXT del SIRE (compras o ventas) → registro base. En ventas el emisor es la propia empresa y
+    «ruc»/«nombre» son del cliente; en compras el emisor es el proveedor (ruc). r["emisor"] = quien emite."""
+    venta = libro == "venta"
     t = tipo2(_c(f, r"^tipo cp"))
     serie, numero = _c(f, r"^serie del cdp", r"^serie"), numero_limpio(_c(f, r"^nro cp o doc", r"^nro cp"))
     ruc = re.sub(r"\D", "", _c(f, r"^nro doc identidad"))
-    base = sum(num(_c(f, p)) or 0 for p in (r"^bi gravado dg$", r"^bi gravado dgng", r"^bi gravado dng"))
-    igv = sum(num(_c(f, p)) or 0 for p in (r"^igv / ipm dg$", r"^igv / ipm dgng", r"^igv / ipm dng"))
+    if venta:
+        base = (num(_c(f, r"^bi gravada$")) or 0) + (num(_c(f, r"^bi grav ivap")) or 0) - abs(num(_c(f, r"^dscto bi")) or 0)
+        igv = (num(_c(f, r"^igv / ipm$")) or 0) + (num(_c(f, r"^ivap$")) or 0) - abs(num(_c(f, r"^dscto igv")) or 0)
+        nograv = sum(num(_c(f, p)) or 0 for p in (r"^valor facturado export", r"^mto exonerado", r"^mto inafecto"))
+    else:
+        base = sum(num(_c(f, p)) or 0 for p in (r"^bi gravado dg$", r"^bi gravado dgng", r"^bi gravado dng"))
+        igv = sum(num(_c(f, p)) or 0 for p in (r"^igv / ipm dg$", r"^igv / ipm dgng", r"^igv / ipm dng"))
+        nograv = num(_c(f, r"^valor adq")) or 0
     otros = sum(num(_c(f, p)) or 0 for p in (r"^isc$", r"^icbper", r"^otros trib"))
     total = num(_c(f, r"^total cp")) or 0
     moneda = (_c(f, r"^moneda") or "PEN").upper()
     tc = num(_c(f, r"^tipo de cambio")) or (1.0 if moneda == "PEN" else None)
     signo = -1 if t == "07" and total > 0 else 1   # la nota de crédito resta
+    if t == "07" and total < 0:   # ventas: SUNAT ya trae la nota en negativo; se dejan las partes con el mismo signo
+        base, igv, nograv, otros = -abs(base), -abs(igv), -abs(nograv), -abs(otros)
+    emisor = ruc_propio if venta else ruc
     r = {
-        "clave": clave(ruc, t, serie, numero), "periodo": periodo, "fecha": iso(_c(f, r"^fecha de emisi")),
-        "vence": iso(_c(f, r"^fecha vcto")), "tipo": t, "serie": serie, "numero": numero, "ruc": ruc,
-        "nombre": _c(f, r"^apellidos nombres/"), "moneda": moneda, "tc": tc,
-        "base": round(signo * base, 2), "igv": round(signo * igv, 2), "nograv": round(signo * (num(_c(f, r"^valor adq")) or 0), 2),
+        "clave": clave(emisor, t, serie, numero), "periodo": periodo, "fecha": iso(_c(f, r"^fecha de emisi")),
+        "vence": iso(_c(f, r"^fecha vcto")), "tipo": t, "serie": serie, "numero": numero, "ruc": ruc, "emisor": emisor,
+        "libro": libro, "nombre": _c(f, r"^apellidos nombres/"), "moneda": moneda, "tc": tc,
+        "base": round(signo * base, 2), "igv": round(signo * igv, 2), "nograv": round(signo * nograv, 2),
         "otros": round(signo * otros, 2), "total": round(signo * total, 2),
-        "det_marca": _c(f, r"^detrac").upper() == "D", "est_sire": _c(f, r"^est\. comp"), "car": _c(f, r"^car sunat"),
+        "det_marca": (not venta) and _c(f, r"^detrac").upper() == "D", "est_sire": _c(f, r"^est\. comp"), "car": _c(f, r"^car sunat"),
         "mod": None, "productos": [], "obs": [],
     }
     r["total_pen"] = round(r["total"] * (tc or 1), 2) if moneda != "PEN" else r["total"]
@@ -114,7 +125,7 @@ def de_sire(f, periodo):
         if ms or mn:
             r["mod"] = {"tipo": tipo2(_c(f, r"^tipo cp modificado")), "serie": ms, "numero": mn,
                         "fecha": iso(_c(f, r"^fecha emisi.n doc modificado"))}
-            r["mod"]["clave"] = clave(ruc, r["mod"]["tipo"], ms, mn)
+            r["mod"]["clave"] = clave(emisor, r["mod"]["tipo"], ms, mn)
     return r
 
 
@@ -286,9 +297,10 @@ def completar(r, dj=None, dx=None):
 def datos_pdf(r, dj, dx):
     """Datos para armar el PDF: JSON (lo que se ve en el comprobante) + XML (hash, detracción, cuotas) + SIRE (respaldo)."""
     d = dict(dj) if dj else {
-        "tipo": r["tipo"], "serie": r["serie"], "numero": r["numero"], "emisor_ruc": r["ruc"], "emisor": r["nombre"], "comercial": "",
-        "emisor_dir": "", "fecha": r["fecha"], "vence": r["vence"], "moneda": r["moneda"], "cli_tipodoc": "6", "cli_doc": "",
-        "cliente": "", "items": (dx or {}).get("items") or [], "total": abs(r["total"]), "igv": abs(r["igv"]),
+        "tipo": r["tipo"], "serie": r["serie"], "numero": r["numero"], "emisor_ruc": r.get("emisor") or r["ruc"],
+        "emisor": r.get("emisor_nombre", "") if r.get("libro") == "venta" else r["nombre"], "comercial": "",
+        "emisor_dir": "", "fecha": r["fecha"], "vence": r["vence"], "moneda": r["moneda"], "cli_tipodoc": "6", "cli_doc": r["ruc"] if r.get("libro") == "venta" else "",
+        "cliente": r["nombre"] if r.get("libro") == "venta" else "", "items": (dx or {}).get("items") or [], "total": abs(r["total"]), "igv": abs(r["igv"]),
         "totales": [("Op. gravadas", abs(r["base"])), ("No gravadas", abs(r["nograv"])), ("IGV", abs(r["igv"])), ("Otros", abs(r["otros"]))],
         "referencia": "", "motivo": "", "nota": "", "son": ""}
     d["hash"] = (dx or {}).get("hash", "")

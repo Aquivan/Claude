@@ -13,10 +13,12 @@
   button:disabled{opacity:.5} #out{margin-top:10px;white-space:pre-wrap;color:#0F172A}
   a{color:var(--a);font-size:12px;cursor:pointer;text-decoration:underline}
 </style></head><body>
-<h3>⬇️ Descargar comprobantes de compras</h3>
+<h3>⬇️ Descargar comprobantes de compras y ventas</h3>
 <div class="sub">Lista del SIRE → XML + datos (JSON) + PDF → Drive y libro por empresa y año. Lo que ya está no se vuelve a bajar.</div>
 <fieldset><legend>Empresas <a onclick="todas(true)">todas</a> · <a onclick="todas(false)">ninguna</a></legend><div class="emp" id="emp">Cargando…</div></fieldset>
 <fieldset><legend>Meses</legend><div class="fila"><div><small>Desde</small><input type="month" id="d"></div><div><small>Hasta</small><input type="month" id="h"></div></div></fieldset>
+<fieldset><legend>Libros</legend><div class="chips">
+  <label><input type="checkbox" id="lc" checked> 🛒 Compras</label><label><input type="checkbox" id="lv" checked> 💰 Ventas</label></div></fieldset>
 <fieldset><legend>Qué guardar</legend><div class="chips">
   <label><input type="checkbox" id="xml" checked> 🧾 XML</label><label><input type="checkbox" id="json" checked> 🗂 Datos (JSON)</label>
   <label><input type="checkbox" id="pdf" checked> 📄 PDF</label><label><input type="checkbox" id="val" checked> ✔ Validar en SUNAT + SSCO</label>
@@ -34,13 +36,16 @@ google.script.run.withSuccessHandler(function(d){
   $('emp').innerHTML=d.empresas.length?d.empresas.map(function(e){return '<label><input type="checkbox" value="'+e.ruc+'"'+(e.activa?' checked':'')+'> '+esc(e.nombre)+' <small>'+e.ruc+(e.cred?' · 🔑':'')+'</small></label>'}).join(''):'Sin empresas: ⚙️ Configuración → 🏢 Empresas: cargar las del grupo.';
   $('d').value=d.desde;$('h').value=d.hasta;
   document.querySelector('input[name=m][value='+(d.motor||'github')+']').checked=true;
+  $('lc').checked=d.libros.indexOf('compra')>=0;$('lv').checked=d.libros.indexOf('venta')>=0;
   $('xml').checked=d.xml;$('json').checked=d.json;$('pdf').checked=d.pdf;$('val').checked=d.validar;
 }).CP_dlgDatos();
 function pedir(){
   var rucs=[].slice.call(document.querySelectorAll('#emp input:checked')).map(function(x){return x.value});
   if(!rucs.length)return alert('Elija al menos una empresa.');
+  var libros=[];if($('lc').checked)libros.push('compra');if($('lv').checked)libros.push('venta');
+  if(!libros.length)return alert('Elija Compras, Ventas o ambos.');
   var o={rucs:rucs,desde:$('d').value,hasta:$('h').value,motor:document.querySelector('input[name=m]:checked').value,
-    opciones:{xml:$('xml').checked,json:$('json').checked,pdf:$('pdf').checked,validar:$('val').checked,rehacer_pdf:$('reh').checked}};
+    opciones:{xml:$('xml').checked,json:$('json').checked,pdf:$('pdf').checked,validar:$('val').checked,rehacer_pdf:$('reh').checked,libros:libros}};
   $('go').disabled=true;$('out').textContent='⏳ Enviando el pedido…';
   google.script.run.withSuccessHandler(function(t){$('out').textContent=t;$('go').disabled=false})
     .withFailureHandler(function(e){$('out').textContent='❌ '+e.message;$('go').disabled=false}).CP_dlgPedir(o);

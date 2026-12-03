@@ -18,7 +18,7 @@ var CP_ = {
   MES3: ['', 'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic']
 };
 
-var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: true, validar: true,
+var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: true, validar: true, libros: ['compra', 'venta'],
   auto: false, autoHora: 7, autoMeses: 1, validarAuto: false };
 
 /* ============================================================ menú */

@@ -3,15 +3,17 @@
  */
 
 var CP_AYUDA_ = [
-  ['¿Qué hace?', 'Baja las COMPRAS de cada empresa desde el SIRE de SUNAT, con el XML, los datos (JSON) y un PDF armado con esos datos de cada comprobante. ' +
+  ['¿Qué hace?', 'Baja las COMPRAS y las VENTAS de cada empresa desde el SIRE de SUNAT, con el XML, los datos (JSON) y un PDF armado con esos datos de cada comprobante. ' +
     'Lo guarda en Drive y arma un libro por empresa y año con comprobantes, productos, notas de crédito y detracciones. No depende de ninguna otra hoja.'],
   ['Primeros pasos', '1) ⚙️ Configuración → 🔑 Guardar token de GitHub.  2) 🏢 Empresas: cargar las del grupo.  3) ⬇️ Descargar… o ⚡ Mes anterior.'],
-  ['⬇️ Descargar…', 'Elija empresas, meses (desde / hasta) y qué guardar: solo XML, solo datos (JSON), sin JSON, PDF, validar. Lo que ya está en Drive no se vuelve a bajar.'],
+  ['⬇️ Descargar…', 'Elija empresas, meses (desde / hasta), libros (🛒 Compras, 💰 Ventas o ambos) y qué guardar: solo XML, solo datos (JSON), sin JSON, PDF, validar. Lo que ya está en Drive no se vuelve a bajar.'],
   ['Motores', '🚀 GitHub: el más rápido (≈1 minuto por mes y empresa, 24 comprobantes a la vez). ⚙️ Apps Script: funciona sin GitHub, por tramos de 4,5 minutos ' +
     'en segundo plano; necesita las claves en la hoja (🔑 Traer claves SUNAT desde GitHub o 🔑 Escribir claves). Ambos dejan el mismo resultado.'],
   ['⚡ Mes anterior', 'Baja el mes pasado de todas las empresas activas, con las opciones guardadas.'],
   ['🔁 Completar lo que falta', 'Vuelve a pedir los meses del año del panel que quedaron incompletos o con error.'],
-  ['📊 Panel', 'Empresas × meses del año elegido en la celda de arriba: ✅ completo · ⏳ hechos/total · ❌ error · · sin bajar. Pase el mouse por un mes para ver sus números. Abajo, los totales del año.'],
+  ['💰 Ventas', 'Igual que compras, pero el emisor es la propia empresa: la columna dice «Cliente». Libro aparte «📊 Ventas AAAA · Empresa» en la subcarpeta ' +
+    '«Ventas» del año. Detracciones y notas de crédito salen del XML. No lleva SSCO (es para proveedores). Para abrir o deshacer, agregue « v »: «2 2026 v».'],
+  ['📊 Panel', 'Dos cuadros (🛒 Compras y 💰 Ventas) de empresas × meses del año elegido en la celda de arriba: ✅ completo · ⏳ hechos/total · ❌ error · · sin bajar. Pase el mouse por un mes para ver sus números. Abajo, los totales del año.'],
   ['Libro por empresa y año', '📋 Resumen (por mes) · 🧾 Comprobantes (una fila por comprobante, con productos en una celda, enlaces a PDF y XML, validez y SSCO) · ' +
     '📦 Productos (una fila por producto) · 🏷 Por producto (como un almacén: cantidades y montos por producto) · 🔻 Notas (notas de crédito y a qué comprobante restan) · ' +
     '🏦 Detracciones (bien, %, monto y cómo queda después de restar las notas).'],
@@ -22,7 +24,7 @@ var CP_AYUDA_ = [
     'Necesita la credencial de API «Consulta Integrada» (⚙️ Configuración → 🔑 Credencial de validación), la misma de la verificación de liquidaciones; sin ella la columna queda «—».'],
   ['⚠ SSCO', 'Sujetos Sin Capacidad Operativa (padrón público de SUNAT, D. Leg. 1532). ⛔ = el proveedor está en el padrón: el crédito fiscal y el gasto pueden ser objetados. ' +
     '✔️ Validar → ⚠️ Actualizar lista SSCO revisa todos los libros otra vez.'],
-  ['Drive', 'Carpeta «📒 Comprobantes SUNAT · Pro» → empresa → año → «MM · Mes»: PDF y XML juntos, con el mismo nombre. Los datos (JSON) en la subcarpeta «_datos».'],
+  ['Drive', 'Carpeta «📒 Comprobantes SUNAT · Pro» → empresa → año → «MM · Mes» (compras) y año → «Ventas» → «MM · Mes» (ventas): PDF y XML juntos, con el mismo nombre. Los datos (JSON) en la subcarpeta «_datos».'],
   ['Tipos', 'Facturas (01), boletas (03), liquidaciones de compra (04), notas de crédito (07) y débito (08). Los no electrónicos (recibos, servicios públicos, etc.) ' +
     'quedan en el libro marcados «— no electrónico», sin archivos.'],
   ['📤 Exportar a Excel', 'Descarga el libro de una empresa y año como .xlsx.'],
