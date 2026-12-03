@@ -1,0 +1,50 @@
+# 📒 Comprobantes SUNAT · Pro — sondeo: prueba qué ofrece SUNAT (liquidación de compra, validez, campos del JSON, velocidad).
+# Solo imprime cantidades, nombres de campos y tiempos (nada de RUC, series, nombres ni montos).
+name: Comprobantes Pro - sondeo
+on:
+  workflow_dispatch:
+    inputs:
+      empresa:
+        description: "Posición de la empresa en empresas.json (0, 1, 2…)"
+        required: true
+        default: "1"
+      periodo:
+        description: "Mes AAAAMM"
+        required: true
+        default: "202611"
+permissions:
+  contents: read
+jobs:
+  empresa:
+    runs-on: ubuntu-latest
+    outputs:
+      ruc: ${{ steps.e.outputs.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: empresas.json
+          sparse-checkout-cone-mode: false
+      - id: e
+        env:
+          N: ${{ inputs.empresa }}
+        run: python3 -c "import json,os; print('ruc='+json.load(open('empresas.json'))['empresas'][int(os.environ['N'])]['ruc'])" >> "$GITHUB_OUTPUT"
+  sondeo:
+    needs: empresa
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ needs.empresa.outputs.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: comprobantes_pro/scripts
+          sparse-checkout-cone-mode: false
+      - run: pip install --quiet requests==2.32.3 openpyxl==3.1.5
+      - name: Sondeo
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
+          PERIODO: ${{ inputs.periodo }}
+        run: python3 comprobantes_pro/scripts/cp_sondeo.py
