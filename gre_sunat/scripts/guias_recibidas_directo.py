@@ -177,6 +177,17 @@ def main():
             ok = b"DespatchAdvice" in xml[:600] or b"DespatchAdvice" in xml
             return ("ok" if ok else "no es guía"), len(xml)
 
+        def pdf(x):   # PDF oficial de SUNAT (sale aunque falte el XML)
+            ide = f"{x.get('rucEmisor')}-{x.get('codCpe')}-{x.get('numSerie')}-{x.get('numCpe')}"
+            est, b = pedir(f"{API}/{ide}/descarga/pdf", tk)
+            if est != 200:
+                return str(est), 0
+            try:
+                p = base64.b64decode(json.loads(b).get("pdf") or "")
+            except Exception:
+                return "respuesta rara", 0
+            return ("ok" if p[:4] == b"%PDF" else "no es PDF"), len(p)
+
         t5 = time.time()
         with ThreadPoolExecutor(max_workers=paralelo) as ex:
             res = list(ex.map(una, filas))
@@ -186,10 +197,20 @@ def main():
             cuenta[e] = cuenta.get(e, 0) + 1
         kb = sum(n for _, n in res) // 1024
         print(f"   📄 XML: {cuenta} · {kb} KB · {t6 - t5:.1f} s ({paralelo} a la vez)")
-        resumen.append(f"| {nombre} | {len(filas)} | {cuenta.get('ok', 0)} | {t4 - t3:.1f} s | {t6 - t5:.1f} s |")
+        t7 = time.time()
+        with ThreadPoolExecutor(max_workers=paralelo) as ex:
+            rp = list(ex.map(pdf, filas))
+        t8 = time.time()
+        cp = {}
+        for e, _ in rp:
+            cp[e] = cp.get(e, 0) + 1
+        print(f"   📕 PDF oficial: {cp} · {sum(n for _, n in rp) // 1024} KB · {t8 - t7:.1f} s")
+        sin_nada = sum(1 for a, b in zip(res, rp) if a[0] != "ok" and b[0] != "ok")
+        print(f"   guías sin XML ni PDF: {sin_nada}")
+        resumen.append(f"| {nombre} | {len(filas)} | {cuenta.get('ok', 0)} | {cp.get('ok', 0)} | {t4 - t3:.1f} s | {t6 - t5:.1f} s | {t8 - t7:.1f} s |")
     txt = "\n".join([f"## 🚚 Guías {CUALES} SIN navegador · {per}", "",
                      f"Ingreso a SOL {t1 - t0:.1f} s · permiso {t2 - t1:.1f} s · total {time.time() - t0:.1f} s", "",
-                     "| Tipo | Guías | XML bien | Lista | XML |", "|---|---|---|---|---|"] + resumen +
+                     "| Tipo | Guías | XML bien | PDF bien | Lista | XML | PDF |", "|---|---|---|---|---|---|---|"] + resumen +
                     ["", "_Prueba: no se guardó nada._"])
     print("\n" + txt)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
