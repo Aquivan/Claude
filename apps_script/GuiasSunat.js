@@ -700,7 +700,12 @@ function GRE_x_(el, ruta) {
   });
   return cur;
 }
-function GRE_t_(el, ruta) { var e = GRE_x_(el, ruta)[0]; return e ? String(e.getText() || '').trim() : ''; }
+function GRE_t_(el, ruta) { var e = GRE_x_(el, ruta)[0]; return e ? String(e.getText() || '').replace(/&amp;/g, '&').trim() : ''; }
+/** Texto del XML con su codificación (algunos emisores usan ISO-8859-1, no UTF-8). */
+function GRE_textoXml_(blob) {
+  var cab = blob.getDataAsString('ISO-8859-1').slice(0, 200), m = cab.match(/encoding=["']([^"']+)["']/i);
+  return blob.getDataAsString(m && /8859|latin|1252/i.test(m[1]) ? 'ISO-8859-1' : 'UTF-8');
+}
 function GRE_a_(el, ruta, attr) { var e = GRE_x_(el, ruta)[0], a = e ? e.getAttribute(attr) : null; return a ? a.getValue() : ''; }
 function GRE_dir_(el) { if (!el) return ''; return GRE_t_(el, 'AddressLine/Line') || GRE_t_(el, 'StreetName'); }
 
@@ -765,7 +770,7 @@ function GRE_detalle_(ss, ctl, lim, completo) {
       if (Date.now() > lim - 30000) { quedan++; return; }
       var fila = null;
       if (f[18]) {
-        try { var id = String(f[18]).match(/[-\w]{25,}/)[0]; fila = GRE_leerXml_(DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8'), f); } catch (e) { fila = null; }
+        try { var id = String(f[18]).match(/[-\w]{25,}/)[0]; fila = GRE_leerXml_(GRE_textoXml_(DriveApp.getFileById(id).getBlob()), f); } catch (e) { fila = null; }
       }
       if (!fila) {   // sin XML (SUNAT no lo tiene o aún pendiente): fila con lo de la lista
         fila = GRE_COLS_DET_.map(function () { return ''; });
