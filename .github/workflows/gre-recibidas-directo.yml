@@ -1,0 +1,40 @@
+# 🧪 PRUEBA: guías de remisión RECIBIDAS (XML) de SUNAT SIN navegador (ingreso a SOL por formulario → permiso de
+# «Consulta de GRE» → lista por fechas → XML de cada guía). No guarda nada; el registro no muestra datos.
+name: GRE recibidas - prueba directa sin navegador (no guarda)
+run-name: "GRE recibidas directo · ${{ inputs.ruc }} · ${{ inputs.periodo }}"
+on:
+  workflow_dispatch:
+    inputs:
+      ruc:
+        description: "RUC de la empresa (su Environment con claves SOL)"
+        required: true
+        default: "20999000202"
+      periodo:
+        description: "Mes AAAAMM"
+        required: true
+        default: "202611"
+      paralelo:
+        description: "XML a la vez"
+        required: false
+        default: "8"
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            gre_sunat/scripts
+            retenciones/scripts
+      - name: Guías recibidas sin navegador
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          PERIODO: ${{ inputs.periodo }}
+          PARALELO: ${{ inputs.paralelo }}
+        run: python3 gre_sunat/scripts/guias_recibidas_directo.py
