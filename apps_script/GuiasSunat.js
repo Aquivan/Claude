@@ -310,7 +310,7 @@ function GRE_juntarEncolados_(q) {
 /** Trabaja la cola ~4.5 min; si queda algo, se programa para seguir en 1 minuto. */
 function GRE_trabajar(tope) {
   var l = LockService.getScriptLock();
-  if (!l.tryLock(1000)) return { ocupado: true };
+  if (!l.tryLock(1000)) { try { GRE_seguirEn1Min_(); } catch (e) {} return { ocupado: true }; }   // ocupada: se reintenta en 1 min (la cola no se queda parada)
   var t0 = Date.now(), lim = t0 + (tope || GRE_TOPE_MS_), hechos = [];
   try {
     var q = GRE_juntarEncolados_(GRE_cola_());
@@ -319,7 +319,8 @@ function GRE_trabajar(tope) {
       var t = q[0], r;
       try { r = GRE_hacer_(t, lim); } catch (e) { r = { listo: true, texto: '❌ ' + (t.ruc || '') + ': ' + String(e.message || e).replace(/\b\d{12,}\b/g, '…').slice(0, 200) }; }
       if (r.texto) hechos.push(r.texto);
-      if (r.listo) q.shift(); else if (r.trabajo) q[0] = r.trabajo;
+      q.shift();
+      if (!r.listo) q.push(r.trabajo || t);   // lo que no terminó pasa al final: una empresa grande no hace esperar a las demás
       if (r.extra) r.extra.forEach(function (x) { var k = JSON.stringify(x); if (!q.some(function (y) { return JSON.stringify(y) === k; })) q.push(x); });
       GRE_guardarCola_(q);
       if (!r.listo) break;
