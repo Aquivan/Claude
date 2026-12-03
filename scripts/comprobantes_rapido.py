@@ -1,0 +1,483 @@
+"""🧾 Comprobantes rápido (proyecto aparte, 03/12/2026): XML + datos (JSON) + PDF de las COMPRAS de un mes, a Google Drive.
+
+Vía «controlcpe» de SUNAT (la misma que usa Darwin IA), con credenciales API (client_id/secret, como el SIRE):
+  · XML:  GET api-cpe/v1/contribuyente/controlcpe/consultaxml/{rucEmisor}-{tipo2}-{serie}-{numero}        → ZIP con el XML
+  · JSON: GET api-cpe/v1/contribuyente/controlcpe/comprobantes/{factura|…}/{rucEmisor}-{serie}-{numero}    → datos
+  · PDF:  lo ARMA este programa desde el XML (o desde el JSON si SUNAT no tiene el XML), con la leyenda
+          «Representación generada a partir de …» (no es la representación impresa del emisor).
+Todo va al Drive de la persona: «🧾 Comprobantes SUNAT (XML · JSON · PDF)» / «EMPRESA (RUC)» / AAAA / «Compras AAAAMM»,
+con un resumen.csv. El permiso de Drive lo da el bot de Cobranzas solo mientras este robot corre (TG_Comprobantes.js).
+No repite lo que ya está en Drive. NADA de las facturas va al registro de GitHub (es público): solo cantidades.
+
+Uso: python3 comprobantes_rapido.py <facturas.csv> <AAAAMM>
+Variables: BOT_URL, GITHUB_RUN_ID, RUC, SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE, SIRE_CLIENT_ID, SIRE_CLIENT_SECRET, PARALELO
+"""
+import csv
+import io
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+import xml.etree.ElementTree as ET
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+CPE = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+TIPOS = {"11": ("01", "factura"), "14": ("07", "notacredito"), "16": ("08", "notadebito")}   # tipo de facturas.csv (compras)
+NOMBRE_TIPO = {"01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA", "07": "NOTA DE CRÉDITO ELECTRÓNICA",
+               "08": "NOTA DE DÉBITO ELECTRÓNICA"}
+FOLDER = "application/vnd.google-apps.folder"
+
+# --------------------------------------------------------------------------------------------- bot (permiso de Drive)
+
+
+def bot(cuerpo, intentos=4):
+    url = os.environ["BOT_URL"]
+    cuerpo = dict(cuerpo, run=os.environ.get("GITHUB_RUN_ID", ""))
+    ultimo = None
+    for n in range(intentos):
+        try:
+            req = urllib.request.Request(url + ("&" if "?" in url else "?") + "canal=gh", data=json.dumps(cuerpo).encode(),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=120) as r:
+                d = json.loads(r.read().decode() or "{}")
+            if d.get("ok"):
+                return d
+            ultimo = d.get("error")
+        except Exception as e:  # noqa: BLE001
+            ultimo = str(e)[:150]
+        time.sleep(5 * (n + 1))
+    raise RuntimeError(f"el bot de Cobranzas no respondió bien: {ultimo}")
+
+
+DRV = {"token": None}
+CANDADO = threading.Lock()
+
+
+def drive(metodo, url, datos=None, cab=None, intentos=5):
+    for n in range(intentos):
+        h = {"Authorization": "Bearer " + DRV["token"]}
+        h.update(cab or {})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=datos, headers=h, method=metodo), timeout=120) as r:
+                b = r.read()
+                return json.loads(b) if b[:1] in (b"{", b"[") else b
+        except urllib.error.HTTPError as e:
+            if e.code == 401:   # el permiso venció: se pide otro al bot
+                with CANDADO:
+                    DRV["token"] = bot({"accion": "cpr_inicio"})["drive"]
+                continue
+            if e.code in (403, 429, 500, 502, 503, 504) and n < intentos - 1:
+                time.sleep(2 ** n)
+                continue
+            raise RuntimeError(f"Drive respondió HTTP {e.code}: {e.read()[:200]!r}")
+        except Exception:  # noqa: BLE001
+            if n == intentos - 1:
+                raise
+            time.sleep(2 ** n)
+
+
+def q(s):
+    return s.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def carpeta(nombre, padre):
+    with CANDADO:
+        r = drive("GET", "https://www.googleapis.com/drive/v3/files?" + urllib.parse.urlencode({
+            "q": f"name = '{q(nombre)}' and '{padre}' in parents and mimeType = '{FOLDER}' and trashed = false",
+            "fields": "files(id)", "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}))
+        if r.get("files"):
+            return r["files"][0]["id"]
+        return drive("POST", "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true",
+                     json.dumps({"name": nombre, "mimeType": FOLDER, "parents": [padre]}).encode(),
+                     {"Content-Type": "application/json"})["id"]
+
+
+def listar(padre):
+    """{nombre: id} de los archivos de la carpeta."""
+    out, tok = {}, None
+    while True:
+        p = {"q": f"'{padre}' in parents and trashed = false", "fields": "nextPageToken, files(id,name)", "pageSize": "1000",
+             "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}
+        if tok:
+            p["pageToken"] = tok
+        r = drive("GET", "https://www.googleapis.com/drive/v3/files?" + urllib.parse.urlencode(p))
+        out.update({f["name"]: f["id"] for f in r.get("files", [])})
+        tok = r.get("nextPageToken")
+        if not tok:
+            return out
+
+
+def subir(padre, nombre, datos, mime, id_existente=None):
+    """Sube (o reemplaza si ya existe) un archivo chico."""
+    if id_existente:
+        return drive("PATCH", f"https://www.googleapis.com/upload/drive/v3/files/{id_existente}?uploadType=media&supportsAllDrives=true",
+                     datos, {"Content-Type": mime})
+    limite = "cpr" + uuid.uuid4().hex
+    meta = json.dumps({"name": nombre, "parents": [padre]}).encode()
+    cuerpo = (f"--{limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").encode() + meta + \
+             (f"\r\n--{limite}\r\nContent-Type: {mime}\r\n\r\n").encode() + datos + f"\r\n--{limite}--".encode()
+    return drive("POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true",
+                 cuerpo, {"Content-Type": f"multipart/related; boundary={limite}"})
+
+# --------------------------------------------------------------------------------------------- SUNAT
+
+
+TK = {"t": None}
+
+
+def token():
+    cid = os.environ["SIRE_CLIENT_ID"]
+    datos = urllib.parse.urlencode({
+        "grant_type": "password", "username": os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"],
+        "password": os.environ["SUNAT_CLAVE"], "client_id": cid, "client_secret": os.environ["SIRE_CLIENT_SECRET"],
+        "scope": CPE + "/consultaxml"}).encode()
+    for n in range(4):
+        try:
+            req = urllib.request.Request(f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/", data=datos,
+                                         method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())["access_token"]
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401):
+                raise RuntimeError(f"SUNAT rechazó las credenciales API ({e.code}): {e.read()[:200]!r}")
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(3 * (n + 1))
+    raise RuntimeError("SUNAT no dio el permiso (token) tras 4 intentos")
+
+
+def sunat(url, intentos=4):
+    """→ (estado, bytes). 'ok' · 'no-existe' (422 301 / 404) · otro (falla pasajera que no se recuperó)."""
+    ultimo = "sin respuesta"
+    for n in range(intentos):
+        try:
+            req = urllib.request.Request(url, headers={"Authorization": "Bearer " + TK["t"], "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return "ok", r.read()
+        except urllib.error.HTTPError as e:
+            cuerpo = e.read()[:400].decode("utf-8", "replace")
+            if e.code == 401:
+                with CANDADO:
+                    TK["t"] = token()
+                continue
+            if e.code == 404 or (e.code == 422 and re.search(r'"codError"\s*:\s*"(301|108)"', cuerpo)):
+                return "no-existe", b""
+            ultimo = f"HTTP {e.code}"
+            if e.code == 429:
+                time.sleep(10)
+                continue
+        except Exception as e:  # noqa: BLE001
+            ultimo = "sin respuesta (" + type(e).__name__ + ")"
+        time.sleep(2 * (n + 1))
+    return ultimo, b""
+
+
+def xml_de_zip(b):
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        nombres = [n for n in z.namelist() if n.lower().endswith(".xml")]
+        propios = [n for n in nombres if not os.path.basename(n).upper().startswith("R-")] or nombres
+        return z.read(propios[0]) if propios else None
+
+# --------------------------------------------------------------------------------------------- datos para el PDF
+
+
+def _l(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def hijo(e, *ruta):
+    """Primer descendiente directo por nombres locales (sin importar el prefijo del XML)."""
+    for nombre in ruta:
+        if e is None:
+            return None
+        e = next((c for c in list(e) if _l(c.tag) == nombre), None)
+    return e
+
+
+def primero(*els):
+    """El primer elemento que exista (ojo: un elemento SIN hijos es «falso» en Python, por eso no se usa «or»)."""
+    return next((e for e in els if e is not None), None)
+
+
+def texto(e, *ruta):
+    x = hijo(e, *ruta)
+    return (x.text or "").strip() if x is not None and x.text else ""
+
+
+def num(s):
+    try:
+        return float(str(s).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def fecha(s):
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", s or "")
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else (s or "")
+
+
+def datos_xml(x):
+    raiz = ET.fromstring(x)
+    tipo_raiz = _l(raiz.tag)
+    tipo = texto(raiz, "InvoiceTypeCode") or {"CreditNote": "07", "DebitNote": "08"}.get(tipo_raiz, "01")
+    serie_num = texto(raiz, "ID")
+    prov = hijo(raiz, "AccountingSupplierParty", "Party")
+    cli = hijo(raiz, "AccountingCustomerParty", "Party")
+    dir_ = hijo(prov, "PartyLegalEntity", "RegistrationAddress")
+    direccion = " - ".join(x for x in [texto(dir_, "AddressLine", "Line"), texto(dir_, "District"), texto(dir_, "CityName"),
+                                       texto(dir_, "CountrySubentity")] if x)
+    cli_id = hijo(cli, "PartyIdentification", "ID")
+    moneda = texto(raiz, "DocumentCurrencyCode")
+    items = []
+    for ln in [c for c in list(raiz) if _l(c.tag) in ("InvoiceLine", "CreditNoteLine", "DebitNoteLine")]:
+        cant = primero(hijo(ln, "InvoicedQuantity"), hijo(ln, "CreditedQuantity"), hijo(ln, "DebitedQuantity"))
+        precio_con_igv = None
+        pr = hijo(ln, "PricingReference")
+        for alt in [c for c in (list(pr) if pr is not None else []) if _l(c.tag) == "AlternativeConditionPrice"]:
+            if texto(alt, "PriceTypeCode") == "01":
+                precio_con_igv = num(texto(alt, "PriceAmount"))
+        items.append({"cant": num(cant.text if cant is not None else ""), "um": cant.get("unitCode", "") if cant is not None else "",
+                      "cod": texto(ln, "Item", "SellersItemIdentification", "ID"),
+                      "desc": " ".join(t.text.strip() for t in list(primero(hijo(ln, "Item"), ET.Element("x"))) if _l(t.tag) == "Description" and t.text),
+                      "vunit": num(texto(ln, "Price", "PriceAmount")), "punit": precio_con_igv,
+                      "valor": num(texto(ln, "LineExtensionAmount"))})
+    bases, igv = {}, 0.0
+    tt = hijo(raiz, "TaxTotal")
+    if tt is not None:
+        igv = num(texto(tt, "TaxAmount")) or 0.0
+        for st in [c for c in list(tt) if _l(c.tag) == "TaxSubtotal"]:
+            cod = texto(st, "TaxCategory", "TaxScheme", "ID")
+            bases[cod] = (bases.get(cod, 0) or 0) + (num(texto(st, "TaxableAmount")) or 0)
+    mt = primero(hijo(raiz, "LegalMonetaryTotal"), hijo(raiz, "RequestedMonetaryTotal"))
+    total = num(texto(mt, "PayableAmount"))
+    ref = hijo(raiz, "DiscrepancyResponse")
+    dig = next((e.text for e in raiz.iter() if _l(e.tag) == "DigestValue" and e.text), "")
+    ruc = texto(prov, "PartyIdentification", "ID")
+    serie, _, numero = serie_num.partition("-")
+    return {
+        "origen": "XML", "tipo": tipo, "serie": serie, "numero": numero,
+        "emisor_ruc": ruc, "emisor": texto(prov, "PartyLegalEntity", "RegistrationName") or texto(prov, "PartyName", "Name"),
+        "emisor_dir": direccion, "fecha": fecha(texto(raiz, "IssueDate")),
+        "vence": fecha(texto(raiz, "DueDate") or texto(primero(hijo(raiz, "PaymentTerms"), ET.Element("x")), "PaymentDueDate")),
+        "moneda": moneda, "cli_tipodoc": cli_id.get("schemeID", "") if cli_id is not None else "",
+        "cli_doc": cli_id.text.strip() if cli_id is not None and cli_id.text else "",
+        "cliente": texto(cli, "PartyLegalEntity", "RegistrationName"),
+        "items": items,
+        "totales": [("Op. gravadas", bases.get("1000")), ("Op. exoneradas", bases.get("9997")), ("Op. inafectas", bases.get("9998")),
+                    ("Op. gratuitas", bases.get("9996")), ("Descuentos", num(texto(mt, "AllowanceTotalAmount"))),
+                    ("Anticipos", num(texto(mt, "PrepaidAmount"))), ("IGV y otros tributos", igv),
+                    ("Otros cargos", num(texto(mt, "ChargeTotalAmount")))],
+        "total": total, "hash": dig,
+        "referencia": (texto(ref, "ReferenceID") + " · " + texto(ref, "Description")).strip(" ·") if ref is not None else "",
+        "nota": " ".join(n.text.strip() for n in list(raiz) if _l(n.tag) == "Note" and n.text)[:300],
+        "qr": f"{ruc}|{tipo}|{serie}|{numero}|{igv:.2f}|{(total or 0):.2f}|{texto(raiz, 'IssueDate')}|"
+              f"{cli_id.get('schemeID', '') if cli_id is not None else ''}|{cli_id.text.strip() if cli_id is not None and cli_id.text else ''}|{dig}|",
+    }
+
+
+def datos_json(d):
+    """Datos (JSON) de controlcpe/comprobantes (campos vistos en Darwin IA, 02/12/2026)."""
+    g = lambda k: d.get(k)  # noqa: E731
+    items = [{"cant": num(i.get("cantidad")), "um": i.get("unidadMedidaDesc") or i.get("codigoUnidadMedida") or "",
+              "cod": i.get("codigoItem") or "", "desc": i.get("descripcion") or "", "vunit": num(i.get("valorVtaUnitario")),
+              "punit": num(i.get("precioUnitario")),
+              "valor": (num(i.get("cantidad")) or 0) * (num(i.get("valorVtaUnitario")) or 0) if i.get("valorVtaUnitario") is not None else None}
+             for i in (g("detalleComprobanteBean") or [])]
+    direccion = " - ".join(str(x) for x in [g("nombreCalle"), g("nombreDistrito"), g("nombreProvincia"), g("nombreDepartamento")] if x)
+    return {
+        "origen": "datos de SUNAT", "tipo": str(g("tipoComprobante") or "01"), "serie": str(g("serieComprobante") or ""),
+        "numero": str(g("numeroComprobante") or ""), "emisor_ruc": str(g("numeroRuc") or ""), "emisor": g("razonSocial") or "",
+        "emisor_dir": direccion, "fecha": g("fechaEmision") or "", "vence": g("fechaVencimiento") or "",
+        "moneda": g("codigoMoneda") or "", "cli_tipodoc": str(g("tipoDocumentoCliente") or ""), "cli_doc": str(g("numeroDocumentoCliente") or ""),
+        "cliente": g("nombreCliente") or "", "items": items,
+        "totales": [("Op. gravadas", num(g("totalValorVenta"))), ("Op. exoneradas", num(g("totalValorVentaExonerado"))),
+                    ("Op. gratuitas", num(g("totalValorVentaOperaGratuitas"))), ("Descuentos", num(g("totalDescuentos"))),
+                    ("Anticipos", num(g("totalAnticipos"))), ("ISC", num(g("totalISC"))), ("IGV", num(g("totalIGV"))),
+                    ("Otros cargos", num(g("totalOtrosCargos"))), ("Otros tributos", num(g("totalOtrosTributos")))],
+        "total": num(g("montoTotalGeneral")), "hash": "", "referencia": "",
+        "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
+    }
+
+# --------------------------------------------------------------------------------------------- PDF
+
+
+def dinero(v):
+    return "" if v is None else f"{v:,.2f}"
+
+
+def armar_pdf(d):
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
+                            title=f"{d['serie']}-{d['numero']}", author=d["emisor"][:60])
+    p = ParagraphStyle("p", fontName="Helvetica", fontSize=8, leading=10)
+    pb = ParagraphStyle("pb", parent=p, fontName="Helvetica-Bold", fontSize=10, leading=12)
+    pc = ParagraphStyle("pc", parent=p, alignment=1)
+    esc = lambda s: str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
+    caja = Table([[Paragraph(f"<b>R.U.C. {esc(d['emisor_ruc'])}</b>", pc)],
+                  [Paragraph(f"<b>{NOMBRE_TIPO.get(d['tipo'], 'COMPROBANTE ' + esc(d['tipo']))}</b>", pc)],
+                  [Paragraph(f"<b>{esc(d['serie'])} - {esc(d['numero'])}</b>", pc)]], colWidths=[62 * mm])
+    caja.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1, colors.black), ("TOPPADDING", (0, 0), (-1, -1), 4)]))
+    cab = Table([[[Paragraph(esc(d["emisor"]), pb), Paragraph(esc(d["emisor_dir"]), p)], caja]], colWidths=[118 * mm, 64 * mm])
+    cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    tdoc = {"6": "RUC", "1": "DNI", "4": "C.E.", "7": "Pasaporte", "0": "Doc."}.get(d["cli_tipodoc"], "Doc.")
+    cli = Table([[Paragraph(f"<b>Cliente:</b> {esc(d['cliente'])}", p), Paragraph(f"<b>Fecha de emisión:</b> {esc(d['fecha'])}", p)],
+                 [Paragraph(f"<b>{tdoc}:</b> {esc(d['cli_doc'])}", p), Paragraph(f"<b>Moneda:</b> {esc(d['moneda'])}"
+                                                                               + (f" · <b>Vence:</b> {esc(d['vence'])}" if d["vence"] else ""), p)]]
+                + ([[Paragraph(f"<b>Documento que modifica:</b> {esc(d['referencia'])}", p), ""]] if d["referencia"] else []),
+                colWidths=[118 * mm, 64 * mm])
+    cli.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    filas = [["Cant.", "U.M.", "Código", "Descripción", "V. unit.", "P. unit.", "Valor venta"]]
+    for it in d["items"]:
+        filas.append([dinero(it["cant"]).rstrip("0").rstrip(".") if it["cant"] is not None else "", it["um"], Paragraph(esc(it["cod"]), p),
+                      Paragraph(esc(it["desc"]), p), dinero(it["vunit"]), dinero(it["punit"]), dinero(it["valor"])])
+    det = Table(filas, colWidths=[14 * mm, 12 * mm, 20 * mm, 76 * mm, 20 * mm, 20 * mm, 20 * mm], repeatRows=1)
+    det.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.5), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.5),
+                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EAF6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+                             ("ALIGN", (4, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    tot = [[k, dinero(v)] for k, v in d["totales"] if v] + [["IMPORTE TOTAL " + (d["moneda"] or ""), dinero(d["total"])]]
+    ttot = Table(tot, colWidths=[42 * mm, 26 * mm])
+    ttot.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8), ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9),
+                              ("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.black)]))
+    izq = [Paragraph(esc(d["nota"]), p)] if d["nota"] else []
+    if d["qr"]:
+        w = QrCodeWidget(d["qr"])
+        b = w.getBounds()
+        dib = Drawing(28 * mm, 28 * mm, transform=[28 * mm / (b[2] - b[0]), 0, 0, 28 * mm / (b[3] - b[1]), 0, 0])
+        dib.add(w)
+        izq = [dib] + izq
+    pie = Table([[izq, ttot]], colWidths=[112 * mm, 70 * mm])
+    pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    leyenda = (f"Representación generada a partir del {'XML' if d['origen'] == 'XML' else 'registro (datos) de SUNAT'} del comprobante "
+               f"(SUNAT, consulta de comprobantes). No es la representación impresa del emisor."
+               + (f" Valor resumen (hash): {esc(d['hash'])}" if d["hash"] else ""))
+    doc.build([cab, Spacer(1, 4 * mm), cli, Spacer(1, 4 * mm), det, Spacer(1, 4 * mm), pie, Spacer(1, 4 * mm),
+               Paragraph(f"<i>{leyenda}</i>", ParagraphStyle("l", parent=p, fontSize=7, textColor=colors.grey))])
+    return buf.getvalue()
+
+# --------------------------------------------------------------------------------------------- principal
+
+
+def main():
+    facturas, periodo = sys.argv[1], sys.argv[2]
+    ruc = os.environ["RUC"]
+    paralelo = int(os.environ.get("PARALELO") or 8)
+    t0 = time.time()
+    filas = []
+    for f in csv.DictReader(open(facturas, encoding="utf-8")):
+        tp = TIPOS.get((f.get("tipo") or "").strip())
+        if tp:
+            filas.append((f["ruc_emisor"].strip(), tp[0], tp[1], f["serie"].strip(), f["numero"].strip()))
+    ini = bot({"accion": "cpr_inicio"})
+    DRV["token"] = ini["drive"]
+    print(f"::add-mask::{DRV['token']}")
+    nombre = (ini.get("nombres") or {}).get(ruc) or ruc
+    c_emp = carpeta(f"{nombre} ({ruc})", ini["raiz"])
+    c_mes = carpeta(f"Compras {periodo}", carpeta(periodo[:4], c_emp))
+    hay = listar(c_mes)
+    TK["t"] = token()
+    print(f"{len(filas)} comprobantes de compra en el SIRE de {periodo} · {sum(1 for x in hay if x.endswith('.pdf'))} PDF ya estaban en Drive")
+
+    def uno(c):
+        ru, cod, pal, se, nu = c
+        base = f"{ru}-{cod}-{se}-{nu}"
+        r = {"comprobante": base, "xml": "ya estaba" if base + ".xml" in hay else "", "json": "ya estaba" if base + ".json" in hay else "",
+             "pdf": "ya estaba" if base + ".pdf" in hay else ""}
+        if r["xml"] and r["json"] and r["pdf"]:
+            return r
+        x = j = None
+        if not r["xml"] or not r["pdf"]:
+            e, b = sunat(f"{CPE}/consultaxml/{base}")
+            if e == "ok":
+                try:
+                    x = xml_de_zip(b)
+                except Exception:  # noqa: BLE001
+                    x = None
+                if x and not r["xml"]:
+                    subir(c_mes, base + ".xml", x, "application/xml")
+                    r["xml"] = "nuevo"
+            if not r["xml"]:
+                r["xml"] = "SUNAT no lo tiene" if e == "no-existe" else ("ZIP sin XML" if e == "ok" else "falló: " + e)
+        if not r["json"] or (not r["pdf"] and not x):
+            e, b = sunat(f"{CPE}/comprobantes/{pal}/{ru}-{se}-{nu}")
+            if e == "ok":
+                try:
+                    j = json.loads(b)
+                except Exception:  # noqa: BLE001
+                    j = None
+                if j is not None and not r["json"]:
+                    subir(c_mes, base + ".json", json.dumps(j, ensure_ascii=False, indent=1).encode(), "application/json")
+                    r["json"] = "nuevo"
+            if not r["json"]:
+                r["json"] = "SUNAT no lo tiene" if e == "no-existe" else "falló: " + e
+        if not r["pdf"]:
+            try:
+                d = datos_xml(x) if x else (datos_json(j) if j else None)
+                if d:
+                    subir(c_mes, base + ".pdf", armar_pdf(d), "application/pdf")
+                    r["pdf"] = "armado desde " + ("XML" if x else "datos")
+                else:
+                    r["pdf"] = "sin datos para armarlo"
+            except Exception as e:  # noqa: BLE001
+                r["pdf"] = "no se pudo armar (" + type(e).__name__ + ")"
+        return r
+
+    with ThreadPoolExecutor(max_workers=paralelo) as ex:
+        res = list(ex.map(uno, filas))
+
+    # resumen.csv del mes (en Drive, privado): se conserva lo anterior y se actualiza lo de hoy
+    previo = {}
+    if "resumen.csv" in hay:
+        try:
+            t = drive("GET", f"https://www.googleapis.com/drive/v3/files/{hay['resumen.csv']}?alt=media&supportsAllDrives=true")
+            for f in csv.DictReader(io.StringIO(t.decode("utf-8-sig") if isinstance(t, bytes) else "")):
+                previo[f["comprobante"]] = f
+        except Exception:  # noqa: BLE001
+            pass
+    for r in res:
+        anterior = previo.get(r["comprobante"], {})
+        previo[r["comprobante"]] = {k: (anterior.get(k) if r[k] == "ya estaba" and anterior.get(k) else r[k]) for k in r}
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=["comprobante", "xml", "json", "pdf"])
+    w.writeheader()
+    w.writerows(sorted(previo.values(), key=lambda x: x["comprobante"]))
+    subir(c_mes, "resumen.csv", out.getvalue().encode("utf-8-sig"), "text/csv", hay.get("resumen.csv"))
+
+    def cuenta(k):
+        c = {}
+        for r in res:
+            v = r[k].split(" (")[0] if r[k].startswith("no se pudo") else (r[k][:7] if r[k].startswith("falló") else r[k])
+            c[v] = c.get(v, 0) + 1
+        return ", ".join(f"{v}: {n}" for v, n in sorted(c.items(), key=lambda kv: -kv[1]))
+    seg = int(time.time() - t0)
+    txt = (f"### 🧾 {periodo} · {len(res)} comprobantes · {seg} s\n"
+           f"- XML: {cuenta('xml')}\n- JSON: {cuenta('json')}\n- PDF: {cuenta('pdf')}\n")
+    print(txt)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(txt + "\n")
+    try:
+        bot({"accion": "cpr_fin", "empresa": f"{ruc} {periodo}", "seg": seg,
+             "resumen": f"{len(res)} comprobantes · XML {cuenta('xml')} · JSON {cuenta('json')} · PDF {cuenta('pdf')}"}, intentos=2)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+if __name__ == "__main__":
+    main()
