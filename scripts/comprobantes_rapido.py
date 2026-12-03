@@ -36,7 +36,10 @@ FOLDER = "application/vnd.google-apps.folder"
 # 🔎 cómo se llama cada nota en controlcpe/comprobantes/{palabra}/{id}: «factura» está confirmado (Darwin IA); para las notas no hay
 # documentación: si la palabra de TIPOS da «no existe», se prueban estas variantes y se recuerda la que funcione.
 VARIANTES_NOTA = ["notacredito", "notaCredito", "nota-credito", "nota_credito", "notadecredito", "notascredito", "credito", "nc", "07", "F7",
-                  "factura", "boleta", "comprobante", "notadebito", "notaDebito", "nota-debito", "debito", "nd", "08", "F8"]
+                  "factura", "boleta", "comprobante", "notadebito", "notaDebito", "nota-debito", "debito", "nd", "08", "F8",
+                  # 03/12/2026: el nombre que usa el XML de la nota («CreditNote» / «DebitNote»), en sus variantes
+                  "CreditNote", "creditnote", "creditNote", "credit-note", "credit_note", "DebitNote", "debitnote", "debitNote", "debit-note",
+                  "nota", "notas", "notacreditofactura", "notacredito-factura", "factura/notacredito", "facturanotacredito"]
 PALABRA_OK = {}
 
 # --------------------------------------------------------------------------------------------- bot (permiso de Drive)
@@ -513,7 +516,25 @@ def main():
         if not r["json"] or not r["pdf"]:   # 🧾 el PDF se arma con los DATOS (JSON), como Darwin IA
             e, b = sunat(f"{CPE}/comprobantes/{PALABRA_OK.get(cod, pal)}/{ru}-{se}-{nu}")
             if e == "no-existe" and cod in ("07", "08") and cod not in PALABRA_OK:   # 🔎 buscar el nombre de la nota
-                for p2 in VARIANTES_NOTA:
+                pistas = []
+                try:   # el nombre que la consulta del XML le da al archivo y al documento (sin mostrar RUC, serie ni número)
+                    req = urllib.request.Request(f"{CPE}/consultaxml/{base}", headers={"Authorization": "Bearer " + TK["t"], "User-Agent": UA})
+                    with urllib.request.urlopen(req, timeout=60) as rr:
+                        cd, zb = rr.headers.get("Content-Disposition", ""), rr.read()
+                    with zipfile.ZipFile(io.BytesIO(zb)) as z:
+                        nombres_zip = z.namelist()
+                    xx = xml_de_zip(zb)
+                    raiz = _l(ET.fromstring(xx).tag) if xx else ""
+                    tapar = lambda t: re.sub(r"[A-Z]\w{3}-\d+", "SERIE-NUM", re.sub(r"\d{11}", "RUC", t))  # noqa: E731
+                    print(f"   🔎 nota tipo {cod}: archivo «{tapar(cd)}» · dentro del ZIP {[tapar(n) for n in nombres_zip]} · documento «{raiz}»")
+                    if raiz:
+                        pistas = [raiz, raiz.lower(), raiz[0].lower() + raiz[1:]]
+                    m = re.search(r'filename="?([^";]+)', cd)
+                    if m:
+                        pistas += [x for x in re.split(r"[-_.]", tapar(m.group(1))) if x.isalpha() and x not in ("RUC", "SERIE", "NUM", "zip", "xml")]
+                except Exception as ex:  # noqa: BLE001
+                    print(f"   🔎 nota tipo {cod}: no se pudo ver el XML ({type(ex).__name__})")
+                for p2 in pistas + [v for v in VARIANTES_NOTA if v not in pistas]:
                     for forma, idd in (("RUC-SERIE-NUM", f"{ru}-{se}-{nu}"), ("RUC-TIPO-SERIE-NUM", f"{ru}-{cod}-{se}-{nu}"),
                                        ("RUC-F7/F8-SERIE-NUM", f"{ru}-{'F7' if cod == '07' else 'F8'}-{se}-{nu}")):
                         e2, b2 = sunat(f"{CPE}/comprobantes/{p2}/{idd}", intentos=1)
@@ -526,7 +547,7 @@ def main():
                     if e == "ok":
                         break
                 else:
-                    print(f"   🔎 nota tipo {cod}: ninguna de las {len(VARIANTES_NOTA)} palabras × 3 formas respondió")
+                    print(f"   🔎 nota tipo {cod}: ninguna de las {len(set(pistas) | set(VARIANTES_NOTA))} palabras × 3 formas respondió")
             if e == "ok":
                 try:
                     j = json.loads(b)
