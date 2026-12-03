@@ -651,7 +651,7 @@ function GRE_bajarPendientes_(tk, t, lim) {
         if (code === 200) {
           var b = Utilities.base64Decode(JSON.parse(r.getContentText())[p.tip] || ''), bien = false;
           if (p.tip === 'xml') {
-            var s = Utilities.newBlob(b).getDataAsString('UTF-8'), num = p.clave.split('-').slice(2).join('-').replace(/-0*(\d+)$/, '-$1');
+            var s = Utilities.newBlob(b).getDataAsString('UTF-8').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'), num = p.clave.split('-').slice(2).join('-').replace(/-0*(\d+)$/, '-$1');
             var ides = (s.match(/<(?:\w+:)?ID(?:\s[^>]*)?>[^<]+<\//g) || []).map(function (x) { return x.replace(/^<[^>]+>|<\/$/g, '').trim().replace(/-0*(\d+)$/, '-$1').toUpperCase(); });
             bien = /DespatchAdvice/.test(s) && ides.indexOf(num.toUpperCase()) >= 0;
             if (!bien) motivo = 'el XML no corresponde a la guía';
