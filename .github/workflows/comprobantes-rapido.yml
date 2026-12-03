@@ -1,0 +1,141 @@
+# 🧾 COMPROBANTES RÁPIDO (proyecto aparte, 03/12/2026) — XML + datos (JSON) + PDF de las COMPRAS, a Google Drive.
+# Vía «controlcpe» de SUNAT (la misma que usa Darwin IA) con las credenciales API de cada empresa (las del SIRE, en su
+# «environment» = RUC). El PDF lo arma el robot desde el XML (o desde los datos si SUNAT no tiene el XML).
+# Guarda SOLO en Drive (carpeta «🧾 Comprobantes SUNAT (XML · JSON · PDF)» junto a la hoja de Cobranzas): el permiso lo da
+# el bot de Cobranzas mientras el robot corre (TG_Comprobantes.js). Nada de las facturas queda en GitHub (es público).
+# NO toca la descarga diaria (sire-cadena-completa.yml). Ver scripts/comprobantes_rapido.py.
+name: Comprobantes rápido (XML + JSON + PDF a Drive)
+run-name: "Comprobantes rápido · ${{ inputs.empresa }} · ${{ inputs.desde }}${{ inputs.hasta && format(' a {0}', inputs.hasta) || '' }}"
+on:
+  workflow_dispatch:
+    inputs:
+      empresa:
+        description: "RUC de una empresa, varios separados por coma, o 'todas' (las activas de empresas.json)"
+        required: true
+        default: "todas"
+      desde:
+        description: "Mes AAAAMM"
+        required: true
+        default: "202611"
+      hasta:
+        description: "Hasta el mes AAAAMM (vacío = solo el mes de «desde»)"
+        required: false
+        default: ""
+      paralelo:
+        description: "Comprobantes a la vez"
+        required: true
+        default: "8"
+permissions:
+  contents: read
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    outputs:
+      rucs: ${{ steps.e.outputs.rucs }}
+      periodos: ${{ steps.e.outputs.periodos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: empresas.json
+          sparse-checkout-cone-mode: false
+      - id: e
+        env:
+          EMPRESA: ${{ inputs.empresa }}
+          DESDE: ${{ inputs.desde }}
+          HASTA: ${{ inputs.hasta }}
+        run: |
+          python3 - << 'PYEOF' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          d = json.load(open("empresas.json")); emp = d.get("empresas", d) if isinstance(d, dict) else d
+          activas = [str(e["ruc"]) for e in emp if e.get("activo")]
+          pedido = os.environ["EMPRESA"].strip().lower()
+          rucs = activas if pedido in ("", "todas") else [r for r in re.findall(r"\d{11}", pedido) if r in activas]
+          desde = re.sub(r"\D", "", os.environ["DESDE"]); hasta = re.sub(r"\D", "", os.environ["HASTA"]) or desde
+          if not re.fullmatch(r"\d{6}", desde) or not re.fullmatch(r"\d{6}", hasta) or hasta < desde:
+              raise SystemExit("Periodo inválido (AAAAMM).")
+          per, a, m = [], int(desde[:4]), int(desde[4:])
+          while f"{a}{m:02d}" <= hasta and len(per) < 24:
+              per.append(f"{a}{m:02d}"); m += 1
+              if m > 12: m, a = 1, a + 1
+          print("rucs=" + json.dumps(rucs)); print("periodos=" + " ".join(per))
+          PYEOF
+          cat "$GITHUB_OUTPUT"
+
+  empresa:
+    needs: preparar
+    if: needs.preparar.outputs.rucs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        ruc: ${{ fromJson(needs.preparar.outputs.rucs) }}
+    environment: ${{ matrix.ruc }}
+    concurrency:
+      group: comprobantes-rapido-${{ matrix.ruc }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/sire_client.py
+            scripts/sire_convertir.py
+            scripts/comprobantes_rapido.py
+            cobranzas/.clasp.json
+          sparse-checkout-cone-mode: false
+
+      - name: Dirección del bot (para el permiso de Drive)
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
+          npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
+          cd cobranzas
+          ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Asistente Telegram')]
+          print(b[0]['deploymentId'] if b else '')")
+          rm -f "$HOME/.clasprc.json"
+          [ -n "$ID" ] || { echo "::error::No encontré la aplicación web del bot"; exit 1; }
+          echo "::add-mask::$ID"
+          echo "BOT_URL=https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_ENV"
+
+      - name: Herramientas (ReportLab para armar el PDF)
+        run: pip install --quiet "reportlab==4.2.5"
+
+      - name: Bajar XML + JSON, armar PDF y guardar en Drive
+        env:
+          SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
+          SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
+          SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
+          RUC: ${{ matrix.ruc }}
+          PERIODOS: ${{ needs.preparar.outputs.periodos }}
+          PARALELO: ${{ inputs.paralelo }}
+        run: |
+          set -u
+          FALLO=0
+          for P in $PERIODOS; do
+            echo "########## $RUC · compras $P ##########"
+            W="$RUNNER_TEMP/w$P"; rm -rf "$W"; mkdir -p "$W/sire/$RUC/compra" "$W/sire/$RUC/extraido_compra"
+            if ! python3 "$GITHUB_WORKSPACE/scripts/sire_client.py" --ruc "$SUNAT_RUC" --usuario-sol "$SUNAT_USUARIO" --clave-sol "$SUNAT_CLAVE" \
+                --client-id "$SIRE_CLIENT_ID" --client-secret "$SIRE_CLIENT_SECRET" --periodo "$P" --tipo compra --formato txt \
+                --out-dir "$W/sire/$RUC/compra" > "$W/log.txt" 2>&1; then
+              grep -E "^(AVISO|PENDIENTE|SIN_MOV)" "$W/log.txt" | tail -2
+              echo "No se pudo bajar la lista del SIRE de $P (se salta este mes)."; FALLO=1; continue
+            fi
+            ZIP=$(find "$W/sire/$RUC/compra" -maxdepth 1 -iname '*.zip' | head -1)
+            if [ -n "$ZIP" ]; then unzip -oq "$ZIP" -d "$W/sire/$RUC/extraido_compra/"; else cp "$W/sire/$RUC/compra"/*.txt "$W/sire/$RUC/extraido_compra/" 2>/dev/null || true; fi
+            (cd "$W" && python3 "$GITHUB_WORKSPACE/scripts/sire_convertir.py" compra salida.csv facturas.csv "$RUC" si > /dev/null 2>&1) || true
+            if [ ! -s "$W/facturas.csv" ] || [ "$(wc -l < "$W/facturas.csv")" -le 1 ]; then echo "Sin compras en $P."; continue; fi
+            python3 "$GITHUB_WORKSPACE/scripts/comprobantes_rapido.py" "$W/facturas.csv" "$P" || FALLO=1
+            rm -rf "$W"
+          done
+          exit $FALLO
