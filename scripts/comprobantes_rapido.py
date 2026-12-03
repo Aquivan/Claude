@@ -135,6 +135,8 @@ REHACER = os.environ.get("REHACER_PDF", "").lower() in ("si", "sí", "true", "1"
 # 🧾 de dónde sale el PDF: «json» = SOLO los datos JSON (sin nada del XML, para ver cómo queda) · «mixto» = JSON + montos/QR del XML
 FUENTE = (os.environ.get("FUENTE_PDF") or "json").lower()
 PERFIL = {"n": 0, "campos": {}, "cero": {}, "items": {}, "rel": {}, "codigos": {}}   # 🔎 cómo viene el JSON (sin valores)
+VALIDAR = os.environ.get("VALIDAR_JSON", "").lower() in ("si", "sí", "true", "1")   # comparar lo del JSON con el XML oficial
+VALID = {"n": 0, "total": 0, "igv": 0, "igv_calc_ok": 0, "igv_calc_n": 0, "items": 0, "items_n": 0, "valor": 0}
 
 
 def perfilar(j):
@@ -320,37 +322,46 @@ def datos_json(d):
               "valor": (num(i.get("cantidad")) or 0) * (num(i.get("valorVtaUnitario")) or 0) if i.get("valorVtaUnitario") is not None else None}
              for i in (g("detalleComprobanteBean") or [])]
     direccion = " - ".join(str(x) for x in [g("nombreCalle"), g("nombreDistrito"), g("nombreProvincia"), g("nombreDepartamento")] if x)
+    grav, inaf, exon = num(g("totalGravOner")), num(g("totalInafOner")), num(g("totalValorVentaExonerado"))
+    vv = num(g("totalValorVenta"))
+    if not grav and not inaf and not exon:
+        grav = vv   # sin detalle: todo el valor de venta como gravado
+    total = num(g("montoTotalGeneral"))
+    otros = sum(num(g(k)) or 0 for k in ("totalISC", "totalOtrosCargos", "totalOtrosTributos")) - (num(g("totalDescuentos")) or 0)
+    igv = num(g("totalIGV")) or 0
+    igv_calc = False
+    if not igv and total:   # 🧾 SUNAT casi nunca trae el IGV (0 en 179 de 190, nov. 2026): total − bases − otros
+        dif = round(total - (grav or 0) - (inaf or 0) - (exon or 0) - otros, 2)
+        if dif > 0.005:
+            igv, igv_calc = dif, True
+    rel = []
+    for dr in g("documentoRelacionadoBean") or []:
+        if isinstance(dr, dict) and dr.get("numeroDocumentoRelacionadoInicial"):
+            rel.append(f"{dr.get('desTipoDocuRela') or 'Doc. ' + str(dr.get('tipoDocumentoRelacionado') or '')}: {dr.get('numeroDocumentoRelacionadoInicial')}")
     res = {
         "origen": "datos de SUNAT", "tipo": str(g("tipoComprobante") or "01"), "serie": str(g("serieComprobante") or ""),
         "numero": str(g("numeroComprobante") or ""), "emisor_ruc": str(g("numeroRuc") or ""), "emisor": g("razonSocial") or "",
         "emisor_dir": direccion, "fecha": g("fechaEmision") or "", "vence": g("fechaVencimiento") or "",
-        "moneda": g("codigoMoneda") or "", "cli_tipodoc": str(g("tipoDocumentoCliente") or ""), "cli_doc": str(g("numeroDocumentoCliente") or ""),
-        "cliente": g("nombreCliente") or "", "items": items,
-        "totales": [("Op. gravadas", num(g("totalValorVenta"))), ("Op. exoneradas", num(g("totalValorVentaExonerado"))),
+        "moneda": g("codigoMoneda") or "", "cli_tipodoc": str(g("tipoDocumentoCliente") or "").lstrip("0") or "0",
+        "cli_doc": str(g("numeroDocumentoCliente") or ""), "cliente": g("nombreCliente") or "", "items": items,
+        "totales": [("Op. gravadas", grav), ("Op. inafectas", inaf), ("Op. exoneradas", exon),
                     ("Op. gratuitas", num(g("totalValorVentaOperaGratuitas"))), ("Descuentos", num(g("totalDescuentos"))),
-                    ("Anticipos", num(g("totalAnticipos"))), ("ISC", num(g("totalISC"))), ("IGV", num(g("totalIGV"))),
+                    ("Anticipos", num(g("totalAnticipos"))), ("ISC", num(g("totalISC"))), ("IGV" + (" (calculado)" if igv_calc else ""), igv),
                     ("Otros cargos", num(g("totalOtrosCargos"))), ("Otros tributos", num(g("totalOtrosTributos")))],
-        "total": num(g("montoTotalGeneral")), "hash": "", "referencia": "",
+        "total": total, "hash": "", "referencia": "; ".join(rel), "rel_titulo": "Documentos relacionados",
         "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
+        "igv": igv, "igv_calculado": igv_calc,
     }
-    # un solo ítem: su valor de venta es el total de la venta (cantidad × valor unitario se desvía por el redondeo)
-    if len(items) == 1 and num(g("totalValorVenta")):
-        items[0]["valor"] = num(g("totalValorVenta"))
-    # IGV que SUNAT dejó en 0: total − (gravadas + exoneradas + inafectas + ISC + otros) si sobra algo
-    igv = num(g("totalIGV")) or 0
-    if not igv and res["total"]:
-        bases = sum(num(g(k)) or 0 for k in ("totalValorVenta", "totalValorVentaExonerado", "totalInafOner", "totalISC",
-                                              "totalOtrosCargos", "totalOtrosTributos")) - (num(g("totalDescuentos")) or 0)
-        dif = round(res["total"] - bases, 2)
-        if dif > 0.005:
-            res["totales"] = [(k, (dif if k == "IGV" else v)) for k, v in res["totales"]]
-            res["nota"] = (res["nota"] + " · IGV calculado (total − valor de venta): SUNAT lo informó en 0.").strip(" ·")
+    # un solo ítem: su valor de venta es el valor de venta total (cantidad × valor unitario se desvía por el redondeo)
+    if len(items) == 1 and vv:
+        items[0]["valor"] = vv
     # QR con los datos del JSON (formato SUNAT: RUC|TIPO|SERIE|NÚMERO|IGV|TOTAL|FECHA|TIPO DOC|NÚM DOC|; sin valor resumen: el JSON no lo trae)
-    igv_qr = next((v for k, v in res["totales"] if k == "IGV" and v), 0) or 0
     m = re.match(r"(\d{2})/(\d{2})/(\d{4})", res["fecha"] or "")
     if res["emisor_ruc"] and res["serie"] and res["numero"]:
-        res["qr"] = (f"{res['emisor_ruc']}|{res['tipo']}|{res['serie']}|{res['numero']}|{igv_qr:.2f}|{(res['total'] or 0):.2f}|"
+        res["qr"] = (f"{res['emisor_ruc']}|{res['tipo']}|{res['serie']}|{res['numero']}|{igv:.2f}|{(total or 0):.2f}|"
                      f"{m.group(3) + '-' + m.group(2) + '-' + m.group(1) if m else res['fecha']}|{res['cli_tipodoc']}|{res['cli_doc']}|")
+    if igv_calc:
+        res["nota"] = (res["nota"] + " · IGV calculado (total − bases): SUNAT no lo informa en la consulta.").strip(" ·")
     return res
 
 # --------------------------------------------------------------------------------------------- PDF
@@ -387,7 +398,7 @@ def armar_pdf(d):
     cli = Table([[Paragraph(f"<b>Cliente:</b> {esc(d['cliente'])}", p), Paragraph(f"<b>Fecha de emisión:</b> {esc(d['fecha'])}", p)],
                  [Paragraph(f"<b>{tdoc}:</b> {esc(d['cli_doc'])}", p), Paragraph(f"<b>Moneda:</b> {esc(d['moneda'])}"
                                                                                + (f" · <b>Vence:</b> {esc(d['vence'])}" if d["vence"] else ""), p)]]
-                + ([[Paragraph(f"<b>Documento que modifica:</b> {esc(d['referencia'])}", p), ""]] if d["referencia"] else []),
+                + ([[Paragraph(f"<b>{esc(d.get('rel_titulo') or 'Documento que modifica')}:</b> {esc(d['referencia'])}", p), ""]] if d["referencia"] else []),
                 colWidths=[118 * mm, 64 * mm])
     cli.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     filas = [["Cant.", "U.M.", "Código", "Descripción", "V. unit.", "P. unit.", "Valor venta"]]
@@ -498,6 +509,24 @@ def main():
                                 a["punit"] = a["punit"] if a["punit"] is not None else b["punit"]
                 else:
                     d = datos_xml(x) if x else None
+                if d and VALIDAR and FUENTE == "json" and j:   # 🔎 ¿lo que sale del JSON coincide con el XML oficial? (solo se cuenta)
+                    ex, bx = sunat(f"{CPE}/consultaxml/{base}")
+                    if ex == "ok":
+                        try:
+                            dx = datos_xml(xml_de_zip(bx))
+                            igv_x = next((v for k, v in dx["totales"] if k.startswith("IGV")), 0) or 0
+                            with CANDADO:
+                                VALID["n"] += 1
+                                VALID["total"] += abs((d["total"] or 0) - (dx["total"] or 0)) < 0.01
+                                VALID["igv"] += abs((d["igv"] or 0) - igv_x) < 0.01
+                                if d["igv_calculado"]:
+                                    VALID["igv_calc_n"] += 1
+                                    VALID["igv_calc_ok"] += abs((d["igv"] or 0) - igv_x) < 0.01
+                                VALID["items_n"] += 1
+                                VALID["items"] += len(d["items"]) == len(dx["items"])
+                                VALID["valor"] += abs(sum(i["valor"] or 0 for i in d["items"]) - sum(i["valor"] or 0 for i in dx["items"])) < 0.05
+                        except Exception:  # noqa: BLE001
+                            pass
                 if d:
                     subir(c_mes, base + ".pdf", armar_pdf(d), "application/pdf", hay.get(base + ".pdf") if REHACER else None)
                     r["pdf"] = "armado solo con JSON" if FUENTE == "json" else ("armado desde " + ("datos (JSON)" + (" + QR del XML" if x else "") if j else "XML"))
@@ -542,6 +571,10 @@ def main():
         print("   Ítems (veces lleno): " + ", ".join(f"{k} {v}" for k, v in sorted(PERFIL["items"].items())))
         print("   Documentos relacionados (veces lleno): " + (", ".join(f"{k} {v}" for k, v in sorted(PERFIL["rel"].items())) or "ninguno"))
         print("   Códigos: " + " · ".join(f"{k}: {v}" for k, v in PERFIL["codigos"].items()))
+    if VALID["n"]:
+        v = VALID
+        print(f"\n🔎 JSON vs XML oficial ({v['n']} comprobantes con los dos): total igual {v['total']} · IGV igual {v['igv']} "
+              f"(de ellos calculado: {v['igv_calc_ok']} de {v['igv_calc_n']} bien) · mismos ítems {v['items']} · suma valor de venta igual {v['valor']}")
     seg = int(time.time() - t0)
     txt = (f"### 🧾 {periodo} · {len(res)} comprobantes · {seg} s\n"
            f"- XML: {cuenta('xml')}\n- JSON: {cuenta('json')}\n- PDF: {cuenta('pdf')}\n")
