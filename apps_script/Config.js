@@ -56,6 +56,7 @@ function onOpen() {
     .addSeparator()
     .addItem('⚠️ Restablecer Drive y reimportar todo desde cero...', 'menuRestablecerDriveYReimportar')
     .addToUi();
+  try { GRE_menu_(); } catch (e) { try { console.warn('Menú Guías SUNAT: ' + e.message); } catch (x) {} }   // 🚚 GuiasSunat.js
 }
 
 function menuAbrirCarpetaDescargas() {
