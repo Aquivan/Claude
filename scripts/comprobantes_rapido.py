@@ -352,9 +352,18 @@ def datos_json(d):
         "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
         "igv": igv, "igv_calculado": igv_calc,
     }
-    # un solo ítem: su valor de venta es el valor de venta total (cantidad × valor unitario se desvía por el redondeo)
-    if len(items) == 1 and vv:
-        items[0]["valor"] = vv
+    # valor de venta de cada línea: el JSON no lo trae (cantidad × valor unitario, redondeado). Los centavos que no cuadran
+    # con el valor de venta total que informa SUNAT se ajustan en la línea más grande (si la diferencia es solo de redondeo).
+    for it in items:
+        if it["valor"] is not None:
+            it["valor"] = round(it["valor"], 2)
+    con_valor = [it for it in items if it["valor"] is not None]
+    base_lineas = (grav or 0) + (inaf or 0) + (exon or 0)
+    if con_valor and base_lineas:
+        dif = round(base_lineas - sum(it["valor"] for it in con_valor), 2)
+        if dif and abs(dif) <= max(1.0, 0.002 * base_lineas):
+            mayor = max(con_valor, key=lambda it: it["valor"])
+            mayor["valor"] = round(mayor["valor"] + dif, 2)
     # QR con los datos del JSON (formato SUNAT: RUC|TIPO|SERIE|NÚMERO|IGV|TOTAL|FECHA|TIPO DOC|NÚM DOC|; sin valor resumen: el JSON no lo trae)
     m = re.match(r"(\d{2})/(\d{2})/(\d{4})", res["fecha"] or "")
     if res["emisor_ruc"] and res["serie"] and res["numero"]:
