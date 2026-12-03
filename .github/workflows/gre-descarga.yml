@@ -63,7 +63,7 @@ jobs:
     needs: empresas
     if: needs.empresas.outputs.lista != '[]' && needs.empresas.outputs.una != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -90,7 +90,7 @@ jobs:
     needs: empresas
     if: needs.empresas.outputs.lista != '[]' && needs.empresas.outputs.una == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - name: Bajar guías de todas las empresas y subirlas a Drive
@@ -103,4 +103,4 @@ jobs:
           HASTA: ${{ inputs.hasta }}
           MODO: ${{ inputs.modo }}
           PARALELO: ${{ inputs.paralelo }}
-        run: python3 scripts/por_empresa.py --rucs "$LISTA" --minutos 30 -- python3 gre_sunat/scripts/gre_descarga.py
+        run: python3 scripts/por_empresa.py --rucs "$LISTA" --minutos 90 -- python3 gre_sunat/scripts/gre_descarga.py
