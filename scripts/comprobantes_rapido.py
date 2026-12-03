@@ -285,15 +285,17 @@ def datos_xml(x):
 
 
 def datos_json(d):
-    """Datos (JSON) de controlcpe/comprobantes (campos vistos en Darwin IA, 02/12/2026)."""
-    g = lambda k: d.get(k)  # noqa: E731
+    """Datos (JSON) de controlcpe/comprobantes (campos vistos en Darwin IA, 02/12/2026).
+    ⚠️ SUNAT pone «-» en lo vacío y a veces trae totalIGV = 0 aunque la factura tiene IGV (visto el 03/12/2026): sin XML,
+    el IGV se calcula como total − bases (y se avisa en el PDF)."""
+    g = lambda k: None if d.get(k) in ("-", "", None) else d.get(k)  # noqa: E731
     items = [{"cant": num(i.get("cantidad")), "um": i.get("unidadMedidaDesc") or i.get("codigoUnidadMedida") or "",
               "cod": i.get("codigoItem") or "", "desc": i.get("descripcion") or "", "vunit": num(i.get("valorVtaUnitario")),
               "punit": num(i.get("precioUnitario")),
               "valor": (num(i.get("cantidad")) or 0) * (num(i.get("valorVtaUnitario")) or 0) if i.get("valorVtaUnitario") is not None else None}
              for i in (g("detalleComprobanteBean") or [])]
     direccion = " - ".join(str(x) for x in [g("nombreCalle"), g("nombreDistrito"), g("nombreProvincia"), g("nombreDepartamento")] if x)
-    return {
+    res = {
         "origen": "datos de SUNAT", "tipo": str(g("tipoComprobante") or "01"), "serie": str(g("serieComprobante") or ""),
         "numero": str(g("numeroComprobante") or ""), "emisor_ruc": str(g("numeroRuc") or ""), "emisor": g("razonSocial") or "",
         "emisor_dir": direccion, "fecha": g("fechaEmision") or "", "vence": g("fechaVencimiento") or "",
@@ -306,6 +308,19 @@ def datos_json(d):
         "total": num(g("montoTotalGeneral")), "hash": "", "referencia": "",
         "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
     }
+    # un solo ítem: su valor de venta es el total de la venta (cantidad × valor unitario se desvía por el redondeo)
+    if len(items) == 1 and num(g("totalValorVenta")):
+        items[0]["valor"] = num(g("totalValorVenta"))
+    # IGV que SUNAT dejó en 0: total − (gravadas + exoneradas + inafectas + ISC + otros) si sobra algo
+    igv = num(g("totalIGV")) or 0
+    if not igv and res["total"]:
+        bases = sum(num(g(k)) or 0 for k in ("totalValorVenta", "totalValorVentaExonerado", "totalInafOner", "totalISC",
+                                              "totalOtrosCargos", "totalOtrosTributos")) - (num(g("totalDescuentos")) or 0)
+        dif = round(res["total"] - bases, 2)
+        if dif > 0.005:
+            res["totales"] = [(k, (dif if k == "IGV" else v)) for k, v in res["totales"]]
+            res["nota"] = (res["nota"] + " · IGV calculado (total − valor de venta): SUNAT lo informó en 0.").strip(" ·")
+    return res
 
 # --------------------------------------------------------------------------------------------- PDF
 
@@ -433,10 +448,17 @@ def main():
                 # los trae). Sin JSON, todo desde el XML.
                 if j:
                     d = datos_json(j)
-                    if x:
+                    if x:   # el XML es el comprobante oficial: de ahí los montos exactos, el QR y el valor resumen
                         dx = datos_xml(x)
                         d["qr"], d["hash"] = dx["qr"], dx["hash"]
                         d["vence"] = d["vence"] or dx["vence"]
+                        d["totales"], d["total"] = dx["totales"], dx["total"] if dx["total"] is not None else d["total"]
+                        d["nota"] = d["nota"].replace(" · IGV calculado (total − valor de venta): SUNAT lo informó en 0.", "")
+                        if len(dx["items"]) == len(d["items"]):
+                            for a, b in zip(d["items"], dx["items"]):
+                                a["valor"] = b["valor"] if b["valor"] is not None else a["valor"]
+                                a["vunit"] = b["vunit"] if b["vunit"] is not None else a["vunit"]
+                                a["punit"] = a["punit"] if a["punit"] is not None else b["punit"]
                 else:
                     d = datos_xml(x) if x else None
                 if d:
