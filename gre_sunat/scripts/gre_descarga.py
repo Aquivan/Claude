@@ -72,12 +72,16 @@ def get(url, tk, intentos=3, timeout=60):
     return ultimo, b""
 
 
-def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas):
-    """Un tramo de fechas. Si SUNAT dice «más de 100 registros» (2021), lo parte en dos mitades hasta llegar a un día."""
+INCOMPLETOS = []   # días que SUNAT no quiso dar (más de 100 en un solo día y serie): se avisan, no detienen el resto
+
+
+def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, serie=""):
+    """Un tramo de fechas. Si SUNAT dice «más de 100 registros» (2021), lo parte en dos mitades hasta llegar a un día;
+    un día con más de 100 se pide serie por serie (las series que ya se vieron); si aun así no se puede, se salta con aviso."""
     pag = 1
     while pag < 50:
         q = dict(numRucEmisor=ruc if cuales == "emitidas" else "", numRucReceptor=ruc if cuales == "recibidas" else "",
-                 codCpe=cod, numSerie="", numCpe="", fecEmisionIni=a, fecEmisionFin=b, codEstado="", codSubEstado="",
+                 codCpe=cod, numSerie=serie, numCpe="", fecEmisionIni=a, fecEmisionFin=b, codEstado="", codSubEstado="",
                  rangoHoras="", page=str(pag), per_page="100", tipBusqueda=tip)
         est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
         if est == 422 and b'"cod":2021' in cuerpo and a < b:
@@ -85,6 +89,18 @@ def _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas):
             medio = da + (db - da) // 2
             _lista_tramo(tk, ruc, cuales, tip, cod, a, medio.isoformat(), todas)
             _lista_tramo(tk, ruc, cuales, tip, cod, (medio + dt.timedelta(days=1)).isoformat(), b, todas)
+            return
+        if est == 422 and b'"cod":2021' in cuerpo:
+            series = set()
+            if not serie:
+                yo = ruc if cuales == "emitidas" else None
+                series = {x["numSerie"] for x in todas.values() if x.get("codCpe") == cod and (yo is None or x.get("rucEmisor") == yo)}
+                series = series if cuales == "emitidas" else set()
+            for se in sorted(series):
+                _lista_tramo(tk, ruc, cuales, tip, cod, a, b, todas, se)
+            INCOMPLETOS.append(f"{cuales} {cod} {a}" + (" (por series)" if series else ""))
+            print(f"⚠️ SUNAT da más de 100 guías ({cuales} {cod}) en un solo día {a}" +
+                  (f": se pidió por {len(series)} serie(s); puede faltar alguna serie nueva" if series else ": ese día queda incompleto"))
             return
         if est != 200:
             raise SystemExit(f"SUNAT no dio la lista ({cuales} {cod}, {a} a {b}): {est} {tapar(cuerpo[:200])}")
@@ -227,6 +243,8 @@ def main():
     resumen(f"## 🚚 Guías SUNAT · {ini} a {fin} · {modo}\n")
     resumen(f"- 🔑 Ingreso a SOL: {t1 - t0:.0f} s · 📋 lista de SUNAT: {len(items)} guías ({emi} emitidas, {len(items) - emi} recibidas, "
             f"{baja} de baja) en {t2 - t1:.0f} s")
+    if INCOMPLETOS:
+        resumen(f"- ⚠️ Días con más de 100 guías (SUNAT no da más de 100 por pedido): {len(INCOMPLETOS)} → " + ", ".join(INCOMPLETOS[:10]))
     base = {"accion": "gre", "secreto": os.environ["HOJA_SECRETO"], "ruc": ruc, "ini": ini, "fin": fin, "modo": modo}
     r = hoja(dict(base, paso="lista", items=items))
     if not r.get("ok"):
