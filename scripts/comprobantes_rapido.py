@@ -3,8 +3,7 @@
 Vía «controlcpe» de SUNAT (la misma que usa Darwin IA), con credenciales API (client_id/secret, como el SIRE):
   · XML:  GET api-cpe/v1/contribuyente/controlcpe/consultaxml/{rucEmisor}-{tipo2}-{serie}-{numero}        → ZIP con el XML
   · JSON: GET api-cpe/v1/contribuyente/controlcpe/comprobantes/{factura|…}/{rucEmisor}-{serie}-{numero}    → datos
-  · PDF:  lo ARMA este programa desde el XML (o desde el JSON si SUNAT no tiene el XML), con la leyenda
-          «Representación generada a partir de …» (no es la representación impresa del emisor).
+  · PDF:  lo ARMA este programa con los datos JSON («json») o con JSON + XML («mixto»); sin leyenda al pie (a pedido).
 Todo va al Drive de la persona: «🧾 Comprobantes SUNAT (XML · JSON · PDF)» / «EMPRESA (RUC)» / AAAA / «Compras AAAAMM»,
 con un resumen.csv. El permiso de Drive lo da el bot de Cobranzas solo mientras este robot corre (TG_Comprobantes.js).
 No repite lo que ya está en Drive. NADA de las facturas va al registro de GitHub (es público): solo cantidades.
@@ -358,7 +357,7 @@ def datos_json(d):
         "cli_doc": str(g("numeroDocumentoCliente") or ""), "cliente": g("nombreCliente") or "", "items": items,
         "totales": [("Op. gravadas", grav), ("Op. inafectas", inaf), ("Op. exoneradas", exon),
                     ("Op. gratuitas", num(g("totalValorVentaOperaGratuitas"))), ("Descuentos", num(g("totalDescuentos"))),
-                    ("Anticipos", num(g("totalAnticipos"))), ("ISC", num(g("totalISC"))), ("IGV" + (" (calculado)" if igv_calc else ""), igv),
+                    ("Anticipos", num(g("totalAnticipos"))), ("ISC", num(g("totalISC"))), ("IGV", igv),
                     ("Otros cargos", num(g("totalOtrosCargos"))), ("Otros tributos", num(g("totalOtrosTributos")))],
         "total": total, "hash": "", "referencia": "; ".join(rel), "rel_titulo": "Documentos relacionados",
         "nota": " ".join(str(x) for x in [g("observacion"), g("glosa"), g("montoTotalTexto")] if x)[:300], "qr": "",
@@ -394,8 +393,6 @@ def datos_json(d):
     if res["emisor_ruc"] and res["serie"] and res["numero"]:
         res["qr"] = (f"{res['emisor_ruc']}|{res['tipo']}|{res['serie']}|{res['numero']}|{igv:.2f}|{(total or 0):.2f}|"
                      f"{m.group(3) + '-' + m.group(2) + '-' + m.group(1) if m else res['fecha']}|{res['cli_tipodoc']}|{res['cli_doc']}|")
-    if igv_calc:
-        res["nota"] = (res["nota"] + " · IGV calculado (total − bases): SUNAT no lo informa en la consulta.").strip(" ·")
     return res
 
 # --------------------------------------------------------------------------------------------- PDF
@@ -459,11 +456,10 @@ def armar_pdf(d):
         izq = [dib] + izq
     pie = Table([[izq, ttot]], colWidths=[112 * mm, 70 * mm])
     pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    leyenda = (f"Representación generada a partir {'del XML del comprobante' if d['origen'] == 'XML' else 'de los datos del comprobante'} "
-               f"(SUNAT, consulta de comprobantes). No es la representación impresa del emisor."
-               + (f" Valor resumen (hash): {esc(d['hash'])}" if d["hash"] else ""))
-    doc.build([cab, Spacer(1, 4 * mm), cli, Spacer(1, 4 * mm), det, Spacer(1, 4 * mm), pie, Spacer(1, 4 * mm),
-               Paragraph(f"<i>{leyenda}</i>", ParagraphStyle("l", parent=p, fontSize=7, textColor=colors.grey))])
+    # (03/12/2026: sin leyenda al pie, a pedido; el valor resumen del XML, si se usó «mixto», va igual en letra chica)
+    fin = [Spacer(1, 4 * mm), Paragraph(f"<i>Valor resumen (hash): {esc(d['hash'])}</i>",
+                                         ParagraphStyle("l", parent=p, fontSize=7, textColor=colors.grey))] if d["hash"] else []
+    doc.build([cab, Spacer(1, 4 * mm), cli, Spacer(1, 4 * mm), det, Spacer(1, 4 * mm), pie] + fin)
     return buf.getvalue()
 
 # --------------------------------------------------------------------------------------------- principal
