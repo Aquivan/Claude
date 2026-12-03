@@ -29,7 +29,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
-TIPOS = {"11": ("01", "factura"), "14": ("07", "notacredito"), "16": ("08", "notadebito")}   # tipo de facturas.csv (compras)
+TIPOS = {"11": ("01", "factura"), "14": ("07", "notacredito"), "16": ("08", "notadebito")}
+PALABRAS_NOTA = {"07": ["notacredito", "nota-credito", "notaCredito", "notacred", "credito", "07"],
+                 "08": ["notadebito", "nota-debito", "notaDebito", "debito", "08"]}   # tipo de facturas.csv (compras)
 
 
 def token():
@@ -74,13 +76,21 @@ def pedir(url, intentos=3):
 
 
 def xml_de_zip(b):
+    """El XML del comprobante (no la constancia CDR «R-…», que algunos ZIP traen también)."""
     with zipfile.ZipFile(io.BytesIO(b)) as z:
         nombres = [n for n in z.namelist() if n.lower().endswith(".xml")]
-        return z.read(nombres[0]) if nombres else None
+        propios = [n for n in nombres if not os.path.basename(n).upper().startswith("R-")] or nombres
+        return z.read(propios[0]) if propios else None
+
+
+def normal(x):
+    """Para comparar sin fijarse en espacios, saltos de línea ni la declaración <?xml …?>."""
+    x = re.sub(rb"<\?xml[^>]*\?>", b"", x or b"")
+    return re.sub(rb">\s+<", b"><", x).strip()
 
 
 def total_xml(x):
-    m = re.search(rb"<cbc:PayableAmount[^>]*>([\d.]+)</cbc:PayableAmount>", x or b"")
+    m = re.search(rb"<(?:\w+:)?PayableAmount[^>]*>\s*([\d.]+)\s*</(?:\w+:)?PayableAmount>", x or b"")
     return float(m.group(1)) if m else None
 
 
@@ -101,6 +111,13 @@ def main():
         ru, cod, pal, se, nu = c
         ex, xb, xs = pedir(f"{BASE}/consultaxml/{ru}-{cod}-{se}-{nu}")
         ej, jb, js = pedir(f"{BASE}/comprobantes/{pal}/{ru}-{se}-{nu}")
+        if ej.startswith("HTTP 404") and cod in PALABRAS_NOTA:   # 🔎 ¿cómo se llama ese tipo en la dirección?
+            for p2 in PALABRAS_NOTA[cod][1:]:
+                e2, b2, s2 = pedir(f"{BASE}/comprobantes/{p2}/{ru}-{se}-{nu}", intentos=1)
+                if not e2.startswith("HTTP 404"):
+                    ej, jb, js = e2, b2, s2
+                    print(f"   (nota tipo {cod}: la palabra que funciona es «{p2}» → {e2})")
+                    break
         r = {"tipo": cod, "xml": ex, "json": ej, "sx": xs, "sj": js}
         if ex == "ok":
             try:
@@ -113,7 +130,11 @@ def main():
                 previo = glob.glob(os.path.join(guardadas, "**", f"{ru}-{cod.replace('07', 'F7').replace('08', 'F8')}-{se}-{nu}-XML.zip"), recursive=True)
                 if previo:
                     try:
-                        r["igual"] = hashlib.sha1(xml_de_zip(open(previo[0], "rb").read()) or b"").digest() == hashlib.sha1(x or b"").digest()
+                        viejo = xml_de_zip(open(previo[0], "rb").read())
+                        r["igual"] = hashlib.sha1(normal(viejo)).digest() == hashlib.sha1(normal(x)).digest()
+                        if not r["igual"]:   # 🔎 de qué se trata la diferencia (sin mostrar contenido)
+                            r["dif"] = ("mismo comprobante, distinta forma" if total_xml(viejo) == total_xml(x) and total_xml(x) is not None
+                                        else "distinto contenido")
                     except Exception:
                         r["igual"] = None
             if ej == "ok":
@@ -122,6 +143,7 @@ def main():
                     tj, tx = d.get("montoTotalGeneral"), total_xml(x)
                     r["items"] = len(d.get("detalleComprobanteBean") or [])
                     r["total_coincide"] = None if tj is None or tx is None else abs(float(tj) - tx) < 0.01
+                    if tx is None: r["sin_total_xml"] = True
                 except Exception:
                     r["json_valido"] = False
         elif ej == "ok":
@@ -142,6 +164,13 @@ def main():
             c[r[clave]] = c.get(r[clave], 0) + 1
         return dict(sorted(c.items(), key=lambda kv: -kv[1]))
     n = len(res) or 1
+
+    def cuenta_dif(lista):
+        c = {}
+        for r in lista:
+            if not r["igual"]:
+                c[r.get("dif", "?")] = c.get(r.get("dif", "?"), 0) + 1
+        return c
     ok_x = sum(1 for r in res if r["xml"] == "ok")
     ok_j = sum(1 for r in res if r["json"] == "ok")
     con_previo = [r for r in res if "igual" in r]
@@ -155,11 +184,13 @@ def main():
         f"| 📄 XML recibidos | **{ok_x} de {len(res)}** ({100 * ok_x // n} %) |",
         f"| 📄 XML: respuestas | {cuenta('xml')} |",
         f"| ✅ XML válidos (ZIP con un XML adentro) | {sum(1 for r in res if r.get('xml_valido'))} de {ok_x} |",
-        f"| 🔁 Iguales al XML que ya teníamos | {sum(1 for r in con_previo if r['igual'])} de {len(con_previo)} que ya teníamos |",
+        f"| 🔁 Iguales al XML que ya teníamos | {sum(1 for r in con_previo if r['igual'])} de {len(con_previo)} que ya teníamos" +
+        (f" · diferencias: {cuenta_dif(con_previo)}" if any(not r['igual'] for r in con_previo) else "") + " |",
         f"| 🧾 JSON (datos) recibidos | **{ok_j} de {len(res)}** ({100 * ok_j // n} %) |",
         f"| 🧾 JSON: respuestas | {cuenta('json')} |",
         f"| 🧾 JSON con ítems | {sum(1 for r in res if r.get('items'))} de {ok_j} |",
-        f"| 💰 Total del JSON = total del XML | {sum(1 for r in tot if r['total_coincide'])} de {len(tot)} comparables |",
+        f"| 💰 Total del JSON = total del XML | {sum(1 for r in tot if r['total_coincide'])} de {len(tot)} comparables"
+        f" ({sum(1 for r in res if r.get('sin_total_xml'))} XML sin total legible) |",
         f"| ⏱ Más lento | XML {max([r['sx'] for r in res] or [0]):.1f} s · JSON {max([r['sj'] for r in res] or [0]):.1f} s |",
         "",
         "Por tipo: " + ", ".join(f"{t} = {sum(1 for r in res if r['tipo'] == t)} ({sum(1 for r in res if r['tipo'] == t and r['xml'] == 'ok')} XML, "
