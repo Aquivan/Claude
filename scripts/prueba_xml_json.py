@@ -135,6 +135,40 @@ def probar_guias(guias):
                 except Exception as ex:
                     det += f" · ({type(ex).__name__})"
                 print(f"   ✅ guía tipo {tg}: «{nombre}» respondió · {det}")
+    # el mensaje exacto de SUNAT (enmascarado) y la vía propia de guías (GRE) con un permiso de alcance general
+    def crudo(url, tk):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Bearer " + tk, "User-Agent": UA}), timeout=60) as r:
+                b = r.read()
+                return f"OK {len(b)} bytes · empieza «{tapar(b[:60].decode('utf-8', 'replace'))}»"
+        except urllib.error.HTTPError as e:
+            return f"HTTP {e.code} · {tapar(e.read()[:300].decode('utf-8', 'replace'))}"
+        except Exception as e:
+            return type(e).__name__
+    tk2 = None
+    try:
+        cid = os.environ["SIRE_CLIENT_ID"]
+        datos = urllib.parse.urlencode({"grant_type": "password", "username": os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"],
+                                        "password": os.environ["SUNAT_CLAVE"], "client_id": cid, "client_secret": os.environ["SIRE_CLIENT_SECRET"],
+                                        "scope": "https://api-cpe.sunat.gob.pe"}).encode()
+        with urllib.request.urlopen(urllib.request.Request(f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/", data=datos,
+                                    method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30) as r:
+            tk2 = json.loads(r.read())["access_token"]
+        print("   permiso general (alcance api-cpe): OK")
+    except Exception as e:
+        print(f"   permiso general (alcance api-cpe): no ({type(e).__name__})")
+    for ru, tg, se, nu in [g for g in guias if g[1] == "09"][:2] + [g for g in guias if g[1] == "31"][:1]:
+        print(f"   guía tipo {tg}:")
+        print(f"      consultaxml → {crudo(f'{BASE}/consultaxml/{ru}-{tg}-{se}-{nu}', TK[0])}")
+        print(f"      consultaxml (factura, para comparar) → {crudo(f'{BASE}/consultaxml/{ru}-01-{se}-{nu}', TK[0])}")
+        for tk, nom in ((TK[0], "permiso controlcpe"), (tk2, "permiso general")):
+            if not tk:
+                continue
+            for u in (f"https://api-cpe.sunat.gob.pe/v1/contribuyente/gem/comprobantes/{ru}-{tg}-{se}-{nu}",
+                      f"https://api-cpe.sunat.gob.pe/v1/contribuyente/gem/comprobantes/consulta/{ru}-{tg}-{se}-{nu}",
+                      f"https://api-cpe.sunat.gob.pe/v1/contribuyente/gre/comprobantes/{ru}-{tg}-{se}-{nu}",
+                      f"{BASE}/consultaxml/{ru}-{tg}-{se}-{nu}"):
+                print(f"      {nom} · {u.split('/v1/')[1].split('/' + ru)[0]} → {crudo(u, tk)}")
     print("🔎 GUÍAS — respuestas por forma de pedir:")
     for k, v in res.items():
         print(f"   {k}: {v}")
