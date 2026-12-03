@@ -47,7 +47,8 @@ function GRE_cfg_() {
   var c = {};
   try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty('GRE_CFG') || '{}'); } catch (e) {}
   return { motor: c.motor || 'github', dias: Number(c.dias) || 15, paralelo: Number(c.paralelo) || 20, auto: !!c.auto, hora: c.hora == null ? 6 : Number(c.hora),
-    verificar: !!c.verificar, verificarMeses: Number(c.verificarMeses) || 3, workflow: c.workflow || 'gre-descarga.yml' };
+    verificar: !!c.verificar, verificarMeses: Number(c.verificarMeses) || 3, workflow: c.workflow || 'gre-descarga.yml',
+    reporteGithub: c.reporteGithub !== false };   // 📊 reporte armado por GitHub (alternativa; apagado = la hoja lee los XML como siempre)
 }
 
 function GRE_guardarCfg_(c) { PropertiesService.getScriptProperties().setProperty('GRE_CFG', JSON.stringify(c)); }
@@ -161,9 +162,13 @@ function GRE_menuConfigurar() {
   var v = GRE_pedir_('Verificación de anuladas', '¿Cuántos meses hacia atrás revisa la verificación de anuladas?', String(c.verificarMeses));
   if (v === null) return;
   c.verificarMeses = Math.min(Math.max(Number(v) || 3, 1), 24);
+  var rg = GRE_pedir_('📊 Reporte armado por GitHub', 'sí = el robot de GitHub lee los XML y manda los datos del reporte listos (mucho más rápido) · ' +
+    'no = esta hoja abre cada XML desde Drive (como antes). Si GitHub no manda algo, la hoja lo arma igual.', c.reporteGithub ? 'sí' : 'no');
+  if (rg === null) return;
+  c.reporteGithub = !/^n/i.test(String(rg).trim());
   GRE_guardarCfg_(c);
   ui.alert('Configuración guardada', 'Motor: ' + (c.motor === 'gs' ? 'esta hoja (Apps Script)' : 'GitHub') + '\nDías hacia atrás: ' + c.dias + '\nA la vez: ' + c.paralelo +
-    '\nVerificación de anuladas: ' + c.verificarMeses + ' meses\nDescarga diaria: ' + (c.auto ? 'ENCENDIDA (' + c.hora + ':00)' : 'apagada') +
+    '\nVerificación de anuladas: ' + c.verificarMeses + ' meses\nReporte armado por GitHub: ' + (c.reporteGithub ? 'sí' : 'no') + '\nDescarga diaria: ' + (c.auto ? 'ENCENDIDA (' + c.hora + ':00)' : 'apagada') +
     '\nVerificación semanal: ' + (c.verificar ? 'ENCENDIDA (lunes)' : 'apagada'), ui.ButtonSet.OK);
 }
 
@@ -225,6 +230,9 @@ function GRE_menuAyuda() {
     '• Descarga diaria (encender/apagar): los últimos N días (15 por defecto) + lo que faltó.\n' +
     '• Verificación de anuladas (botón o semanal): vuelve a leer la lista de los últimos meses sin bajar archivos y marca las que pasaron a Baja.\n' +
     '• Motor: GitHub (por defecto, más rápido) o esta hoja. Las claves SOL de cada empresa: las del ⚡ SIRE directo (hoja) o las de GitHub.\n' +
+    '• 📊 Reporte armado por GitHub (⚙️ Configuración, encendido por defecto): el robot lee los XML y manda los datos listos; la hoja solo los escribe (minutos en vez de horas en un año grande). ' +
+    'Además completa solo lo que haya quedado atrasado. Apagado, la hoja abre cada XML como antes.\n' +
+    '• Varias empresas a la vez: la hoja arma los reportes por turnos, así una empresa grande no hace esperar a las demás.\n' +
     '• Deshacer un mes: manda la carpeta a la papelera (30 días) y quita esas filas del reporte.', ui.ButtonSet.OK);
 }
 
@@ -734,7 +742,9 @@ function GRE_bajarPendientes_(tk, t, lim) {
 /* ================================================================ reporte: datos del XML, SUNAT, Panel */
 
 function GRE_trabajoReporte_(t, lim) {
-  var ss = GRE_libro_(t.ruc, t.anio), ctl = GRE_control_(ss), r = GRE_detalle_(ss, ctl, lim, t.completo);
+  var pre = GRE_cfg_().reporteGithub ? GRE_leerPre_(t.ruc, t.anio) : { mapa: null, archivos: [] };
+  var ss = GRE_libro_(t.ruc, t.anio), ctl = GRE_control_(ss), r = GRE_detalle_(ss, ctl, lim, t.completo, pre.mapa);
+  pre.archivos.forEach(function (f) { try { f.setTrashed(true); } catch (e) {} });   // ya escritos en el reporte
   if (r.quedan) { t.completo = false; return { listo: false, trabajo: t }; }
   GRE_hojaSunat_(ss, ctl, t.ruc, t.anio);
   GRE_panel_(ss, ctl, t.ruc, t.anio);
@@ -804,7 +814,7 @@ function GRE_leerXml_(s, f) {
 }
 
 /** Llena 🚚 Remitente y 🚛 Transportista con las guías que aún no están (o actualiza estado y enlaces). */
-function GRE_detalle_(ss, ctl, lim, completo) {
+function GRE_detalle_(ss, ctl, lim, completo, pre) {
   var hojas = { Remitente: ss.getSheetByName('🚚 Remitente'), Transportista: ss.getSheetByName('🚛 Transportista') }, quedan = 0;
   Object.keys(hojas).forEach(function (tipo) {
     var h = hojas[tipo], n = h.getLastRow() - 1, ya = {}, filas = n > 0 ? h.getRange(2, 1, n, GRE_COLS_DET_.length).getFormulas() : [];
@@ -820,9 +830,10 @@ function GRE_detalle_(ss, ctl, lim, completo) {
         var danada = /Ã[\u0080-\u00BF]|\uFFFD|ï¿½/.test(filas[i].join(' '));   // tildes mal leídas: se vuelve a leer
         if (!danada && !(f[18] && !/HYPERLINK/i.test(String(filas[i][34])))) return;   // si llegó el XML, se vuelve a leer la fila
       }
-      if (Date.now() > lim - 30000) { quedan++; return; }
-      var fila = null;
-      if (f[18]) {
+      var fila = null, pd = pre && pre[f[0]];
+      if (pd && pd.length >= 30) fila = GRE_filaPre_(pd, f);   // 📊 ya leído por GitHub: no se abre el XML
+      else if (Date.now() > lim - 30000) { quedan++; return; }
+      if (!fila && f[18]) {
         try { var id = String(f[18]).match(/[-\w]{25,}/)[0]; fila = GRE_leerXml_(GRE_textoXml_(DriveApp.getFileById(id).getBlob()), f); } catch (e) { fila = null; }
       }
       if (!fila) {   // sin XML (SUNAT no lo tiene o aún pendiente): fila con lo de la lista
@@ -923,19 +934,21 @@ function GRE_puente_(b) {
       f[p.tip === 'xml' ? 12 : 13] = '🔄 bajando desde ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm'); ctls[p.a] = p.ctl;   // reservado: otra corrida a la vez no lo repite
     });
     Object.keys(ctls).forEach(function (a) { GRE_guardarControl_(ctls[a]); });
-    return { ok: true, pedidos: out, drive: ScriptApp.getOAuthToken(), novedades: reg.novedades.length, s: Math.round((Date.now() - t0) / 1000) };
+    return { ok: true, pedidos: out, drive: ScriptApp.getOAuthToken(), novedades: reg.novedades.length, s: Math.round((Date.now() - t0) / 1000),
+      reporte_github: GRE_cfg_().reporteGithub };
   }
   if (b.paso === 'resultado') {   // GitHub ya subió los archivos a Drive: se anota cada uno y se arma el reporte
     var porClave = {};
     (b.resultados || []).forEach(function (r) { (porClave[r.clave] = porClave[r.clave] || []).push(r); });
-    var tocados = {};
+    var tocados = {}, usarPre = GRE_cfg_().reporteGithub;
     GRE_aniosDe_(String(b.ini), String(b.fin)).concat([String(Number(String(b.ini).slice(0, 4)) - 1)]).forEach(function (a) {
       if (!PropertiesService.getScriptProperties().getProperty('GRE_L_' + ruc + a)) return;
-      var ctl = GRE_control_(GRE_libro_(ruc, a)), cambio = false;
+      var ctl = GRE_control_(GRE_libro_(ruc, a)), cambio = false, pre = {};
       Object.keys(porClave).forEach(function (k) {
         var i = ctl.idx[k]; if (i == null) return;
         var f = ctl.filas[i];
         porClave[k].forEach(function (r) {
+          if (usarPre && r.datos) pre[k] = r.datos;
           var col = r.tip === 'xml' ? 12 : 13;
           f[14] = Number(f[14] || 0) + (r.intentos || 1); f[16] = new Date();
           if (r.estado === 'ok') { f[col] = '✅'; f[r.tip === 'xml' ? 18 : 19] = 'https://drive.google.com/file/d/' + r.id + '/view'; }
@@ -945,6 +958,7 @@ function GRE_puente_(b) {
         cambio = true;
       });
       if (cambio) { GRE_guardarControl_(ctl); tocados[a] = 1; }
+      if (Object.keys(pre).length) { try { GRE_guardarPre_(ruc, a, pre); } catch (e) { console.warn('reporte GitHub: ' + e.message); } }
     });
     GRE_encolar_(Object.keys(tocados).concat(GRE_aniosDe_(String(b.ini), String(b.fin))).filter(function (a, i, l) { return l.indexOf(a) === i; })
       .map(function (a) { return { tipo: 'reporte', ruc: ruc, anio: a }; }));
@@ -955,5 +969,69 @@ function GRE_puente_(b) {
     GRE_ultima_('✅ ' + (GRE_nombre_(ruc) || ruc) + ' · ' + b.ini + ' a ' + b.fin + ' (GitHub): ' + (b.total || 0) + ' guías en SUNAT · ' + ok + ' archivos nuevos' + (mal ? ' · ⏳ ' + mal + ' por reintentar' : ' · nada pendiente'));
     return { ok: true, reporte: r && (r.quedan || r.ocupado) ? 'sigue solo' : 'al día', s: Math.round((Date.now() - t0) / 1000) };
   }
+  if (b.paso === 'faltan') {   // 📊 guías ya bajadas que aún no están en el reporte: GitHub lee sus XML y manda los datos
+    if (!GRE_cfg_().reporteGithub) return { ok: true, xmls: [] };
+    return { ok: true, xmls: GRE_faltanReporte_(ruc), drive: ScriptApp.getOAuthToken() };
+  }
+  if (b.paso === 'filas') {   // datos del reporte ya leídos por GitHub
+    var porAnio = {};
+    (b.filas || []).forEach(function (x) { if (x && x.clave && x.datos && x.anio) (porAnio[x.anio] = porAnio[x.anio] || {})[x.clave] = x.datos; });
+    Object.keys(porAnio).forEach(function (a) { GRE_guardarPre_(ruc, a, porAnio[a]); });
+    GRE_encolar_(Object.keys(porAnio).map(function (a) { return { tipo: 'reporte', ruc: ruc, anio: a }; }));
+    var rt = b.ultimo ? GRE_trabajar(150000) : null;
+    return { ok: true, reporte: rt && (rt.quedan || rt.ocupado) ? 'sigue solo' : 'al día' };
+  }
   return { ok: false, error: 'paso desconocido' };
+}
+
+/* ================================================================ 📊 reporte armado por GitHub (alternativa) */
+
+/** Los datos que GitHub leyó de los XML se guardan en archivos temporales («_reporte_github» de la empresa) hasta que
+ *  el turno del reporte los escribe; luego van a la papelera. */
+function GRE_carpetaPre_(ruc) { return GRE_sub_(GRE_carpetaEmpresa_(ruc), '_reporte_github'); }
+
+function GRE_guardarPre_(ruc, anio, mapa) {
+  GRE_carpetaPre_(ruc).createFile(anio + '_' + Date.now() + '_' + Math.floor(Math.random() * 1e6) + '.json', JSON.stringify(mapa), 'application/json');
+}
+
+function GRE_leerPre_(ruc, anio) {
+  var mapa = {}, archivos = [], it = GRE_carpetaPre_(ruc).getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getName().indexOf(anio + '_') !== 0) continue;
+    try { var m = JSON.parse(f.getBlob().getDataAsString('UTF-8')); Object.keys(m).forEach(function (k) { mapa[k] = m[k]; }); archivos.push(f); } catch (e) {}
+  }
+  return { mapa: mapa, archivos: archivos, n: archivos.length };
+}
+
+/** Fila del reporte desde los datos de GitHub (mismo orden que GRE_leerXml_). */
+function GRE_filaPre_(d, f) {
+  var fecha = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? new Date(x + 'T12:00:00') : ''; };
+  var fila = [f[0], f[1], f[3], f[4]].concat(d.slice(0, 30));
+  fila[4] = fecha(d[0]); fila[6] = f[9] + (f[10] ? ' / ' + f[10] : '');
+  var mot = String(d[9] || ''); fila[13] = mot ? mot + ' · ' + (GRE_MOTIVO_[mot] || '') : '';
+  fila[16] = fecha(d[12]); fila[17] = Number(d[13]) || '';
+  fila.push(f[18] ? '=HYPERLINK("' + f[18] + '","📄 Ver XML")' : (String(f[12]).indexOf('📕') === 0 ? 'SUNAT no tiene XML' : ''));
+  fila.push(f[19] ? '=HYPERLINK("' + f[19] + '","📕 Ver PDF")' : '');
+  return fila;
+}
+
+/** Guías con XML en Drive que aún no están (bien) en 🚚 Remitente / 🚛 Transportista → [{clave, id, anio}]. */
+function GRE_faltanReporte_(ruc) {
+  var out = [], p = PropertiesService.getScriptProperties().getProperties();
+  Object.keys(p).filter(function (k) { return k.indexOf('GRE_L_' + ruc) === 0; }).forEach(function (k) {
+    var anio = k.slice(('GRE_L_' + ruc).length), ss = GRE_libro_(ruc, anio), ctl = GRE_control_(ss), ya = {};
+    ['🚚 Remitente', '🚛 Transportista'].forEach(function (nom) {
+      var h = ss.getSheetByName(nom), n = h ? h.getLastRow() - 1 : 0;
+      if (n < 1) return;
+      var cl = h.getRange(2, 1, n, 1).getValues(), fx = h.getRange(2, 35, n, 1).getFormulas();
+      cl.forEach(function (c, i) { if (/HYPERLINK/i.test(fx[i][0])) ya[String(c[0])] = 1; });
+    });
+    ctl.filas.forEach(function (f) {
+      if (!f[18] || ya[f[0]]) return;
+      var m = String(f[18]).match(/[-\w]{25,}/);
+      if (m) out.push({ clave: f[0], id: m[0], anio: anio });
+    });
+  });
+  return out;
 }

@@ -19,9 +19,9 @@ on:
         required: false
         default: ""
       modo:
-        description: "dias / mes = bajar · verificar = solo revisar cuáles pasaron a Baja"
+        description: "dias / mes = bajar · verificar = solo revisar cuáles pasaron a Baja · reporte = completar el reporte con lo ya bajado"
         type: choice
-        options: [dias, mes, verificar, horas]
+        options: [dias, mes, verificar, reporte, horas]
         default: dias
       paralelo:
         description: "Descargas a la vez (si SUNAT frena, se baja sola a la mitad)"

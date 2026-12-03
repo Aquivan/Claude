@@ -9,6 +9,8 @@ gre_descarga.py — 🚚 Guías de remisión SUNAT (motor GitHub). Una empresa p
 5. Avisa a la hoja (paso 'resultado'): ella marca ✅ / 📕 / ❌ y arma el reporte desde los XML.
 
 MODO=verificar: solo pasos 1-3 (la hoja marca las guías que pasaron a Baja), no baja archivos.
+MODO=reporte: solo completa el reporte de la hoja con las guías ya bajadas (lee sus XML de Drive). Con la opción
+«📊 Reporte armado por GitHub» encendida en la hoja, cada descarga manda además los datos del reporte ya leídos del XML.
 El registro no muestra RUC, series, números ni permisos (el repositorio es público).
 Variables: SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE, DESDE, HASTA (AAAA-MM-DD), MODO, PARALELO, HOJA_URL, HOJA_SECRETO.
 """
@@ -30,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from guias_recibidas_directo import API, NAVEGADOR, token_gre   # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "retenciones", "scripts"))
 from descargar_cre import Sol   # noqa: E402
+import gre_xml   # noqa: E402
 
 
 def tapar(t):
@@ -196,6 +199,52 @@ def subir(drive_tk, carpeta, nombre, contenido, tipo):
     raise RuntimeError("Drive no aceptó el archivo")
 
 
+def bajar_drive(drive_tk, fid):
+    req = urllib.request.Request(f"https://www.googleapis.com/drive/v3/files/{fid}?alt=media&supportsAllDrives=true",
+                                 headers={"Authorization": "Bearer " + drive_tk})
+    for i in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code not in (403, 429):
+                return None
+        except Exception:
+            pass
+        time.sleep(2 * (i + 1))
+    return None
+
+
+def datos_de(b):
+    """Datos del reporte desde el XML (alternativa «📊 Reporte armado por GitHub»); si no se puede, None y la hoja lo lee."""
+    try:
+        return gre_xml.datos(b)
+    except Exception:
+        return None
+
+
+def reporte_atrasado(base, drive_tk, paralelo):
+    """Guías ya bajadas que aún no están en el reporte de la hoja: se leen sus XML desde Drive y se mandan los datos."""
+    t = time.time()
+    r = hoja(dict(base, paso="faltan"))
+    xs = r.get("xmls") or []
+    if not r.get("ok") or not xs:
+        return 0
+    drive_tk = r.get("drive") or drive_tk
+
+    def uno(x):
+        b = bajar_drive(drive_tk, x["id"])
+        d = datos_de(b) if b else None
+        return {"clave": x["clave"], "anio": x.get("anio"), "datos": d} if d else None
+
+    with ThreadPoolExecutor(max_workers=paralelo) as ex:
+        filas = [f for f in ex.map(uno, xs) if f]
+    for i in range(0, len(filas), 1000):
+        hoja(dict(base, paso="filas", filas=filas[i:i + 1000], ultimo=i + 1000 >= len(filas)))
+    resumen(f"- 📊 Reporte atrasado (leído por GitHub): {len(filas)} de {len(xs)} guías · {time.time() - t:.0f} s")
+    return len(filas)
+
+
 class Freno:
     """Cuántos a la vez: empieza en PARALELO y baja a la mitad si SUNAT frena (429, 5xx, cortes)."""
 
@@ -214,7 +263,7 @@ class Freno:
                 print(f"   ⚠️ SUNAT frena: ahora {self.activos_max} a la vez", flush=True)
 
 
-def bajar(p, tk, drive_tk, freno):
+def bajar(p, tk, drive_tk, freno, con_datos=False):
     clave, tip = p["clave"], p["tip"]
     motivo, intentos = "", 0
     for intento in range(4):
@@ -240,7 +289,12 @@ def bajar(p, tk, drive_tk, freno):
             if bien:
                 try:
                     fid = subir(drive_tk, p["carpeta"], f"{clave}.{tip}", b, "application/xml" if tip == "xml" else "application/pdf")
-                    return {"clave": clave, "tip": tip, "estado": "ok", "id": fid, "intentos": intentos}
+                    out = {"clave": clave, "tip": tip, "estado": "ok", "id": fid, "intentos": intentos}
+                    if con_datos and tip == "xml":
+                        d = datos_de(b)
+                        if d:
+                            out["datos"] = d
+                    return out
                 except Exception as e:
                     motivo = f"Drive: {type(e).__name__}"
         elif tip == "xml" and est == 422 and b"2101" in cuerpo:
@@ -287,6 +341,11 @@ def main():
             n = len(json.loads(cuerpo).get("items") or []) if est == 200 else 0
             print(f"codEstado={ce}: HTTP {est} · {n} guías", flush=True)
         return
+    if modo == "reporte":   # solo completar el reporte de la hoja con las guías ya bajadas (sin pedir nada a SUNAT)
+        base = {"accion": "gre", "secreto": os.environ["HOJA_SECRETO"], "ruc": ruc, "ini": ini, "fin": fin, "modo": modo}
+        resumen(f"## 🚚 Guías SUNAT · reporte · {ini[:4]}\n")
+        reporte_atrasado(base, "", paralelo)
+        return
     t1 = time.time()
     items = listar(tk, ruc, ini, fin)
     t2 = time.time()
@@ -314,7 +373,7 @@ def main():
     if pedidos:
         freno = Freno(paralelo)
         with ThreadPoolExecutor(max_workers=paralelo) as ex:
-            resultados = list(ex.map(lambda p: bajar(p, tk, drive_tk, freno), pedidos))
+            resultados = list(ex.map(lambda p: bajar(p, tk, drive_tk, freno, bool(r.get("reporte_github"))), pedidos))
     t4 = time.time()
     ok = sum(1 for x in resultados if x["estado"] == "ok")
     nx = sum(1 for x in resultados if x["estado"] == "no_xml")
@@ -329,6 +388,11 @@ def main():
                        ultimo=i + parte >= len(resultados), okTotal=ok, malTotal=len(mal)))
         if not rr.get("ok"):
             raise SystemExit(f"La hoja respondió con error: {tapar(rr.get('error'))}")
+    if r.get("reporte_github"):
+        try:
+            reporte_atrasado(base, drive_tk, paralelo)
+        except Exception as e:  # noqa: BLE001  (si falla, la hoja arma el reporte como siempre)
+            resumen(f"- 📊 Reporte atrasado: no se pudo ({type(e).__name__}); la hoja lo arma sola")
     resumen(f"- 📊 Reporte de la hoja: {rr.get('reporte')} · total {time.time() - t0:.0f} s")
     if mal:
         resumen(f"\n⏳ {len(mal)} archivo(s) quedan pendientes: se reintentan solos en la siguiente corrida.")
