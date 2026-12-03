@@ -282,7 +282,7 @@ function TG_enviarNotificaciones_(ctx, arg) {
   var botones = [], fila = [];
   var pdfDe = function (f, i) {
     var pdf = jP >= 0 ? TG_idDrive_(String(f[jP]).split(' ')[0]) : '';
-    if (pdf) { fila.push({ text: '📄 ' + (i + 1), callback_data: 'f:' + pdf }); if (fila.length === 5) { botones.push(fila); fila = []; } }
+    if (pdf) { fila.push({ text: '👁 ' + (i + 1), url: TG_urlVer_(pdf) }, { text: '📥 ' + (i + 1), callback_data: 'f:' + pdf }); if (fila.length === 4) { botones.push(fila); fila = []; } }   // 👁 ver sin descargar · 📥 recibir el PDF
     return pdf;
   };
   var cuandoFoto = foto.f ? Utilities.formatDate(new Date(foto.f), 'America/Lima', 'dd/MM HH:mm') : '';
@@ -301,7 +301,7 @@ function TG_enviarNotificaciones_(ctx, arg) {
   if (fila.length) botones.push(fila);
   rico = '<h2>📬 Buzón SUNAT · ' + titulo + '</h2>' + (empresa ? '<p><b>' + TG_esc_(empresa) + '</b></p>' : '') + '<ul><li>' + resumen.join('</li><li>') + '</li></ul>' +
     (lista.length ? '<table bordered striped compact><tr><th>#</th><th>Empresa · fecha</th><th>Notificación</th></tr>' + filasRico.join('') + '</table>' : '<p>No hay notificaciones en esta lista. ✅</p>') +
-    '<footer>🆕 nueva en la última descarga · 🔵 sin leer · 🔴 coactiva o embargo · 📄 n = mandarme el PDF</footer>';
+    '<footer>🆕 nueva en la última descarga · 🔵 sin leer · 🔴 coactiva o embargo · 👁 n = ver sin descargar · 📥 n = mandarme el PDF</footer>';
   var vistas = [];
   if (filtro !== 'nuevas' && cuenta.nuevas) vistas.push({ text: '🆕 Solo nuevas (' + cuenta.nuevas + ')', callback_data: 'c:notificaciones nuevas' });
   if (filtro !== 'sinleer' && cuenta.sinleer) vistas.push({ text: '🔵 Sin leer (' + cuenta.sinleer + ')', callback_data: 'c:notificaciones sin leer' });
@@ -309,7 +309,7 @@ function TG_enviarNotificaciones_(ctx, arg) {
   if (filtro) vistas.push({ text: '📬 Todas', callback_data: 'c:notificaciones todas' });
   for (var v = 0; v < vistas.length; v += 2) botones.push(vistas.slice(v, v + 2));
   botones.push([{ text: '⬇ Revisar el buzón ahora', callback_data: 'dw:e:notificaciones:todas' }]);
-  TG_mostrarRico_(ctx, rico, html + (lista.length ? '\n<i>🆕 nueva · 🔵 sin leer · 🔴 coactiva · 📄 n = mandarme el PDF</i>' : ''), botones, !(cambiaVista && ctx.esBoton));
+  TG_mostrarRico_(ctx, rico, html + (lista.length ? '\n<i>🆕 nueva · 🔵 sin leer · 🔴 coactiva · 👁 n = ver · 📥 n = mandarme el PDF</i>' : ''), botones, !(cambiaVista && ctx.esBoton));
 }
 
 /**

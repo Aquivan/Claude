@@ -151,35 +151,107 @@ function TG_nuevos_(V, fuente, items, clave) {
 
 /* ============================================================ cada fuente */
 
-function TG_avisoNotificaciones_(c, V) {
+/** ¿Ya se leyó en SUNAT? (columna «Leída» / «Leído»: SI / NO). Sin la columna, se toma como no leída. */
+function TG_noLeida_(f, j) { return j < 0 || !/^S/i.test(String(f[j] || '').trim()); }
+
+/** 👁 Ver en Drive sin descargar (vista previa). */
+function TG_urlVer_(id) { return 'https://drive.google.com/file/d/' + id + '/view'; }
+
+/**
+ * 📬 Notificaciones nuevas del Buzón SUNAT. Con «Buzón SUNAT: avisar solo no leídas» = SI (⚙️ Telegram) solo
+ * las que aún NO se leyeron en SUNAT. Cada una con 👁 (ver en Drive sin descargar) y 📥 (recibir el PDF).
+ * Con «Buzón SUNAT: avisar también por WhatsApp» = SI, lo mismo llega a los números autorizados de WhatsApp.
+ */
+function TG_avisoNotificaciones_(c, V, cfg) {
+  cfg = cfg || {};
   var t = TG_tablaLibro_(c, 'notificaciones', 'Notificaciones');
   var I = function (n) { return TG_col_(t.columnas, n); };
-  var jE = I('Empresa'), jR = I('RUC empresa'), jF = I('Fecha publicación'), jS = I('Surte efecto'), jT = I('Tipo de documento'), jN = I('N° documento'), jA = I('Asunto'), jC = I('Código'), jP = I('PDF');
+  var jE = I('Empresa'), jR = I('RUC empresa'), jF = I('Fecha publicación'), jS = I('Surte efecto'), jT = I('Tipo de documento'), jN = I('N° documento'), jA = I('Asunto'), jC = I('Código'), jP = I('PDF'), jL = I('Leída');
   var claveN = function (f) { return String(jC >= 0 && f[jC] ? f[jC] : [f[jR], f[jN], f[jF]].join('|')); };
   // 🆕 del /notificaciones: lo que trajo cada descarga, aunque nadie abra el buzón entre una y otra
   try { TG_notFoto_(t.filas.slice().sort(function (a, b) { return (aFecha_(b[jF]) || 0) - (aFecha_(a[jF]) || 0); }).map(claveN)); } catch (e) { console.warn('Foto del buzón: ' + e.message); }
-  var nuevas = TG_nuevos_(V, 'notif', t.filas, claveN);
+  var nuevas = TG_nuevos_(V, 'notif', t.filas, claveN);   // todas quedan anotadas como vistas
+  if (cfg.notifNoLeidas !== false) nuevas = nuevas.filter(function (f) { return TG_noLeida_(f, jL); });
   if (!nuevas.length) return [];
-  var botones = [], fila = [];
+  var botones = [], fila = [], items = [];
   var lineas = nuevas.slice(0, 10).map(function (f, i) {
     var pdf = jP >= 0 ? TG_idDrive_(String(f[jP]).split(' ')[0]) : '';
-    if (pdf) { fila.push({ text: '📄 ' + (i + 1), callback_data: 'f:' + pdf }); if (fila.length === 5) { botones.push(fila); fila = []; } }
-    return (i + 1) + '. <b>' + TG_esc_(f[jE]) + '</b> · ' + TG_esc_(TG_asunto_(f[jA], f[jT], f[jN])) + (f[jN] && String(f[jA]).indexOf(String(f[jN])) === -1 ? ' <i>(N° ' + TG_esc_(f[jN]) + ')</i>' : '') +
-      '\n   publicada ' + TG_fecha_(aFecha_(f[jF]) || f[jF]) + (jS >= 0 && f[jS] ? ' · surte efecto ' + TG_fecha_(aFecha_(f[jS]) || f[jS]) : '');
+    var txt = TG_asunto_(f[jA], f[jT], f[jN]);
+    items.push({ n: i + 1, empresa: String(f[jE] || ''), asunto: String(txt || ''), doc: f[jN] && String(f[jA]).indexOf(String(f[jN])) === -1 ? String(f[jN]) : '',
+      pub: TG_fecha_(aFecha_(f[jF]) || f[jF]), efecto: jS >= 0 && f[jS] ? TG_fecha_(aFecha_(f[jS]) || f[jS]) : '', pdf: pdf });
+    if (pdf) {
+      fila.push({ text: '👁 ' + (i + 1), url: TG_urlVer_(pdf) }, { text: '📥 ' + (i + 1), callback_data: 'f:' + pdf });
+      if (fila.length === 4) { botones.push(fila); fila = []; }
+    }
+    return (i + 1) + '. <b>' + TG_esc_(f[jE]) + '</b> · ' + TG_esc_(txt) + (items[i].doc ? ' <i>(N° ' + TG_esc_(f[jN]) + ')</i>' : '') +
+      '\n   publicada ' + items[i].pub + (items[i].efecto ? ' · surte efecto ' + items[i].efecto : '');
   });
   if (fila.length) botones.push(fila);
   botones.push([{ text: '💬 ¿Qué debo hacer con esto?', callback_data: 'k:' + TG_guardarBoton_({ t: 'sug', texto: 'Explícame las notificaciones SUNAT nuevas de hoy: qué son, qué plazo tienen y qué debo hacer con cada una.' }, 86400) }]);
-  return [{ html: '📬 <b>' + (nuevas.length === 1 ? 'Nueva notificación' : nuevas.length + ' notificaciones nuevas') + ' en el Buzón SUNAT</b>\n\n' + lineas.join('\n') +
-    (nuevas.length > 10 ? '\n<i>… y ' + (nuevas.length - 10) + ' más (/notificaciones)</i>' : ''), teclado: botones }];
+  var titulo = (nuevas.length === 1 ? 'Nueva notificación' : nuevas.length + ' notificaciones nuevas') + (cfg.notifNoLeidas !== false ? ' sin leer' : '') + ' en el Buzón SUNAT';
+  if (cfg.notifWhatsApp !== false) { try { TG_notifWhatsApp_(titulo, items, nuevas.length); } catch (e) { console.warn('Aviso del buzón por WhatsApp: ' + e.message); } }
+  return [{ html: '📬 <b>' + titulo + '</b>\n\n' + lineas.join('\n') +
+    (nuevas.length > 10 ? '\n<i>… y ' + (nuevas.length - 10) + ' más (/notificaciones)</i>' : '') +
+    (items.some(function (x) { return x.pdf; }) ? '\n\n<i>👁 = ver sin descargar · 📥 = recibir el PDF aquí</i>' : ''), teclado: botones }];
 }
 
-function TG_avisoMensajes_(c, V) {
+/**
+ * 📲 El mismo aviso del Buzón por WhatsApp: la lista con el enlace 👁 para ver cada PDF sin descargarlo y un botón
+ * 📥 para recibir los PDF. WhatsApp solo deja escribir a quien habló con el bot en las últimas 24 horas
+ * (regla de Meta): a los demás no les llega y lo ven en Telegram.
+ */
+function TG_notifWhatsApp_(titulo, items, total) {
+  var conPdf = items.filter(function (x) { return x.pdf; });
+  var texto = '📬 *' + titulo + '*\n\n' + items.map(function (x) {
+    return x.n + '. *' + x.empresa + '* · ' + x.asunto + (x.doc ? ' _(N° ' + x.doc + ')_' : '') + '\n   publicada ' + x.pub + (x.efecto ? ' · surte efecto ' + x.efecto : '') +
+      (x.pdf ? '\n   👁 Ver: ' + TG_urlVer_(x.pdf) : '');
+  }).join('\n') + (total > items.length ? '\n_… y ' + (total - items.length) + ' más (pregúnteme «notificaciones»)_' : '');
+  if (!conPdf.length) { TGC_wa_({ tipo: 'texto', texto: texto }); return; }
+  // Se guarda 7 días en las propiedades (la caché de los botones dura solo 6 horas y el aviso puede tocarse al día siguiente).
+  var props = PropertiesService.getScriptProperties(), k = 'np' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  try {
+    Object.keys(props.getProperties()).forEach(function (p) {
+      if (p.indexOf('TGNP_') !== 0) return;
+      try { if (Date.now() - JSON.parse(props.getProperty(p)).t > 7 * 86400000) props.deleteProperty(p); } catch (e) { props.deleteProperty(p); }
+    });
+  } catch (e) {}
+  props.setProperty('TGNP_' + k, JSON.stringify({ t: Date.now(), pdfs: conPdf.map(function (x) { return { n: x.n, id: x.pdf, empresa: x.empresa.slice(0, 40) }; }) }));
+  var opciones = conPdf.length <= 3 ? conPdf.map(function (x) { return { op: String(x.n), titulo: '📥 Descargar ' + x.n }; })
+    : [{ op: 'todo', titulo: '📥 Descargar todos' }];
+  TGC_wa_({ tipo: 'texto', texto: texto, botones: { k: k, texto: '¿Le mando ' + (conPdf.length === 1 ? 'el PDF' : 'los PDF') + ' aquí? (👁 en la lista = solo ver, sin descargar)', opciones: opciones } });
+}
+
+/** 📥 Botón «Descargar» del aviso del Buzón en WhatsApp: devuelve los PDF (máx. 5 por toque y 15 MB cada uno). */
+function TG_notifPdfWA_(acc, op) {
+  var lista = (acc.pdfs || []).filter(function (x) { return op === 'todo' || String(x.n) === String(op); });
+  var arch = [], saltados = [];
+  lista.slice(0, 5).forEach(function (x) {
+    try {
+      var f = DriveApp.getFileById(x.id), b = f.getBlob();
+      if (b.getBytes().length > 15 * 1024 * 1024) { saltados.push(x.n + ' (muy pesado: ' + TG_urlVer_(x.id) + ')'); return; }
+      arch.push(TGW_archivo_(b.setName(f.getName()), '📄 ' + x.n + '. ' + x.empresa));
+    } catch (e) { saltados.push(x.n + ' (' + e.message + ')'); }
+  });
+  var extra = lista.length > 5 ? '\nMandé los 5 primeros; los demás véalos con 👁 o pídamelos en Telegram.' : '';
+  return { ok: true, respuesta: (arch.length ? '📥 Aquí ' + (arch.length === 1 ? 'está el PDF' : 'están los ' + arch.length + ' PDF') + '.' : '⚠️ No pude mandar los PDF.') +
+    (saltados.length ? '\nNo mandé: ' + saltados.join(', ') : '') + extra, tablas: [], sugerencias: [], archivos: arch, avisos: [] };
+}
+
+function TG_avisoMensajes_(c, V, cfg) {
+  cfg = cfg || {};
   var t = TG_tablaLibro_(c, 'notificaciones', 'Mensajes');
-  var jE = TG_col_(t.columnas, 'Empresa'), jR = TG_col_(t.columnas, 'RUC empresa'), jF = TG_col_(t.columnas, 'Fecha publicación'), jA = TG_col_(t.columnas, 'Asunto'), jC = TG_col_(t.columnas, 'Código');
+  var jE = TG_col_(t.columnas, 'Empresa'), jR = TG_col_(t.columnas, 'RUC empresa'), jF = TG_col_(t.columnas, 'Fecha publicación'), jA = TG_col_(t.columnas, 'Asunto'), jC = TG_col_(t.columnas, 'Código'), jL = TG_col_(t.columnas, 'Leído');
   var nuevas = TG_nuevos_(V, 'msj', t.filas, function (f) { return jC >= 0 && f[jC] ? f[jC] : [f[jR], f[jF], f[jA]].join('|'); });
+  if (cfg.notifNoLeidas !== false) nuevas = nuevas.filter(function (f) { return TG_noLeida_(f, jL); });
   if (!nuevas.length) return [];
-  return [{ html: '✉️ <b>' + nuevas.length + ' mensaje(s) nuevo(s) en el Buzón SUNAT</b>\n' + nuevas.slice(0, 10).map(function (f) {
-    return '• <b>' + TG_esc_(f[jE]) + '</b> · ' + TG_fecha_(aFecha_(f[jF]) || f[jF]) + ' — ' + TG_esc_(String(f[jA]).slice(0, 140));
+  var titulo = nuevas.length + ' mensaje(s) nuevo(s)' + (cfg.notifNoLeidas !== false ? ' sin leer' : '') + ' en el Buzón SUNAT';
+  var lista = nuevas.slice(0, 10).map(function (f) { return { empresa: String(f[jE] || ''), fecha: TG_fecha_(aFecha_(f[jF]) || f[jF]), asunto: String(f[jA]).slice(0, 140) }; });
+  if (cfg.notifWhatsApp !== false) {
+    try { TGC_wa_({ tipo: 'texto', texto: '✉️ *' + titulo + '*\n' + lista.map(function (x) { return '• *' + x.empresa + '* · ' + x.fecha + ' — ' + x.asunto; }).join('\n') }); }
+    catch (e) { console.warn('Mensajes del buzón por WhatsApp: ' + e.message); }
+  }
+  return [{ html: '✉️ <b>' + titulo + '</b>\n' + lista.map(function (x) {
+    return '• <b>' + TG_esc_(x.empresa) + '</b> · ' + x.fecha + ' — ' + TG_esc_(x.asunto);
   }).join('\n') }];
 }
 

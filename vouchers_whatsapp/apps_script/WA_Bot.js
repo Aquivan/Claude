@@ -253,7 +253,8 @@ function WA_comando_(de, texto) {
     '• Mándame la foto del voucher de Cecovasa\n' +
     '• ¿Hay notificaciones nuevas de SUNAT?\n' +
     '• Foto o PDF con una pregunta en el comentario: "¿ya está registrado?"\n' +
-    '• 🎤 También puede mandarme una nota de voz\n\n' +
+    '• 🎤 También puede mandarme una nota de voz\n' +
+    '• 📬 Le aviso solo las notificaciones nuevas *sin leer* del Buzón SUNAT: 👁 para verlas sin descargar y 📥 para recibir el PDF\n\n' +
     '📖 *ayuda temas*: la guía completa paso a paso (vouchers, preguntas, guías, retenciones, SUNAT y palabras técnicas)');
   return true;
 }

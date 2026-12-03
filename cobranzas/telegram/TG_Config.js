@@ -32,6 +32,8 @@ var TG_PARAMETROS_ = [
   ['carpetaOriginales', 'Carpeta de vouchers originales (entrada)', '1GqjydN2oOYhwDvxPmZtr9TEJgjP65i2g', 'Carpeta "Nuevos" del Sistema de Vouchers para PDF/originales (📥 Registrar como voucher).'],
   ['carpetaFotos', 'Carpeta de vouchers fotos (entrada)', '12si83gUAbe5kqbFopbMrFkdD3EvBsA72', 'Carpeta "Nuevos" del Sistema de Vouchers para fotos.'],
   ['avisos', 'Avisos automáticos', 'SI', 'SI = revisa cada hora y avisa lo nuevo (cada persona elige sus avisos con /avisos). NO = no avisa.'],
+  ['notifNoLeidas', 'Buzón SUNAT: avisar solo no leídas', 'SI', 'SI = las notificaciones y mensajes nuevos del Buzón se avisan solo si aún NO se leyeron en SUNAT. NO = se avisan todas las nuevas.'],
+  ['notifWhatsApp', 'Buzón SUNAT: avisar también por WhatsApp', 'SI', 'SI = los avisos del Buzón (con 👁 ver y 📥 descargar) llegan también a los números autorizados de WhatsApp. NO = solo Telegram.'],
   ['horaResumen', 'Hora del resumen diario', '8', 'Hora de Lima (0–23) del ☀️ resumen de la mañana (llega a esa hora, ±15 min). Vacío = sin resumen.'],
   ['noche', 'Descargas de madrugada', 'SIRE 1, Notificaciones 2, Retenciones 2, Detracciones 3, Honorarios 3',
     'Hora de Lima en que el bot PIDE cada descarga diaria de SUNAT (arranca en segundos; el reloj de GitHub se atrasa horas). Solo si ese día aún no corrió. Vacío = no pedir.'],
@@ -119,6 +121,8 @@ function TG_cfg_(ss) {
   t.owner = partes[0] || '';
   t.nombreRepo = partes[1] || '';
   t.avisosActivos = !/^NO/i.test(t.avisos || 'SI');
+  t.notifNoLeidas = !/^NO/i.test(t.notifNoLeidas || 'SI');
+  t.notifWhatsApp = !/^NO/i.test(t.notifWhatsApp || 'SI');
   t.horaResumen = t.horaResumen === '' ? -1 : parseInt(t.horaResumen, 10);
   t.diasVence = parseInt(t.diasVence, 10) || 3;
   t.cob = leerConfig_(ss);

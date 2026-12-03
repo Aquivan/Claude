@@ -155,7 +155,8 @@ var AYU_SECCIONES_ = [
     '• **/descargar**: pedir una ahora (le pregunta qué y de qué empresa).',
     '• **/sire**: solo el reporte del SIRE, rápido (ej. «/sire empresa e 202601-202609», «/sire todas mes anterior»).',
     '• **/avisos**: elija qué quiere que le avise solo (notificaciones nuevas, vencimientos, errores).',
-    '• **/notificaciones** (📬 Buzón SUNAT): tabla con marcas **🆕 nueva** (llegó en la última descarga), **🔵 sin leer** y **🔴 coactiva o embargo**. Botones para ver **solo nuevas**, **sin leer** o **coactivas**, y **📄 n** para recibir el PDF. Ojo: al bajar el PDF de SUNAT, SUNAT la marca como leída.',
+    '• **/notificaciones** (📬 Buzón SUNAT): tabla con marcas **🆕 nueva** (llegó en la última descarga), **🔵 sin leer** y **🔴 coactiva o embargo**. Botones para ver **solo nuevas**, **sin leer** o **coactivas**, y **👁 n** para **ver** el PDF sin descargarlo (se abre en Drive) o **📥 n** para recibirlo. Ojo: al bajar el PDF de SUNAT, SUNAT la marca como leída.',
+    '• 🔔 **Aviso del Buzón**: cada hora, si llegó una notificación o mensaje **nuevo y aún sin leer** en SUNAT, avisa por **Telegram y WhatsApp** con **👁 Ver** (sin descargar) y **📥 Descargar** (en WhatsApp: el enlace 👁 en la lista y el botón 📥). Se apaga en la hoja de Cobranzas, pestaña **🤖 Telegram**: «Buzón SUNAT: avisar solo no leídas» (NO = todas las nuevas) y «Buzón SUNAT: avisar también por WhatsApp» (NO = solo Telegram). Por regla de WhatsApp, solo le llega a quien escribió al bot en las últimas 24 horas.',
     'Cada tema tiene su hoja (Retenciones, Detracciones, Honorarios, Notificaciones, Panel SIRE) con los PDF en Drive.'
   ] },
   { id: 'seguridad', e: '🔒', t: 'Seguridad y buenas prácticas', p: [
