@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><base target="_top">
+<style>
+  :root{--a:#1F3A5F;--g:#64748B;--l:#CBD5E1;--s:#F1F5F9}
+  body{font:13px Arial,Helvetica,sans-serif;color:#0F172A;margin:0;padding:14px}
+  h3{margin:0 0 2px;font-size:15px;color:var(--a)} .sub{color:var(--g);font-size:12px;margin-bottom:10px}
+  fieldset{border:1px solid var(--l);border-radius:8px;padding:8px 10px;margin:0 0 10px} legend{color:var(--g);font-size:12px;padding:0 4px}
+  .emp{max-height:150px;overflow:auto} .emp label{display:block;padding:2px 0}
+  .fila{display:flex;gap:10px} .fila>div{flex:1} input[type=month]{width:100%;padding:6px;border:1px solid var(--l);border-radius:6px;box-sizing:border-box}
+  .chips label{display:inline-block;margin:2px 10px 2px 0}
+  .motor label{display:block;padding:3px 0} small{color:var(--g)}
+  button{padding:9px 16px;border:0;border-radius:6px;background:var(--a);color:#fff;cursor:pointer;font-weight:bold} button.g{background:#94A3B8}
+  button:disabled{opacity:.5} #out{margin-top:10px;white-space:pre-wrap;color:#0F172A}
+  a{color:var(--a);font-size:12px;cursor:pointer;text-decoration:underline}
+</style></head><body>
+<h3>⬇️ Descargar comprobantes de compras</h3>
+<div class="sub">Lista del SIRE → XML + datos (JSON) + PDF → Drive y libro por empresa y año. Lo que ya está no se vuelve a bajar.</div>
+<fieldset><legend>Empresas <a onclick="todas(true)">todas</a> · <a onclick="todas(false)">ninguna</a></legend><div class="emp" id="emp">Cargando…</div></fieldset>
+<fieldset><legend>Meses</legend><div class="fila"><div><small>Desde</small><input type="month" id="d"></div><div><small>Hasta</small><input type="month" id="h"></div></div></fieldset>
+<fieldset><legend>Qué guardar</legend><div class="chips">
+  <label><input type="checkbox" id="xml" checked> 🧾 XML</label><label><input type="checkbox" id="json" checked> 🗂 Datos (JSON)</label>
+  <label><input type="checkbox" id="pdf" checked> 📄 PDF</label><label><input type="checkbox" id="val" checked> ✔ Validar en SUNAT + SSCO</label>
+  <label><input type="checkbox" id="reh"> ♻️ Rehacer PDF ya hechos</label></div></fieldset>
+<fieldset class="motor"><legend>Motor</legend>
+  <label><input type="radio" name="m" value="github" checked> 🚀 GitHub — el más rápido (≈1 min por mes y empresa)</label>
+  <label><input type="radio" name="m" value="hoja"> ⚙️ Apps Script — sin GitHub (por tramos de 4,5 min; necesita las claves en la hoja)</label></fieldset>
+<button id="go" onclick="pedir()">⬇️ Descargar</button> <button class="g" onclick="google.script.host.close()">Cerrar</button>
+<div id="out"></div>
+<script>
+var $=function(i){return document.getElementById(i)};
+function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function todas(v){document.querySelectorAll('#emp input').forEach(function(x){x.checked=v})}
+google.script.run.withSuccessHandler(function(d){
+  $('emp').innerHTML=d.empresas.length?d.empresas.map(function(e){return '<label><input type="checkbox" value="'+e.ruc+'"'+(e.activa?' checked':'')+'> '+esc(e.nombre)+' <small>'+e.ruc+(e.cred?' · 🔑':'')+'</small></label>'}).join(''):'Sin empresas: ⚙️ Configuración → 🏢 Empresas: cargar las del grupo.';
+  $('d').value=d.desde;$('h').value=d.hasta;
+  document.querySelector('input[name=m][value='+(d.motor||'github')+']').checked=true;
+  $('xml').checked=d.xml;$('json').checked=d.json;$('pdf').checked=d.pdf;$('val').checked=d.validar;
+}).CP_dlgDatos();
+function pedir(){
+  var rucs=[].slice.call(document.querySelectorAll('#emp input:checked')).map(function(x){return x.value});
+  if(!rucs.length)return alert('Elija al menos una empresa.');
+  var o={rucs:rucs,desde:$('d').value,hasta:$('h').value,motor:document.querySelector('input[name=m]:checked').value,
+    opciones:{xml:$('xml').checked,json:$('json').checked,pdf:$('pdf').checked,validar:$('val').checked,rehacer_pdf:$('reh').checked}};
+  $('go').disabled=true;$('out').textContent='⏳ Enviando el pedido…';
+  google.script.run.withSuccessHandler(function(t){$('out').textContent=t;$('go').disabled=false})
+    .withFailureHandler(function(e){$('out').textContent='❌ '+e.message;$('go').disabled=false}).CP_dlgPedir(o);
+}
+</script></body></html>

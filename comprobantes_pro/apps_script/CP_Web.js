@@ -1,0 +1,103 @@
+/**
+ * 📒 Comprobantes Pro — CP_Web.js: pedidos al robot de GitHub (llave de un solo uso) y la aplicación web que lo atiende.
+ *   pedido → qué empresas · inicio → permiso de Drive, carpeta y meses · token → permiso nuevo
+ *   mes    → el robot dejó el «paquete» del mes en Drive: la hoja arma el libro · error / fin · claves (motor Apps Script)
+ * Nada de lo que llega se escribe en GitHub: el robot solo ve cantidades.
+ */
+
+var CP_HORAS_LLAVE_ = 8;
+
+function CP_urlWeb_() {
+  if (!CP_DEPLOYMENT_ID_) throw new Error('La aplicación web de esta hoja aún no está publicada (workflow «Desplegar Comprobantes Pro (hoja)»).');
+  return 'https://script.google.com/macros/s/' + CP_DEPLOYMENT_ID_ + '/exec';
+}
+
+function CP_llaves_() {
+  var l = CP_json_('CP_LLAVES', {}), ahora = Date.now(), cambio = false;
+  Object.keys(l).forEach(function (k) { if (!l[k] || l[k].vence < ahora) { delete l[k]; cambio = true; } });
+  if (cambio) CP_guardarJson_('CP_LLAVES', l);
+  return l;
+}
+
+/** p: {rucs, periodos, opciones, modo} → lanza el robot de GitHub. */
+function CP_pedirGithub_(p) {
+  if (!p.rucs || !p.rucs.length) throw new Error('No hay empresas elegidas.');
+  var llave = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var l = CP_llaves_();
+    l[llave] = { vence: Date.now() + CP_HORAS_LLAVE_ * 3600000, rucs: p.rucs, periodos: p.periodos, opciones: p.opciones || {}, modo: p.modo || 'descargar', t: CP_ahora_() };
+    CP_guardarJson_('CP_LLAVES', l);
+  } finally { lock.releaseLock(); }
+  CP_gh_('/actions/workflows/' + CP_.WORKFLOW + '/dispatches', 'post', {
+    ref: CP_.RAMA, inputs: { destino: CP_urlWeb_(), llave: llave, modo: p.modo || 'descargar', paralelo: String(CP_cfg_().paralelo || 24) } });
+  var txt = (p.modo === 'claves' ? '🔑 claves' : '🚀 GitHub · ' + (p.periodos.length === 1 ? p.periodos[0] : p.periodos[0] + ' a ' + p.periodos[p.periodos.length - 1]));
+  p.rucs.forEach(function (r) { CP_marcarEmp_(r, '⏳ ' + txt + ' · ' + CP_ahora_().slice(5, 16)); });
+  CP_log_('Pedido a GitHub', p.rucs.length + ' empresa(s)', txt);
+  return llave;
+}
+
+function CP_marcarEmp_(ruc, texto) {
+  try { var e = CP_empresa_(ruc); if (e.fila) CP_hojaEmp_().getRange(e.fila, 6).setValue(texto); } catch (x) {}
+}
+
+/* ============================================================ aplicación web */
+
+function doGet() { return ContentService.createTextOutput('📒 Comprobantes SUNAT · Pro: aplicación web activa.'); }
+
+function doPost(e) {
+  var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
+  var d;
+  try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
+  var pedido = CP_llaves_()[d.llave];
+  if (!d.llave || !pedido) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
+  var ruc = String(d.ruc || '');
+  if (d.accion !== 'pedido' && pedido.rucs.indexOf(ruc) < 0) return salida({ ok: false, error: 'empresa no incluida en el pedido' });
+  try {
+    if (d.accion === 'pedido') return salida({ ok: true, rucs: pedido.rucs, modo: pedido.modo });
+    if (d.accion === 'token') return salida({ ok: true, drive: ScriptApp.getOAuthToken() });
+    if (d.accion === 'inicio') {
+      CP_marcarEmp_(ruc, '🚀 GitHub trabajando · ' + CP_ahora_().slice(5, 16));
+      return salida({ ok: true, drive: ScriptApp.getOAuthToken(), c_empresa: CP_carpetaEmpresa_(ruc).getId(), periodos: pedido.periodos,
+        opciones: pedido.opciones, empresa: CP_empresa_(ruc).nombre });
+    }
+    if (d.accion === 'claves') {
+      CP_guardarCred_(ruc, d.cred || {});
+      CP_log_('🔑 Claves guardadas (desde GitHub)', CP_empresa_(ruc).nombre, 'para el motor Apps Script');
+      CP_marcarEmp_(ruc, '🔑 claves recibidas · ' + CP_ahora_().slice(5, 16));
+      try { CP_formatoEmp_(); } catch (x) {}
+      return salida({ ok: true });
+    }
+    if (d.accion === 'mes') {
+      var lock = LockService.getScriptLock();
+      if (!lock.tryLock(240000)) return salida({ ok: false, ocupada: true });
+      try {
+        var paq = JSON.parse(DriveApp.getFileById(d.paquete).getBlob().getDataAsString('UTF-8'));
+        var r = CP_escribirMes_(paq);
+        CP_log_('🚀 GitHub · ' + paq.periodo, CP_empresa_(ruc).nombre, r.texto + ' · ' + CP_resumenTxt_(d.resumen));
+        return salida({ ok: true, texto: r.texto });
+      } finally { lock.releaseLock(); }
+    }
+    if (d.accion === 'error') {
+      CP_log_('❌ GitHub · ' + d.periodo, CP_empresa_(ruc).nombre, String(d.error || '').slice(0, 300));
+      CP_estadoError_(ruc, d.periodo, String(d.error || '').slice(0, 200));
+      return salida({ ok: true });
+    }
+    if (d.accion === 'fin') {
+      CP_marcarEmp_(ruc, (d.fallos ? '⚠️ terminó con ' + d.fallos + ' mes(es) con error' : '✅ listo') + ' · ' + CP_ahora_().slice(5, 16));
+      var lk = LockService.getScriptLock();
+      if (lk.tryLock(60000)) { try { CP_panel_(); } catch (x) { console.warn(x); } finally { lk.releaseLock(); } }
+      return salida({ ok: true });
+    }
+    return salida({ ok: false, error: 'acción desconocida' });
+  } catch (x) {
+    console.error(x);
+    return salida({ ok: false, error: String(x && x.message || x).slice(0, 300) });
+  }
+}
+
+function CP_resumenTxt_(s) {
+  if (!s) return '';
+  return 'XML nuevos ' + (s.xml || 0) + ' · PDF ' + (s.pdf || 0) + ' · ya estaban ' + (s.ya || 0) + (s.sin_xml ? ' · sin XML en SUNAT ' + s.sin_xml : '') +
+    (s.errores ? ' · errores ' + s.errores : '') + ' · validados ' + (s.validados || 0);
+}
