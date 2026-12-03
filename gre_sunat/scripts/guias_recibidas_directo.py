@@ -28,6 +28,7 @@ from descargar_cre import Sol, MENU, UA   # noqa: E402  (ingreso a SOL sin naveg
 
 API = "https://api-cpe.sunat.gob.pe/v1/contribuyente/gre/comprobantes"
 CODIGO_CONSULTA_GRE = "62.1.5.1.1"
+CUALES = os.environ.get("CUALES") or "recibidas"   # recibidas | emitidas
 NAVEGADOR = {   # sin estos, SUNAT corta la conexión en /descarga/
     "Accept": "application/json, text/plain, */*", "User-Agent": UA, "Accept-Language": "es-PE,es;q=0.9",
     "Origin": "https://e-factura.sunat.gob.pe", "Referer": "https://e-factura.sunat.gob.pe/",
@@ -61,12 +62,15 @@ def pedir(url, tk, intentos=3):
 
 def listar(tk, ruc, cod, ini, fin):
     """Todas las guías recibidas de ese tipo y rango (prueba las formas de pedir hasta que una responda)."""
-    formas = [
-        {"tipBusqueda": "2", "numRucEmisor": "", "numRucReceptor": ""},
-        {"tipBusqueda": "2", "numRucEmisor": "", "numRucReceptor": ruc},
-        {"tipBusqueda": "4", "numRucEmisor": "", "numRucReceptor": ""},
-        {"tipBusqueda": "3", "numRucEmisor": "", "numRucReceptor": ""},
-    ]
+    if os.environ.get("CUALES") == "emitidas":   # nuestro RUC como emisor (prueba las formas hasta que una responda)
+        formas = [{"tipBusqueda": t, "numRucEmisor": e, "numRucReceptor": ""} for t in ("1", "2", "3", "4") for e in (ruc, "")]
+    else:
+        formas = [
+            {"tipBusqueda": "2", "numRucEmisor": "", "numRucReceptor": ""},
+            {"tipBusqueda": "2", "numRucEmisor": "", "numRucReceptor": ruc},
+            {"tipBusqueda": "4", "numRucEmisor": "", "numRucReceptor": ""},
+            {"tipBusqueda": "3", "numRucEmisor": "", "numRucReceptor": ""},
+        ]
     for f in formas:
         filas, pagina, total = [], 1, None
         while True:
@@ -75,20 +79,23 @@ def listar(tk, ruc, cod, ini, fin):
                      page=str(pagina), per_page="100", tipBusqueda=f["tipBusqueda"])
             est, b = pedir(API + "?" + urllib.parse.urlencode(q), tk)
             if est != 200:
-                print(f"   forma tipBusqueda={f['tipBusqueda']}{' + RUC receptor' if f['numRucReceptor'] else ''}: {est} "
+                print(f"   forma tipBusqueda={f['tipBusqueda']}{' + RUC receptor' if f['numRucReceptor'] else ''}{' + RUC emisor' if f['numRucEmisor'] else ''}: {est} "
                       f"{re.sub(r'[0-9]{6,}', '#####', b[:150].decode('utf-8', 'replace'))}")
                 break
             d = json.loads(b)
             items = d.get("items") or []
             pag = d.get("paginacion") or {}
             if total is None:
-                print(f"   forma tipBusqueda={f['tipBusqueda']}{' + RUC receptor' if f['numRucReceptor'] else ''}: responde · paginación {list(pag)}")
+                print(f"   forma tipBusqueda={f['tipBusqueda']}{' + RUC receptor' if f['numRucReceptor'] else ''}{' + RUC emisor' if f['numRucEmisor'] else ''}: responde · paginación {list(pag)}")
             total = pag.get("totalRegistros") or pag.get("total") or total
             filas += items
             if not items or len(items) < 100 or (total and len(filas) >= int(total)):
                 break
             pagina += 1
-        if total is not None:
+        if total is not None and (filas or CUALES != "emitidas"):   # emitidas: si una forma da 0, se prueba la siguiente
+            if os.environ.get("CUALES") == "emitidas" and filas:   # control: que de verdad sean nuestras
+                propias = sum(1 for x in filas if str(x.get("rucEmisor")) == ruc)
+                print(f"   control: {propias} de {len(filas)} tienen nuestro RUC como emisor")
             return filas
     return []
 
@@ -113,7 +120,7 @@ def main():
         t3 = time.time()
         filas = listar(tk, ruc, cod, ini, fin)
         t4 = time.time()
-        print(f"\n📋 {nombre} recibidas en {per}: {len(filas)} (lista en {t4 - t3:.1f} s)")
+        print(f"\n📋 {nombre} {CUALES} en {per}: {len(filas)} (lista en {t4 - t3:.1f} s)")
         if filas:
             print(f"   campos de la lista: {list(filas[0])}")
             estados = {}
@@ -143,7 +150,7 @@ def main():
         kb = sum(n for _, n in res) // 1024
         print(f"   📄 XML: {cuenta} · {kb} KB · {t6 - t5:.1f} s ({paralelo} a la vez)")
         resumen.append(f"| {nombre} | {len(filas)} | {cuenta.get('ok', 0)} | {t4 - t3:.1f} s | {t6 - t5:.1f} s |")
-    txt = "\n".join([f"## 🚚 Guías recibidas SIN navegador · {per}", "",
+    txt = "\n".join([f"## 🚚 Guías {CUALES} SIN navegador · {per}", "",
                      f"Ingreso a SOL {t1 - t0:.1f} s · permiso {t2 - t1:.1f} s · total {time.time() - t0:.1f} s", "",
                      "| Tipo | Guías | XML bien | Lista | XML |", "|---|---|---|---|---|"] + resumen +
                     ["", "_Prueba: no se guardó nada._"])
