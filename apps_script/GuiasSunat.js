@@ -356,7 +356,7 @@ function GRE_hacer_(t, lim) {
   if (!t.listado) {   // 1) lista de SUNAT (4 tipos) → ✔ Control
     var items = GRE_listarTodo_(tk, t.ruc, t.ini, t.fin);
     var reg = GRE_registrarLista_(t.ruc, items);
-    t.listado = true; t.n = items.length; t.novedades = reg.novedades;
+    t.listado = true; t.n = items.length; t.novedades = reg.novedades; t.incompletos = GRE_INCOMPLETOS_.slice(0, 10);
     if (t.tipo === 'verificar') {
       return { listo: true, extra: reg.anios.map(function (a) { return { tipo: 'reporte', ruc: t.ruc, anio: a }; }),
         texto: '🚫 ' + nom + ' · verificación ' + t.ini + ' a ' + t.fin + ': ' + items.length + ' guías · ' + (reg.novedades.length ? reg.novedades.length + ' cambio(s): ' + reg.novedades.slice(0, 5).join(' · ') : 'sin cambios') };
@@ -369,7 +369,8 @@ function GRE_hacer_(t, lim) {
   var anios = GRE_aniosDe_(t.ini, t.fin);
   return { listo: true, extra: anios.map(function (a) { return { tipo: 'reporte', ruc: t.ruc, anio: a }; }),
     texto: '✅ ' + nom + ' · ' + t.ini + ' a ' + t.fin + ': ' + t.n + ' guías en SUNAT · ' + t.bajados + ' archivos nuevos' + (res.fallas ? ' · ⏳ ' + res.fallas + ' por reintentar' : ' · nada pendiente') +
-      (t.novedades && t.novedades.length ? ' · 🚫 ' + t.novedades.length + ' cambio(s) de estado' : '') };
+      (t.novedades && t.novedades.length ? ' · 🚫 ' + t.novedades.length + ' cambio(s) de estado' : '') +
+      (t.incompletos && t.incompletos.length ? ' · ⚠️ días con más de 100 guías (SUNAT no da más): ' + t.incompletos.join(', ') : '') };
 }
 
 function GRE_aniosDe_(ini, fin) {
@@ -439,29 +440,49 @@ function GRE_tramos_(ini, fin) {
   return out;
 }
 
-/** Emitidas (nuestro RUC emisor) y recibidas (nuestro RUC receptor), Remitente y Transportista, en todo el rango. */
+/** Emitidas (nuestro RUC emisor) y recibidas (nuestro RUC receptor), Remitente y Transportista, en todo el rango.
+ *  SUNAT no da más de 100 por pedido (error 2021): el tramo se parte en mitades hasta un día; un día con más de 100 se pide
+ *  serie por serie (las ya vistas) y, si aun así no se puede, se salta con aviso (GRE_INCOMPLETOS_) sin detener el resto. */
+var GRE_INCOMPLETOS_ = [];
 function GRE_listarTodo_(tk, ruc, ini, fin) {
   var todas = {}, h = GRE_cab_(tk);
+  GRE_INCOMPLETOS_ = [];
+  var tramo = function (cuales, tip, cod, a, b, serie) {
+    for (var pag = 1; pag < 50; pag++) {
+      var q = { numRucEmisor: cuales === 'emitidas' ? ruc : '', numRucReceptor: cuales === 'recibidas' ? ruc : '', codCpe: cod, numSerie: serie || '', numCpe: '',
+        fecEmisionIni: a, fecEmisionFin: b, codEstado: '', codSubEstado: '', rangoHoras: '', page: String(pag), per_page: '100', tipBusqueda: tip };
+      var url = GRE_API_ + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'), r = null;
+      for (var i = 0; i < 3; i++) {
+        r = UrlFetchApp.fetch(url, { headers: h, muteHttpExceptions: true });
+        if (r.getResponseCode() === 200 || (r.getResponseCode() >= 400 && r.getResponseCode() < 500 && r.getResponseCode() !== 429)) break;
+        Utilities.sleep(2000 * (i + 1));
+      }
+      var txt = String(r.getContentText());
+      if (r.getResponseCode() === 422 && /"cod"\s*:\s*2021/.test(txt)) {
+        if (a < b) {
+          var da = new Date(a + 'T12:00:00').getTime(), db = new Date(b + 'T12:00:00').getTime(), m = da + Math.floor((db - da) / 86400000 / 2) * 86400000;
+          var med = Utilities.formatDate(new Date(m), 'America/Lima', 'yyyy-MM-dd'), sig = Utilities.formatDate(new Date(m + 86400000), 'America/Lima', 'yyyy-MM-dd');
+          tramo(cuales, tip, cod, a, med); tramo(cuales, tip, cod, sig, b);
+          return;
+        }
+        var series = {};
+        if (!serie && cuales === 'emitidas') Object.keys(todas).forEach(function (k) { var x = todas[k]; if (x.codCpe === cod && String(x.rucEmisor) === ruc) series[x.numSerie] = 1; });
+        Object.keys(series).sort().forEach(function (se) { tramo(cuales, tip, cod, a, b, se); });
+        GRE_INCOMPLETOS_.push(cuales + ' ' + cod + ' ' + a + (Object.keys(series).length ? ' (por series)' : ''));
+        return;
+      }
+      if (r.getResponseCode() !== 200) throw new Error('SUNAT no dio la lista de guías ' + cuales + ' ' + cod + ' (HTTP ' + r.getResponseCode() + ' ' + txt.replace(/\d{6,}/g, '…').slice(0, 160) + ')');
+      var items = (JSON.parse(txt).items || []);
+      items.forEach(function (x) { todas[GRE_clave_(x)] = x; });
+      if (items.length < 100) break;
+    }
+  };
   GRE_tramos_(ini, fin).forEach(function (tr) {
     [['emitidas', '2'], ['recibidas', '2']].forEach(function (s) {
-      ['09', '31'].forEach(function (cod) {
-        for (var pag = 1; pag < 50; pag++) {
-          var q = { numRucEmisor: s[0] === 'emitidas' ? ruc : '', numRucReceptor: s[0] === 'recibidas' ? ruc : '', codCpe: cod, numSerie: '', numCpe: '',
-            fecEmisionIni: tr[0], fecEmisionFin: tr[1], codEstado: '', codSubEstado: '', rangoHoras: '', page: String(pag), per_page: '100', tipBusqueda: s[1] };
-          var url = GRE_API_ + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'), r = null;
-          for (var i = 0; i < 3; i++) {
-            r = UrlFetchApp.fetch(url, { headers: h, muteHttpExceptions: true });
-            if (r.getResponseCode() === 200 || (r.getResponseCode() >= 400 && r.getResponseCode() < 500 && r.getResponseCode() !== 429)) break;
-            Utilities.sleep(2000 * (i + 1));
-          }
-          if (r.getResponseCode() !== 200) throw new Error('SUNAT no dio la lista de guías ' + s[0] + ' ' + cod + ' (HTTP ' + r.getResponseCode() + ' ' + String(r.getContentText()).replace(/\d{6,}/g, '…').slice(0, 160) + ')');
-          var items = (JSON.parse(r.getContentText()).items || []);
-          items.forEach(function (x) { todas[GRE_clave_(x)] = x; });
-          if (items.length < 100) break;
-        }
-      });
+      ['09', '31'].forEach(function (cod) { tramo(s[0], s[1], cod, tr[0], tr[1]); });
     });
   });
+  if (GRE_INCOMPLETOS_.length) console.warn('Días con más de 100 guías: ' + GRE_INCOMPLETOS_.join(', '));
   return Object.keys(todas).map(function (k) { return todas[k]; });
 }
 
