@@ -329,24 +329,34 @@ function CPRD_guias_(ruc, periodo, c, dir, o, t0, tope, paso) {
     }
   }); });
   paso('📋 guías recibidas: ' + st.remitente + ' remitente · ' + st.transportista + ' transportista');
-  var faltan = todas.filter(function (x) { var n = x.rucEmisor + '-' + x.codCpe + '-' + x.numSerie + '-' + x.numCpe + '.xml'; if (hay[n]) { st.ya_estaban++; return false; } return true; });
+  // por guía: XML (si SUNAT lo tiene) + PDF oficial de SUNAT (sale aunque falte el XML). Se pide solo lo que aún no está.
+  var pedidos = [];
+  todas.forEach(function (x) {
+    var base = x.rucEmisor + '-' + x.codCpe + '-' + x.numSerie + '-' + x.numCpe;
+    ['xml', 'pdf'].forEach(function (tip) { if (hay[base + '.' + tip]) st.ya_estaban++; else pedidos.push({ base: base, tip: tip }); });
+  });
+  st.pdf = 0; st.xml_no_disponible = 0;
   var lote = Math.max(1, Math.min(o.paralelo || 8, 15));
-  for (var i = 0; i < faltan.length; i += lote) {
-    if (Date.now() - t0 > tope - 15000) { st.pendiente = faltan.length - i; break; }
-    var grupo = faltan.slice(i, i + lote);
-    var resp = UrlFetchApp.fetchAll(grupo.map(function (x) {
-      return { url: CPRD_GRE_ + '/' + x.rucEmisor + '-' + x.codCpe + '-' + x.numSerie + '-' + x.numCpe + '/descarga/xml', headers: h, muteHttpExceptions: true };
+  for (var i = 0; i < pedidos.length; i += lote) {
+    if (Date.now() - t0 > tope - 15000) { st.pendiente = pedidos.length - i; break; }
+    var grupo = pedidos.slice(i, i + lote);
+    var resp = UrlFetchApp.fetchAll(grupo.map(function (p) {
+      return { url: CPRD_GRE_ + '/' + p.base + '/descarga/' + p.tip, headers: h, muteHttpExceptions: true };
     }));
-    grupo.forEach(function (x, k) {
+    grupo.forEach(function (p, k) {
       var r = resp[k];
       try {
-        if (r.getResponseCode() !== 200) { st.errores++; st['http_' + r.getResponseCode()] = (st['http_' + r.getResponseCode()] || 0) + 1; return; }
-        var b = Utilities.base64Decode(JSON.parse(r.getContentText()).xml || '');
-        dir.guias.createFile(Utilities.newBlob(b, 'application/xml', x.rucEmisor + '-' + x.codCpe + '-' + x.numSerie + '-' + x.numCpe + '.xml'));
-        st.xml++;
+        if (r.getResponseCode() !== 200) {
+          if (p.tip === 'xml' && /2101/.test(r.getContentText())) { st.xml_no_disponible++; return; }   // «Documento XML no disponible»
+          st.errores++; st['http_' + r.getResponseCode()] = (st['http_' + r.getResponseCode()] || 0) + 1; return;
+        }
+        var b = Utilities.base64Decode(JSON.parse(r.getContentText())[p.tip] || '');
+        if (p.tip === 'pdf' && String.fromCharCode.apply(null, b.slice(0, 4).map(function (c) { return c & 255; })) !== '%PDF') { st.errores++; return; }
+        dir.guias.createFile(Utilities.newBlob(b, p.tip === 'xml' ? 'application/xml' : 'application/pdf', p.base + '.' + p.tip));
+        st[p.tip]++;
       } catch (e) { st.errores++; }
     });
   }
-  paso('🚚 guías: ' + st.xml + ' XML');
+  paso('🚚 guías: ' + st.xml + ' XML · ' + st.pdf + ' PDF');
   return st;
 }
