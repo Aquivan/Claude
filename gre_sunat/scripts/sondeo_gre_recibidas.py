@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -115,7 +116,45 @@ def clic_texto(fr, pag, t):
         return False
 
 
+def fecha_fc(fr, pag, fc, valor):
+    """Fecha en el calendario de SUNAT (ngbDatepicker): con el botón 📅 (mes, año, día); si no, escribiéndola."""
+    f = fr.locator(f"input[formcontrolname={fc}]").first
+    d, mes, a = (int(x) for x in valor.split("/"))
+    try:
+        f.locator("xpath=ancestor::*[.//button][1]//button").first.click(timeout=4000)
+        G.esperar(pag, 900)
+        cal = fr.locator("ngb-datepicker:visible").last
+        cal.wait_for(timeout=4000)
+        sel = cal.locator("select")
+        if sel.count() >= 2:
+            sel.nth(0).select_option(str(mes))
+            sel.nth(1).select_option(str(a))
+            G.esperar(pag, 500)
+        cal.locator(".ngb-dp-day:not(.disabled) > div:not(.outside)", has_text=re.compile(rf"^\s*{d}\s*$")).first.click(timeout=4000)
+        G.esperar(pag, 900)
+    except Exception as e:
+        print(f"   calendario {fc}: {type(e).__name__}; pruebo escribiendo")
+        try:
+            f.evaluate("e => { e.removeAttribute('readonly'); e.readOnly = false; e.disabled = false; }")
+            f.click(timeout=3000)
+            f.fill("", timeout=3000)
+            f.type(valor, delay=60)
+            f.press("Tab")
+        except Exception as e2:
+            print(f"   escribir {fc}: {type(e2).__name__}")
+    pag.keyboard.press("Escape")
+    G.esperar(pag, 400)
+    try:
+        print(f"   fecha {fc}: {'puesta' if (f.input_value() or '').strip() == valor else 'NO quedó («' + (f.input_value() or '') + '»)'}")
+    except Exception:
+        pass
+
+
 def llenar_fechas(fr, pag, desde, hasta):
+    if fr.locator("input[formcontrolname=fechaInicio]").count():
+        fecha_fc(fr, pag, "fechaInicio", desde)
+        fecha_fc(fr, pag, "fechaFin", hasta)
+        return ["fechaInicio", "fechaFin"]
     """Llena los campos de fecha que encuentre (desde / hasta), sin tocar otra cosa."""
     marcados = fr.evaluate("""() => {
       const vis = e => e.offsetParent !== null;
@@ -176,6 +215,70 @@ def repetir_directo(llamadas):
             print(f"   ❌ {met} {ruta(u)} → {type(e).__name__}")
 
 
+def jwt_claims(tk):
+    import base64
+    try:
+        p = tk.split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
+    except Exception:
+        return {}
+
+
+def permiso_de_la_pagina():
+    """Qué permiso usa la página (sin mostrarlo): para qué recursos sirve y de qué aplicación es."""
+    for met, u, est, tipo, hdr, cuerpo, _ in LLAMADAS:
+        a = next((v for k, v in hdr.items() if k.lower() == "authorization"), "")
+        if a.startswith("Bearer "):
+            c = jwt_claims(a[7:])
+            print("\n================ Permiso que usa la página (solo su descripción)")
+            for k in ("iss", "aud", "scope", "client_id", "clientId", "userdata"):
+                if k in c:
+                    v = c[k]
+                    if k in ("client_id", "clientId"):
+                        v = str(v)[:8] + "…"
+                    if k == "userdata":
+                        v = sorted(v) if isinstance(v, dict) else "…"
+                    print(f"   {k}: {tapar(json.dumps(v, ensure_ascii=False))[:900]}")
+            print(f"   dura: {(c.get('exp', 0) - c.get('iat', 0)) // 60} min")
+            return
+
+
+def con_permiso_api(llamadas):
+    """¿Las mismas direcciones responden con NUESTRO permiso de API (client_id/secret, sin navegador)?"""
+    cid, sec = os.environ.get("SIRE_CLIENT_ID"), os.environ.get("SIRE_CLIENT_SECRET")
+    if not (cid and sec):
+        return
+    print("\n================ Las mismas direcciones con el permiso de API (sin navegador ni página)")
+    for scope in ("https://api-cpe.sunat.gob.pe", "https://api-cpe.sunat.gob.pe/v1/contribuyente/controlcpe/consultaxml",
+                  "https://api-cpe.sunat.gob.pe/v1/contribuyente/gre"):
+        try:
+            datos = urllib.parse.urlencode({"grant_type": "password", "username": os.environ["SUNAT_RUC"] + os.environ["SUNAT_USUARIO"],
+                                            "password": os.environ["SUNAT_CLAVE"], "client_id": cid, "client_secret": sec, "scope": scope}).encode()
+            with urllib.request.urlopen(urllib.request.Request(f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2/token/", data=datos,
+                                        method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30) as r:
+                tk = json.loads(r.read())["access_token"]
+        except Exception as e:
+            print(f"   alcance {scope.split('.pe')[1] or '/'}: sin permiso ({type(e).__name__})")
+            continue
+        print(f"   alcance {scope.split('.pe')[1] or '/'}: aud {tapar(json.dumps(jwt_claims(tk).get('aud', '')))[:300]}")
+        vistos = set()
+        for met, u, est, tipo, hdr, cuerpo, _ in llamadas:
+            if "api-cpe" not in u or est >= 400 or (met, u.split("?")[0]) in vistos:
+                continue
+            vistos.add((met, u.split("?")[0]))
+            h = {"Authorization": "Bearer " + tk, "User-Agent": G.UA, "Accept": "application/json"}
+            if met == "POST":
+                h["Content-Type"] = "application/json"
+            try:
+                with urllib.request.urlopen(urllib.request.Request(u, data=cuerpo.encode() if met == "POST" and cuerpo else None, method=met, headers=h), timeout=60) as r:
+                    b = r.read()
+                    print(f"      ✅ {met} {ruta(u)} → {r.status} · {len(b)} bytes")
+            except urllib.error.HTTPError as e:
+                print(f"      ❌ {met} {ruta(u)} → HTTP {e.code} · {tapar(e.read()[:160].decode('utf-8', 'replace'))}")
+            except Exception as e:
+                print(f"      ❌ {met} {ruta(u)} → {type(e).__name__}")
+
+
 def main():
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     if not (ruc and usuario and clave):
@@ -199,6 +302,16 @@ def main():
         else:
             sys.exit("No se pudo abrir Consulta de GRE")
         grabar(ctx)
+        try:   # código de la página (los nombres de sus servicios): se baja por su dirección
+            srcs = fr.evaluate("() => [...document.scripts].map(s => s.src).filter(Boolean)")
+            for u in srcs[:30]:
+                try:
+                    CODIGO_JS[u] = ctx.request.get(u, timeout=30000).text()
+                except Exception:
+                    pass
+            print(f"Código de la página: {len(CODIGO_JS)} archivos · {[u.split('/')[-1][:40] for u in CODIGO_JS]}")
+        except Exception as e:
+            print("código:", type(e).__name__)
         print("Ingreso a SOL y Consulta de GRE: OK ·", tapar(fr.url.split("?")[0]))
         mostrar_pantalla(fr, "Pantalla inicial")
 
@@ -266,6 +379,27 @@ def main():
         except Exception as e:
             print("XML:", type(e).__name__)
 
+        # 3b) ¿Descarga de TODO el bloque? (botón general de descargar/exportar en la pantalla de resultados)
+        try:
+            bts = [t.strip() for t in fr.locator("button:visible, a:visible").all_inner_texts() if t.strip()]
+            print("\nbotones en resultados:", [tapar(x) for x in bts][:30])
+            for rx in (r"descargar\s*(todo|masiv|xml|zip)", r"exportar", r"descargar"):
+                bt = fr.locator("button:visible, a:visible", has_text=re.compile(rx, re.I))
+                if bt.count():
+                    bajado2 = {}
+                    pag.on("download", lambda d: bajado2.setdefault("dl", d))
+                    bt.first.click(timeout=5000)
+                    G.esperar(pag, 8000)
+                    G.cerrar_avisos(fr, pag)
+                    if "dl" in bajado2:
+                        bb = open(bajado2["dl"].path(), "rb").read()
+                        print(f"   ✅ «{rx}» bajó {len(bb)} bytes · empieza {bb[:2]!r} · nombre {tapar(bajado2['dl'].suggested_filename)}")
+                    else:
+                        print(f"   «{rx}»: sin descarga · texto: {texto_visible(fr, 400)}")
+                    break
+        except Exception as e:
+            print("descarga del bloque:", type(e).__name__)
+
         # 4) Lo grabado y los nombres del código de la página
         print("\n================ Llamadas internas grabadas (sin datos)")
         vistos = set()
@@ -285,7 +419,9 @@ def main():
         print("\n================ Nombres de servicios en el código de la página")
         for r_ in nombres_de_servicios()[:150]:
             print("   ", tapar(r_))
+        permiso_de_la_pagina()
         repetir_directo(LLAMADAS)
+        con_permiso_api(LLAMADAS)
         nav.close()
 
 

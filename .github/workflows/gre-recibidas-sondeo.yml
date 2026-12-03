@@ -44,6 +44,8 @@ jobs:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
           SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
           SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
+          SIRE_CLIENT_ID: ${{ secrets.SIRE_CLIENT_ID }}
+          SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
           DESDE: ${{ inputs.desde }}
           HASTA: ${{ inputs.hasta }}
         run: python gre_sunat/scripts/sondeo_gre_recibidas.py
