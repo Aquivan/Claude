@@ -59,7 +59,7 @@ function doPost(e) {
     if (d.accion === 'inicio') {
       CP_marcarEmp_(ruc, '🚀 GitHub trabajando · ' + CP_ahora_().slice(5, 16));
       return salida({ ok: true, drive: ScriptApp.getOAuthToken(), c_empresa: CP_carpetaEmpresa_(ruc).getId(), periodos: pedido.periodos,
-        opciones: pedido.opciones, empresa: CP_empresa_(ruc).nombre });
+        opciones: pedido.opciones, empresa: CP_empresa_(ruc).nombre, validez: (pedido.opciones || {}).validar === false ? null : CP_json_('CP_VALIDEZ', null) });
     }
     if (d.accion === 'claves') {
       CP_guardarCred_(ruc, d.cred || {});

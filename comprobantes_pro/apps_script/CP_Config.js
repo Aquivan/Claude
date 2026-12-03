@@ -43,6 +43,7 @@ function onOpen() {
       .addItem('🔑 Guardar token de GitHub', 'CP_menuToken')
       .addItem('🔑 Traer claves SUNAT desde GitHub (para el motor Apps Script)', 'CP_menuTraerClaves')
       .addItem('🔑 Escribir claves de una empresa…', 'CP_menuClaveEmpresa')
+      .addItem('🔑 Credencial de validación (Consulta Integrada)…', 'CP_menuValidezCred')
       .addItem('⚙️ Opciones…', 'CP_menuOpciones')
       .addItem('⏰ Descarga automática diaria (encender / apagar)', 'CP_menuAuto')
       .addItem('🧪 Probar conexión', 'CP_menuProbar'))

@@ -104,10 +104,27 @@ class Sunat:
     def tk_cpe(self):
         return self._token("cpe", CPE + "/consultaxml")
 
+    validez_cred = None   # {"ruc", "id", "s"}: credencial «Consulta Integrada» (API SUNAT), la pone la hoja
+    validez_rechazos = 0
+
     def tk_validez(self):
-        """Consulta Integrada: con el usuario SOL de la empresa (comprobado el 03/12/2026: las credenciales del SIRE sirven así;
-        por «client_credentials» SUNAT las rechaza)."""
-        return self._token("validez", "https://api.sunat.gob.pe/v1/contribuyente/contribuyentes")
+        """Consulta Integrada: necesita su PROPIA credencial de API (client_credentials por clientesextranet). Comprobado el
+        03/12/2026: el token del usuario SOL o del SIRE da 401 en validarcomprobante."""
+        c = self.validez_cred
+        if not c:
+            raise SunatError("sin credencial de Consulta Integrada")
+        with self._lock:
+            t = self._tk.get("validez")
+            if t and t[1] > time.time():
+                return t[0]
+            r = self.s.post(f"{SEG}/clientesextranet/{c['id']}/oauth2/token/", timeout=40,
+                            data={"grant_type": "client_credentials", "scope": "https://api.sunat.gob.pe/v1/contribuyente/contribuyentes",
+                                  "client_id": c["id"], "client_secret": c["s"]})
+            if r.status_code != 200 or not r.json().get("access_token"):
+                raise SunatError(f"SUNAT no aceptó la credencial de Consulta Integrada (HTTP {r.status_code})")
+            d = r.json()
+            self._tk["validez"] = (d["access_token"], time.time() + int(d.get("expires_in") or 3600) - 300)
+            return d["access_token"]
 
     # ------------------------------------------------------------------ SIRE
     def _sget(self, url, params=None, accept="application/json", intentos=4):
@@ -306,13 +323,15 @@ class Sunat:
 
     # ------------------------------------------------------------------ validez
     def validar(self, emisor, tipo, serie, numero, fecha_ddmmyyyy, monto):
+        if not self.validez_cred or self.validez_rechazos >= 5:   # sin credencial o SUNAT la rechaza: no perder tiempo
+            return None
         cuerpo = {"numRuc": emisor, "codComp": tipo, "numeroSerie": serie, "numero": str(int(numero)) if str(numero).isdigit() else numero,
                   "fechaEmision": fecha_ddmmyyyy}
         if monto not in (None, ""):
             cuerpo["monto"] = f"{float(monto):.2f}"
         for i in range(1, 4):
             try:
-                r = self.s.post(VALIDEZ.format(ruc=self.ruc), json=cuerpo, timeout=40,
+                r = self.s.post(VALIDEZ.format(ruc=self.validez_cred.get("ruc") or self.ruc), json=cuerpo, timeout=40,
                                 headers={"Authorization": "Bearer " + self.tk_validez()})
             except requests.RequestException:
                 time.sleep(2 * i)
@@ -323,10 +342,13 @@ class Sunat:
                 except ValueError:
                     return None
                 return j.get("data") if j.get("success") else {"error": str(j.get("message") or "")[:120]}
-            if r.status_code == 401:
+            if r.status_code in (401, 403):
                 with self._lock:
                     self._tk.pop("validez", None)
-            time.sleep(2 * i)
+                    self.validez_rechazos += 1
+                if self.validez_rechazos >= 5:
+                    return None
+            time.sleep(i)
         return None
 
 

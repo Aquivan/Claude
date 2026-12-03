@@ -18,7 +18,8 @@ var CP_AYUDA_ = [
   ['📦 Productos en una celda', 'Cada producto va separado por « ┃ », con colores alternos y la cantidad en gris. Pase el mouse por la celda para ver la lista completa, una línea por producto.'],
   ['Notas de crédito', 'Van restando (en negativo). En el comprobante original se ven «N/C aplicadas S/», «Neto S/» y «Det. neta S/» (la detracción recalculada sobre el neto). ' +
     'Si la nota llega en otro año, se corrige también el libro del año anterior.'],
-  ['✔ Validez SUNAT', 'Consulta oficial de SUNAT: ✅ aceptado · ⛔ anulado / no existe / no autorizado, más el estado y la condición del RUC del proveedor (activo, habido).'],
+  ['✔ Validez SUNAT', 'Consulta oficial de SUNAT: ✅ aceptado · ⛔ anulado / no existe / no autorizado, más el estado y la condición del RUC del proveedor (activo, habido). ' +
+    'Necesita la credencial de API «Consulta Integrada» (⚙️ Configuración → 🔑 Credencial de validación), la misma de la verificación de liquidaciones; sin ella la columna queda «—».'],
   ['⚠ SSCO', 'Sujetos Sin Capacidad Operativa (padrón público de SUNAT, D. Leg. 1532). ⛔ = el proveedor está en el padrón: el crédito fiscal y el gasto pueden ser objetados. ' +
     '✔️ Validar → ⚠️ Actualizar lista SSCO revisa todos los libros otra vez.'],
   ['Drive', 'Carpeta «📒 Comprobantes SUNAT · Pro» → empresa → año → «MM · Mes»: PDF y XML juntos, con el mismo nombre. Los datos (JSON) en la subcarpeta «_datos».'],
