@@ -1,0 +1,293 @@
+"""
+sondeo_gre_recibidas.py — Proyecto "GRE por SUNAT". Sondeo de SOLO LECTURA de «Consulta de GRE → GRE recibidas».
+
+Objetivo: saber si las guías de remisión RECIBIDAS (las que nos emiten proveedores y transportistas) se pueden bajar
+en XML de forma directa (sin navegador), como ya se hace con las facturas por la vía «controlcpe».
+
+Qué hace (no cambia nada en SUNAT):
+  1. Entra a SOL con la empresa y abre Consulta de GRE (como una persona, con clics).
+  2. Elige «GRE recibidas», anota las opciones (individual / por fechas …) y busca por un rango de fechas.
+  3. GRABA las direcciones internas que usa la página (método, ruta, respuesta) y lee del código de la página
+     los nombres de sus servicios (rutas /v1/…): son las pistas para pedirlo directo.
+  4. Intenta bajar el XML de la primera guía de la lista (desde la página).
+  5. REPITE esos pedidos directo, fuera del navegador, con el mismo permiso, para ver si funcionan solos.
+
+El repositorio es público: no se imprimen claves ni permisos (tokens); números largos y series se tapan.
+Variables: SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE; opcional DESDE/HASTA (dd/mm/aaaa).
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gre_robot as G   # noqa: E402  (reusa el ingreso a SOL y las ayudas de pantalla)
+
+
+def tapar(t):
+    t = re.sub(r"\b\d{6,}\b", "#####", str(t))
+    t = re.sub(r"\b[A-Z]{1,2}[A-Z0-9]{2,3}-\d+\b", "XXXX-9", t)   # serie-número
+    t = re.sub(r"eyJ[\w-]+\.[\w-]+\.[\w-]+", "<permiso>", t)        # tokens
+    return re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "***@***", t)
+
+
+def ruta(u):
+    """Dirección sin datos: dominio + ruta, con números y series tapados; parámetros solo por nombre."""
+    base, _, q = u.partition("?")
+    nombres = ",".join(sorted({p.split("=")[0] for p in q.split("&") if p})) if q else ""
+    return tapar(base) + (f"?[{nombres}]" if nombres else "")
+
+
+LLAMADAS = []      # (método, url completa, estado, tipo, encabezados del pedido, cuerpo del pedido, claves de la respuesta)
+CODIGO_JS = {}     # url → texto del código de la página (para buscar nombres de servicios)
+
+
+def grabar(ctx):
+    def al_responder(r):
+        try:
+            req = r.request
+            u = r.url
+            tipo = (r.headers.get("content-type") or "").split(";")[0]
+            if req.resource_type == "script" or u.endswith(".js"):
+                if "sunat" in u and len(CODIGO_JS) < 40:
+                    try:
+                        CODIGO_JS[u] = r.text()
+                    except Exception:
+                        pass
+                return
+            if req.resource_type in ("image", "stylesheet", "font", "media"):
+                return
+            if not re.search(r"sunat\.gob\.pe", u):
+                return
+            claves = ""
+            if "json" in tipo:
+                try:
+                    d = r.json()
+                    if isinstance(d, dict):
+                        claves = "{" + ", ".join(list(d)[:15]) + "}"
+                        for k, v in d.items():   # una lista adentro: cuántos y qué campos
+                            if isinstance(v, list) and v and isinstance(v[0], dict):
+                                claves += f" · {k}: {len(v)} × {{{', '.join(list(v[0])[:25])}}}"
+                                break
+                    elif isinstance(d, list):
+                        claves = f"[{len(d)}]" + (f" × {{{', '.join(list(d[0])[:25])}}}" if d and isinstance(d[0], dict) else "")
+                except Exception:
+                    pass
+            LLAMADAS.append((req.method, u, r.status, tipo, dict(req.headers), req.post_data or "", claves))
+        except Exception:
+            pass
+    ctx.on("response", al_responder)
+
+
+def texto_visible(fr, n=1500):
+    try:
+        return tapar(fr.inner_text("body")[:n]).replace("\n", " / ")
+    except Exception:
+        return ""
+
+
+def mostrar_pantalla(fr, titulo):
+    print(f"\n--- {titulo}: «{tapar(G.pantalla(fr))}»")
+    try:
+        campos = fr.evaluate(G.CAMPOS_JS)
+        print("   campos:", [(c.get("n"), c.get("l")) for c in campos][:25])
+    except Exception:
+        pass
+    try:
+        print("   botones:", [b.strip() for b in fr.locator("button:visible").all_inner_texts() if b.strip()][:25])
+        print("   opciones (radio/etiquetas):", [tapar(t.strip()) for t in fr.locator("label:visible").all_inner_texts() if t.strip()][:30])
+    except Exception:
+        pass
+    print("   texto:", texto_visible(fr, 900))
+
+
+def clic_texto(fr, pag, t):
+    try:
+        fr.get_by_text(t, exact=True).first.click(timeout=5000)
+        G.esperar(pag, 800)
+        return True
+    except Exception:
+        return False
+
+
+def llenar_fechas(fr, pag, desde, hasta):
+    """Llena los campos de fecha que encuentre (desde / hasta), sin tocar otra cosa."""
+    marcados = fr.evaluate("""() => {
+      const vis = e => e.offsetParent !== null;
+      const xs = [...document.querySelectorAll('input')].filter(vis).filter(e => {
+        const n = ((e.getAttribute('formcontrolname') || '') + ' ' + (e.name || '') + ' ' + (e.id || '') + ' ' + (e.placeholder || '')).toLowerCase();
+        return /fec|date|desde|hasta|inicio|fin/.test(n) || /dd\\/mm/.test(n);
+      });
+      xs.forEach((e, i) => e.setAttribute('data-fecha', String(i)));
+      return xs.map(e => (e.getAttribute('formcontrolname') || e.name || e.id || e.placeholder || '?'));
+    }""")
+    print("   campos de fecha:", marcados)
+    for i, v in enumerate([desde, hasta][:len(marcados)]):
+        try:
+            G.llenar(fr.locator(f"[data-fecha='{i}']").first, v)
+            fr.locator(f"[data-fecha='{i}']").first.press("Tab")
+            G.esperar(pag, 500)
+        except Exception as e:
+            print(f"   no pude llenar la fecha {i}: {type(e).__name__}")
+    return marcados
+
+
+def nombres_de_servicios():
+    """Lee el código de la página y saca las rutas de servicios (/v1/…, …/consulta…, api-…sunat…)."""
+    rutas = set()
+    for u, t in CODIGO_JS.items():
+        for m in re.finditer(r"""["'`]((?:https://[a-z0-9.-]*sunat\.gob\.pe)?/v\d+/[A-Za-z0-9_./{}$-]{3,120})["'`]""", t):
+            rutas.add(m.group(1))
+        for m in re.finditer(r"""["'`](https://[a-z0-9.-]*sunat\.gob\.pe[A-Za-z0-9_./-]{0,80})["'`]""", t):
+            rutas.add(m.group(1))
+        for m in re.finditer(r"""["'`]([A-Za-z0-9_./-]*(?:xml|XML|descarg|consulta|recibid|guia|gre)[A-Za-z0-9_./-]*)["'`]""", t):
+            s = m.group(1)
+            if "/" in s and 4 < len(s) < 120 and not s.startswith("./") and not s.endswith((".png", ".svg", ".css")):
+                rutas.add(s)
+    return sorted(rutas)
+
+
+def repetir_directo(llamadas):
+    """Repite cada pedido de datos fuera del navegador, con los mismos encabezados (permiso incluido). Solo GET/POST de consulta."""
+    print("\n================ Pedidos repetidos DIRECTO (sin navegador)")
+    vistos = set()
+    for met, u, est, tipo, hdr, cuerpo, _ in llamadas:
+        if est >= 400 or met not in ("GET", "POST") or not re.search(r"/v\d+/|api", u):
+            continue
+        if (met, u.split("?")[0]) in vistos:
+            continue
+        vistos.add((met, u.split("?")[0]))
+        h = {k: v for k, v in hdr.items() if k.lower() in ("authorization", "content-type", "accept", "x-requested-with")}
+        h["User-Agent"] = G.UA
+        try:
+            req = urllib.request.Request(u, data=cuerpo.encode() if met == "POST" and cuerpo else None, method=met, headers=h)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                b = r.read()
+                print(f"   ✅ {met} {ruta(u)} → {r.status} · {(r.headers.get('content-type') or '')[:40]} · {len(b)} bytes"
+                      f" · con permiso: {'sí' if any(k.lower() == 'authorization' for k in h) else 'no (solo cookies del navegador)'}")
+        except urllib.error.HTTPError as e:
+            print(f"   ❌ {met} {ruta(u)} → HTTP {e.code} · {tapar(e.read()[:160].decode('utf-8', 'replace'))}")
+        except Exception as e:
+            print(f"   ❌ {met} {ruta(u)} → {type(e).__name__}")
+
+
+def main():
+    ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
+    if not (ruc and usuario and clave):
+        sys.exit("Faltan SUNAT_RUC / SUNAT_USUARIO / SUNAT_CLAVE")
+    hoy = dt.date.today()
+    desde = os.environ.get("DESDE") or (hoy - dt.timedelta(days=30)).strftime("%d/%m/%Y")
+    hasta = os.environ.get("HASTA") or hoy.strftime("%d/%m/%Y")
+    with sync_playwright() as p:
+        nav = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
+        ctx = pag = None
+        for intento in range(3):
+            try:
+                ctx, pag, fr = G.ingresar(nav, ruc, usuario, clave, G.MENU_CONSULTA, "consultagre", "GRE emitidas")
+                break
+            except Exception as e:
+                print(f"Intento {intento + 1}: no abrió Consulta de GRE ({type(e).__name__})")
+                try:
+                    getattr(e, "ctx", None) and e.ctx.close()
+                except Exception:
+                    pass
+        else:
+            sys.exit("No se pudo abrir Consulta de GRE")
+        grabar(ctx)
+        print("Ingreso a SOL y Consulta de GRE: OK ·", tapar(fr.url.split("?")[0]))
+        mostrar_pantalla(fr, "Pantalla inicial")
+
+        # 1) GRE recibidas: ¿qué formas de buscar ofrece?
+        print("\nclic «GRE recibidas»:", clic_texto(fr, pag, "GRE recibidas"))
+        mostrar_pantalla(fr, "Después de elegir recibidas")
+        for forma in ("Por rango de fechas", "Masiva", "Rango de fechas", "Por fechas", "Por periodo", "Fecha de emisión"):
+            if clic_texto(fr, pag, forma):
+                print(f"clic «{forma}»: sí")
+                break
+        try:
+            G.siguiente(fr, pag)
+        except Exception as e:
+            print("Siguiente:", type(e).__name__)
+        G.esperar_carga(fr, pag)
+        mostrar_pantalla(fr, "Criterios de búsqueda")
+
+        # 2) Criterios: tipo de guía (si lo pide) + fechas, y buscar
+        for t in ("GRE - Remitente", "Remitente"):
+            if clic_texto(fr, pag, t):
+                print(f"clic «{t}»: sí")
+                break
+        llenar_fechas(fr, pag, desde, hasta)
+        for b in ("Buscar", "Consultar", "Siguiente"):
+            if clic_texto(fr, pag, b):
+                print(f"clic «{b}»: sí")
+                break
+        G.esperar(pag, 4000)
+        G.esperar_carga(fr, pag)
+        G.cerrar_avisos(fr, pag)
+        mostrar_pantalla(fr, "Resultado")
+        try:
+            info = fr.evaluate("""() => { const t = [...document.querySelectorAll('table')].find(x => x.offsetParent !== null);
+              if (!t) return null;
+              return {columnas: [...t.querySelectorAll('thead th')].map(h => h.innerText.trim()), filas: t.querySelectorAll('tbody tr').length,
+                      iconos: [...(t.querySelector('tbody tr') || document.createElement('tr')).querySelectorAll('a,button,i,img,span[class*=icon]')]
+                        .map(e => (e.getAttribute('title') || e.getAttribute('aria-label') || e.className || '').toString().slice(0, 50))}; }""")
+            print("   tabla:", tapar(json.dumps(info, ensure_ascii=False)))
+        except Exception:
+            pass
+
+        # 3) ¿XML de la primera guía? (columna con «XML» en el título, o botón con ese texto)
+        try:
+            marcado = fr.evaluate("""() => {
+              const t = [...document.querySelectorAll('table')].find(x => x.offsetParent !== null); if (!t) return 'sin tabla';
+              const ths = [...t.querySelectorAll('thead th')]; const i = ths.findIndex(h => /xml/i.test(h.innerText));
+              const fila = t.querySelector('tbody tr'); if (!fila) return 'sin filas';
+              let b = null;
+              if (i >= 0) { const c = fila.querySelectorAll('td')[i]; b = c && (c.querySelector('a,button,i,span,img') || c); }
+              if (!b) b = [...fila.querySelectorAll('a,button,i,span,img')].find(e => /xml/i.test((e.getAttribute('title') || '') + e.className + e.innerText));
+              if (!b) return 'sin botón XML (columnas: ' + ths.map(h => h.innerText.trim()).join(' | ') + ')';
+              b.setAttribute('data-xml', '1'); return 'ok'; }""")
+            print("\nbotón XML de la 1.ª guía:", tapar(marcado))
+            if marcado == "ok":
+                bajado = {}
+                pag.on("download", lambda d: bajado.setdefault("dl", d))
+                fr.locator("[data-xml='1']").first.click(timeout=5000)
+                G.esperar(pag, 6000)
+                if "dl" in bajado:
+                    ruta_dl = bajado["dl"].path()
+                    b = open(ruta_dl, "rb").read()
+                    print(f"   ✅ se bajó un archivo: {len(b)} bytes · empieza con {b[:2]!r} (PK = ZIP, < = XML) · nombre {tapar(bajado['dl'].suggested_filename)}")
+                else:
+                    print("   no hubo descarga directa (ver las llamadas grabadas abajo)")
+        except Exception as e:
+            print("XML:", type(e).__name__)
+
+        # 4) Lo grabado y los nombres del código de la página
+        print("\n================ Llamadas internas grabadas (sin datos)")
+        vistos = set()
+        for met, u, est, tipo, hdr, cuerpo, claves in LLAMADAS:
+            k = (met, ruta(u), est)
+            if k in vistos:
+                continue
+            vistos.add(k)
+            auth = "Authorization" if any(x.lower() == "authorization" for x in hdr) else "-"
+            cuerpo_k = ""
+            if cuerpo:
+                try:
+                    cuerpo_k = " · cuerpo {" + ", ".join(f"{a}={tapar(v) if not isinstance(v, (dict, list)) else '…'}" for a, v in json.loads(cuerpo).items())[:400] + "}"
+                except Exception:
+                    cuerpo_k = " · cuerpo " + tapar(cuerpo[:200])
+            print(f"   {met} {ruta(u)} → {est} {tipo} · permiso: {auth}{cuerpo_k} {tapar(claves)[:400]}")
+        print("\n================ Nombres de servicios en el código de la página")
+        for r_ in nombres_de_servicios()[:150]:
+            print("   ", tapar(r_))
+        repetir_directo(LLAMADAS)
+        nav.close()
+
+
+if __name__ == "__main__":
+    main()
