@@ -441,16 +441,16 @@ function GRE_tramos_(ini, fin) {
 }
 
 /** Emitidas (nuestro RUC emisor) y recibidas (nuestro RUC receptor), Remitente y Transportista, en todo el rango.
- *  SUNAT no da más de 100 por pedido (error 2021): el tramo se parte en mitades hasta un día; un día con más de 100 se pide
- *  serie por serie (las ya vistas) y, si aun así no se puede, se salta con aviso (GRE_INCOMPLETOS_) sin detener el resto. */
+ *  SUNAT no da más de 100 por pedido (error 2021): el tramo se parte en mitades hasta un día; un día se pide por franjas de
+ *  horas (rangoHoras 1…8); una franja con más de 100, serie por serie; si aun así no se puede, aviso sin detener el resto. */
 var GRE_INCOMPLETOS_ = [];
 function GRE_listarTodo_(tk, ruc, ini, fin) {
   var todas = {}, h = GRE_cab_(tk);
   GRE_INCOMPLETOS_ = [];
-  var tramo = function (cuales, tip, cod, a, b, serie) {
+  var tramo = function (cuales, tip, cod, a, b, serie, horas) {
     for (var pag = 1; pag < 50; pag++) {
       var q = { numRucEmisor: cuales === 'emitidas' ? ruc : '', numRucReceptor: cuales === 'recibidas' ? ruc : '', codCpe: cod, numSerie: serie || '', numCpe: '',
-        fecEmisionIni: a, fecEmisionFin: b, codEstado: '', codSubEstado: '', rangoHoras: '', page: String(pag), per_page: '100', tipBusqueda: tip };
+        fecEmisionIni: a, fecEmisionFin: b, codEstado: '', codSubEstado: '', rangoHoras: horas || '', page: String(pag), per_page: '100', tipBusqueda: tip };
       var url = GRE_API_ + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'), r = null;
       for (var i = 0; i < 3; i++) {
         r = UrlFetchApp.fetch(url, { headers: h, muteHttpExceptions: true });
@@ -465,12 +465,14 @@ function GRE_listarTodo_(tk, ruc, ini, fin) {
           tramo(cuales, tip, cod, a, med); tramo(cuales, tip, cod, sig, b);
           return;
         }
+        if (!horas && !serie) { for (var hh = 1; hh <= 8; hh++) tramo(cuales, tip, cod, a, b, '', String(hh)); return; }   // franjas de horas (1…8)
         var series = {};
         if (!serie && cuales === 'emitidas') Object.keys(todas).forEach(function (k) { var x = todas[k]; if (x.codCpe === cod && String(x.rucEmisor) === ruc) series[x.numSerie] = 1; });
-        Object.keys(series).sort().forEach(function (se) { tramo(cuales, tip, cod, a, b, se); });
-        GRE_INCOMPLETOS_.push(cuales + ' ' + cod + ' ' + a + (Object.keys(series).length ? ' (por series)' : ''));
+        Object.keys(series).sort().forEach(function (se) { tramo(cuales, tip, cod, a, b, se, horas); });
+        if (serie || !Object.keys(series).length) GRE_INCOMPLETOS_.push(cuales + ' ' + cod + ' ' + a + ' franja ' + horas + (serie ? ' serie ' + serie : ''));
         return;
       }
+      if (r.getResponseCode() === 422 && horas) return;   // franja que SUNAT no reconoce: no hay más
       if (r.getResponseCode() !== 200) throw new Error('SUNAT no dio la lista de guías ' + cuales + ' ' + cod + ' (HTTP ' + r.getResponseCode() + ' ' + txt.replace(/\d{6,}/g, '…').slice(0, 160) + ')');
       var items = (JSON.parse(txt).items || []);
       items.forEach(function (x) { todas[GRE_clave_(x)] = x; });
