@@ -17,6 +17,10 @@ on:
         description: "Opcional: hasta (dd/mm/aaaa). Vacío = hoy"
         required: false
         default: ""
+      solo_login:
+        description: "si = solo grabar cómo SUNAT entrega el permiso al ingresar"
+        required: false
+        default: "no"
 permissions:
   contents: read
 jobs:
@@ -48,4 +52,5 @@ jobs:
           SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
           DESDE: ${{ inputs.desde }}
           HASTA: ${{ inputs.hasta }}
+          SOLO_LOGIN: ${{ inputs.solo_login }}
         run: python gre_sunat/scripts/sondeo_gre_recibidas.py
