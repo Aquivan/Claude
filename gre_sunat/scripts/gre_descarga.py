@@ -94,19 +94,21 @@ def listar(tk, ruc, ini, fin):
     return list(todas.values())
 
 
-def hoja(cuerpo, intentos=3):
+def hoja(cuerpo, intentos=5):
     """POST a la hoja SIRE (web app). Devuelve el JSON de respuesta."""
     datos = json.dumps(cuerpo).encode("utf-8")
     ultimo = ""
     for i in range(intentos):
         try:
             req = urllib.request.Request(os.environ["HOJA_URL"], data=datos, headers={"Content-Type": "application/json"})
+            txt = ""
             with urllib.request.urlopen(req, timeout=380) as r:
                 txt = r.read().decode("utf-8", "replace")
             return json.loads(txt)
-        except Exception as e:
-            ultimo = f"{type(e).__name__} {tapar(str(e))[:150]}"
-        time.sleep(5 * (i + 1))
+        except Exception as e:   # sin JSON = la hoja dio una página de error (ocupada o falló): se muestra su título
+            titulo = re.sub(r"<[^>]+>|\s+", " ", (re.search(r"<title>(.*?)</title>|<div[^>]*>(.*?)</div>", txt or "", re.S | re.I) or [None, ""])[0] or "")
+            ultimo = f"{type(e).__name__} {tapar(str(e))[:100]} {tapar(titulo)[:200]}"
+        time.sleep(15 * (i + 1))
     raise SystemExit(f"La hoja no respondió: {ultimo}")
 
 
