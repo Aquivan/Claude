@@ -642,7 +642,7 @@ function GRE_pendientes_(ruc, t) {
       if (!enRango && !t.reintentar) return;
       [['xml', 12], ['pdf', 13]].forEach(function (p) {
         var v = String(f[p[1]]);
-        var reservado = /^🔄/.test(v) && f[16] instanceof Date && Date.now() - f[16].getTime() < 20 * 60000;   // otra corrida lo está bajando
+        var desde = /^🔄/.test(v) ? GRE_fecha_(v) : null, reservado = !!desde && Date.now() - desde.getTime() < 20 * 60000;   // otra corrida lo está bajando (reserva de 20 min)
         if ((v === '⏳' || /^❌/.test(v) || /^🔄/.test(v) || (v === '' && enRango)) && !reservado) out.push({ a: a, ctl: ctl, ss: ss, i: i, tip: p[0], clave: f[0] });
       });
     });
@@ -897,7 +897,7 @@ function GRE_puente_(b) {
       var nombres = GRE_nombresCache_(car), ya = nombres[p.clave + '.' + p.tip];
       if (ya && ya.getSize() > 0) { f[p.tip === 'xml' ? 12 : 13] = '✅'; f[p.tip === 'xml' ? 18 : 19] = ya.getUrl(); ctls[p.a] = p.ctl; return; }
       out.push({ clave: p.clave, tip: p.tip, carpeta: car.getId() });
-      f[p.tip === 'xml' ? 12 : 13] = '🔄 bajando'; f[16] = new Date(); ctls[p.a] = p.ctl;   // reservado: otra corrida a la vez no lo repite
+      f[p.tip === 'xml' ? 12 : 13] = '🔄 bajando desde ' + Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM/yyyy HH:mm'); ctls[p.a] = p.ctl;   // reservado: otra corrida a la vez no lo repite
     });
     Object.keys(ctls).forEach(function (a) { GRE_guardarControl_(ctls[a]); });
     return { ok: true, pedidos: out, drive: ScriptApp.getOAuthToken(), novedades: reg.novedades.length, s: Math.round((Date.now() - t0) / 1000) };
@@ -930,7 +930,7 @@ function GRE_puente_(b) {
     var ok = b.okTotal != null ? b.okTotal : (b.resultados || []).filter(function (x) { return x.estado === 'ok'; }).length;
     var mal = b.malTotal != null ? b.malTotal : (b.resultados || []).filter(function (x) { return x.estado === 'error'; }).length;
     GRE_ultima_('✅ ' + (GRE_nombre_(ruc) || ruc) + ' · ' + b.ini + ' a ' + b.fin + ' (GitHub): ' + (b.total || 0) + ' guías en SUNAT · ' + ok + ' archivos nuevos' + (mal ? ' · ⏳ ' + mal + ' por reintentar' : ' · nada pendiente'));
-    return { ok: true, reporte: r && r.quedan ? 'sigue solo' : 'al día', s: Math.round((Date.now() - t0) / 1000) };
+    return { ok: true, reporte: r && (r.quedan || r.ocupado) ? 'sigue solo' : 'al día', s: Math.round((Date.now() - t0) / 1000) };
   }
   return { ok: false, error: 'paso desconocido' };
 }
