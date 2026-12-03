@@ -372,7 +372,7 @@ def descarga_directa(tk):
                 if kk == n.lower():
                     return str(vv)
         return ""
-    ruc = campo("numRuc", "numRucEmisor", "numRucRemitente", "rucEmisor")
+    ruc = campo("rucEmisor", "numRuc", "numRucEmisor", "numRucRemitente")
     cod = campo("codCpe", "codTipoCpe", "codComprobante") or "09"
     serie = campo("numSerie", "numSerieCpe", "serie")
     num = campo("numCpe", "numComprobante", "numero")
@@ -380,7 +380,55 @@ def descarga_directa(tk):
     if not (ruc and serie and num):
         return
     base = f"https://api-cpe.sunat.gob.pe/v1/contribuyente/gre/comprobantes/{ruc}-{cod}-{serie}-{num}"
-    for tip in ["XML", "xml", "1", "2", "3", "4", "PDF", "pdf", "CDR", "cdr", "ZIP", "zip"]:
+    # encabezados que manda la página al bajar el XML (sin cookies)
+    hx = next((hdr for met, u, est, tipo, hdr, c_, _ in LLAMADAS if "/descarga/" in u), {})
+    print(f"   encabezados que usa la página al bajar: {sorted(k for k in hx if k.lower() not in ('authorization', 'cookie'))}")
+    juegos = {
+        "como la página": {k: v for k, v in hx.items() if k.lower() not in ("cookie", "host", "content-length") and not k.startswith(":")},
+        "mínimo + Content-Type json": {"Authorization": "Bearer " + tk, "Content-Type": "application/json", "Accept": "application/json, text/plain, */*", "User-Agent": G.UA},
+        "mínimo + Origin": {"Authorization": "Bearer " + tk, "Content-Type": "application/json", "Accept": "application/json, text/plain, */*", "User-Agent": G.UA,
+                            "Origin": "https://e-factura.sunat.gob.pe", "Referer": "https://e-factura.sunat.gob.pe/"},
+    }
+    for nom, h in juegos.items():
+        if not h:
+            continue
+        h = dict(h)
+        h["Authorization"] = "Bearer " + tk
+        for tip in ("xml", "pdf"):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"{base}/descarga/{tip}", headers=h), timeout=90) as rr:
+                    b = rr.read()
+                    det = ""
+                    try:
+                        j = json.loads(b)
+                        import base64
+                        for kk, vv in (j.items() if isinstance(j, dict) else []):
+                            if isinstance(vv, str) and len(vv) > 100:
+                                raw = base64.b64decode(vv)
+                                det += f" · «{kk}» = {len(raw)} bytes, empieza {raw[:5]!r}"
+                    except Exception:
+                        pass
+                    print(f"   ✅ [{nom}] descarga/{tip} → {rr.status} · {len(b)} bytes{det}")
+            except urllib.error.HTTPError as e:
+                print(f"   ❌ [{nom}] descarga/{tip} → HTTP {e.code} · {tapar(e.read()[:120].decode('utf-8', 'replace'))}")
+            except Exception as e:
+                print(f"   ❌ [{nom}] descarga/{tip} → {type(e).__name__}")
+    # velocidad: las primeras 10 guías de la lista, una tras otra, con el juego que funcione
+    import time as _t
+    h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json", "Accept": "application/json, text/plain, */*", "User-Agent": G.UA,
+         "Origin": "https://e-factura.sunat.gob.pe", "Referer": "https://e-factura.sunat.gob.pe/"}
+    ok, t0 = 0, _t.time()
+    for x in filas[:10]:
+        kx = {kk.lower(): vv for kk, vv in x.items()}
+        u = f"https://api-cpe.sunat.gob.pe/v1/contribuyente/gre/comprobantes/{kx.get('rucemisor')}-{kx.get('codcpe')}-{kx.get('numserie')}-{kx.get('numcpe')}/descarga/xml"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=90) as rr:
+                ok += rr.status == 200 and len(rr.read()) > 100
+        except Exception:
+            pass
+    print(f"   ⏱ 10 XML seguidos: {ok} bien en {_t.time() - t0:.1f} s")
+    return
+    for tip in []:
         try:
             req = urllib.request.Request(f"{base}/descarga/{tip}", headers={"Authorization": "Bearer " + tk, "User-Agent": G.UA, "Accept": "*/*"})
             with urllib.request.urlopen(req, timeout=60) as rr:
