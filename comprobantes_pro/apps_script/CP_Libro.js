@@ -46,15 +46,83 @@ var CP_VENTA_ = false;
 function CP_lib_(l) { return l === 'venta' ? 'venta' : 'compra'; }
 function CP_quien_() { return CP_VENTA_ ? 'Cliente' : 'Proveedor'; }
 
-/** Carpeta del año (compras) o su subcarpeta «Ventas». */
+/** ¿La carpeta del año tiene meses de compras sueltos (orden antiguo, sin la subcarpeta «Compras»)? */
+function CP_mesesSueltos_(c) {
+  var out = [], it = c.getFolders();
+  while (it.hasNext()) { var f = it.next(); if (/^\d\d · /.test(f.getName())) out.push(f); }
+  return out;
+}
+
+/**
+ * Carpeta de un libro: año → «Compras» o año → «Ventas». Si el año aún tiene los meses de compras sueltos (orden antiguo)
+ * y no tiene «Compras», se sigue usando el año hasta ordenarlo con ⚙️ → 📁 Ordenar compras (así no quedan partidos).
+ */
 function CP_carpetaLibro_(ruc, anio, lib, crear) {
   var emp = CP_carpetaEmpresa_(ruc), c;
   if (crear) c = CP_sub_(emp, String(anio));
   else { var it = emp.getFoldersByName(String(anio)); c = it.hasNext() ? it.next() : null; }
-  if (!c || CP_lib_(lib) !== 'venta') return c;
-  if (crear) return CP_sub_(c, 'Ventas');
-  var iv = c.getFoldersByName('Ventas');
-  return iv.hasNext() ? iv.next() : null;
+  if (!c) return null;
+  var nombre = CP_lib_(lib) === 'venta' ? 'Ventas' : 'Compras';
+  var iv = c.getFoldersByName(nombre);
+  if (iv.hasNext()) return iv.next();
+  if (nombre === 'Compras' && CP_mesesSueltos_(c).length) return c;   // orden antiguo
+  return crear ? c.createFolder(nombre) : null;
+}
+
+/* ============================================================ 📁 ordenar compras en «Compras» */
+
+/** Lo que falta ordenar: por empresa y año, los meses sueltos y el libro de compras. */
+function CP_porOrdenar_() {
+  var out = [];
+  CP_empresas_(false).forEach(function (e) {
+    var emp;
+    try { emp = CP_carpetaEmpresa_(e.ruc); } catch (x) { return; }
+    var ia = emp.getFolders();
+    while (ia.hasNext()) {
+      var a = ia.next();
+      if (!/^20\d\d$/.test(a.getName())) continue;
+      var meses = CP_mesesSueltos_(a), libros = [], il = a.getFiles();
+      while (il.hasNext()) { var f = il.next(); if (/^📊 Compras /.test(f.getName())) libros.push(f); }
+      if (meses.length || libros.length) out.push({ empresa: e.nombre, anio: a, meses: meses, libros: libros });
+    }
+  });
+  return out;
+}
+
+function CP_menuOrdenarCompras() {
+  var ui = SpreadsheetApp.getUi(), lista = CP_porOrdenar_();
+  if (!lista.length) { ui.alert('📁 Ordenar compras', 'Ya está todo ordenado: las compras de cada empresa están en año → «Compras» → mes.', ui.ButtonSet.OK); return; }
+  var txt = lista.map(function (x) {
+    return '• ' + x.empresa + ' · ' + x.anio.getName() + ': ' + x.meses.map(function (m) { return m.getName(); }).sort().join(', ') +
+      (x.libros.length ? (x.meses.length ? ' + ' : '') + 'libro de compras' : '');
+  }).join('\n');
+  if (ui.alert('📁 Ordenar compras', 'Se MOVERÁN (no se borra nada; los enlaces de los libros siguen funcionando) a la subcarpeta «Compras» de cada año, igual que «Ventas»:\n\n' +
+    txt + '\n\n¿Mover?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  var hecho = [], avisos = [];
+  lista.forEach(function (x) {
+    var dest = CP_sub_(x.anio, 'Compras');
+    x.meses.concat(x.libros).forEach(function (f) {
+      if (dest.getFoldersByName(f.getName()).hasNext()) { avisos.push(x.empresa + ' · ' + x.anio.getName() + ' · ' + f.getName() + ' (ya había una con ese nombre en «Compras»: quedó donde estaba)'); return; }
+      f.moveTo(dest);
+      hecho.push({ id: f.getId(), de: x.anio.getId() });
+    });
+  });
+  CP_props_().setProperty('CP_ORDEN_ULT', JSON.stringify({ t: new Date().toISOString(), m: hecho }).slice(0, 8500));
+  try { CP_log_('📁 Ordenar compras', '', hecho.length + ' carpeta(s)/libro(s) movidos a «Compras»'); } catch (e) {}
+  ui.alert('📁 Ordenar compras', '✅ ' + hecho.length + ' movido(s) a «Compras».' + (avisos.length ? '\n\n⚠️ ' + avisos.join('\n⚠️ ') : '') +
+    '\n\nPara volver como estaba: ⚙️ Configuración → ↩️ Deshacer el último orden de carpetas.', ui.ButtonSet.OK);
+}
+
+function CP_menuDeshacerOrden() {
+  var ui = SpreadsheetApp.getUi(), u = JSON.parse(CP_prop_('CP_ORDEN_ULT') || 'null');
+  if (!u || !u.m || !u.m.length) { ui.alert('No hay un orden de carpetas para deshacer.'); return; }
+  if (ui.alert('↩️ Deshacer orden', 'Se devolverán ' + u.m.length + ' carpeta(s)/libro(s) a la carpeta del año (como estaban antes del ' + u.t.slice(0, 10) + '). ¿Continuar?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  var n = 0;
+  u.m.forEach(function (x) {
+    try { var dest = DriveApp.getFolderById(x.de), f; try { f = DriveApp.getFolderById(x.id); } catch (e) { f = DriveApp.getFileById(x.id); } f.moveTo(dest); n++; } catch (e) {}
+  });
+  CP_props_().deleteProperty('CP_ORDEN_ULT');
+  ui.alert('↩️ ' + n + ' devuelto(s) a su lugar.');
 }
 
 function CP_libro_(ruc, anio, crear, lib) {

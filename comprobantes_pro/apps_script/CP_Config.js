@@ -46,6 +46,8 @@ function onOpen() {
       .addItem('🔑 Credencial de validación (Consulta Integrada)…', 'CP_menuValidezCred')
       .addItem('⚙️ Opciones…', 'CP_menuOpciones')
       .addItem('⏰ Descarga automática diaria (encender / apagar)', 'CP_menuAuto')
+      .addItem('📁 Ordenar compras en carpeta «Compras» (todas las empresas)', 'CP_menuOrdenarCompras')
+      .addItem('↩️ Deshacer el último orden de carpetas', 'CP_menuDeshacerOrden')
       .addItem('🧪 Probar conexión', 'CP_menuProbar'))
     .addItem('🩺 Estado y registro', 'CP_menuEstado')
     .addItem('↩️ Deshacer un mes…', 'CP_menuDeshacer')

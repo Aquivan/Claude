@@ -12,6 +12,7 @@ Variables: DESTINO, LLAVE, RUC, SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE, SIRE_CLIE
 """
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -99,6 +100,14 @@ def carpeta(nombre, padre):
                      cab={"Content-Type": "application/json"}).json()["id"]
 
 
+def listar_carpetas(padre):
+    """Nombres de las subcarpetas directas."""
+    q = f"'{padre}' in parents and mimeType = '{FOLDER}' and trashed = false"
+    r = drive("GET", "https://www.googleapis.com/drive/v3/files", params={"q": q, "fields": "files(name)", "pageSize": "1000",
+                                                                          "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}).json()
+    return [f["name"] for f in r.get("files", [])]
+
+
 def listar(padre):
     out, tok = {}, None
     while True:
@@ -148,8 +157,12 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     log(f"  📋 SIRE {nom} {periodo}: {len(regs)} comprobantes ({modo}) · {time.time() - t0:.0f}s")
     anio, mes = periodo[:4], int(periodo[4:])
     c_anio = carpeta(anio, ini["c_empresa"])
-    if venta:   # ventas en su propia subcarpeta «Ventas» del año (las compras siguen como estaban)
+    if venta:   # ventas y compras en su subcarpeta del año: «Ventas» / «Compras»
         c_anio = carpeta("Ventas", c_anio)
+    else:
+        sueltos = [n for n in listar_carpetas(c_anio) if re.match(r"^\d\d · ", n)]
+        if "Compras" in listar_carpetas(c_anio) or not sueltos:   # orden antiguo (meses sueltos): se sigue usando hasta ordenarlo en la hoja
+            c_anio = carpeta("Compras", c_anio)
     c_mes = carpeta(f"{mes:02d} · {MESES[mes]}", c_anio)
     c_dat = carpeta("_datos", c_mes)
     hay, hay_d = listar(c_mes), listar(c_dat)
