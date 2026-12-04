@@ -96,6 +96,8 @@ function HON_escribirTabla_(nombre, titulo, nota, encabezados, filas, formatos, 
   var hoja = HON_hoja_(nombre);
   if (hoja.getFilter()) hoja.getFilter().remove();
   hoja.clear();
+  // clear() no quita las casillas ni las listas: si las columnas cambian de lugar, quedarían en la columna equivocada
+  hoja.getRange(1, 1, hoja.getMaxRows(), hoja.getMaxColumns()).clearDataValidations();
   hoja.getRange(1, 1).setValue(titulo).setFontSize(14).setFontWeight('bold').setFontColor(HON_COLOR.titulo);
   hoja.getRange(2, 1).setValue(nota).setFontColor('#666666');
   var n = encabezados.length;

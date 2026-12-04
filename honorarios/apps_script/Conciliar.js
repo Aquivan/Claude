@@ -396,7 +396,8 @@ function HCO_subconjunto_(items, valor, meta) {
 /* ============================================================ pestañas */
 
 function HCO_txtVoucher_(v) {
-  if (v.manual) return ['✍️ ' + (v.banco || 'Pago manual'), v.moneda + ' ' + v.monto.toFixed(2), v.fecha instanceof Date ? Utilities.formatDate(v.fecha, 'America/Lima', 'dd/MM/yyyy') : '', v.nota].filter(Boolean).join(' · ');
+  if (v.manual) return ['✍️ ' + (v.banco || 'Pago manual'), v.moneda + ' ' + v.monto.toFixed(2), v.fecha instanceof Date ? Utilities.formatDate(v.fecha, 'America/Lima', 'dd/MM/yyyy') : '',
+    v.clave ? 'marcado en esta pestaña' : v.nota].filter(Boolean).join(' · ');   // 💵 sin la clave interna
   return [v.banco, v.op ? 'op ' + v.op : '', v.moneda + ' ' + v.monto.toFixed(2), v.id].filter(Boolean).join(' · ');
 }
 
