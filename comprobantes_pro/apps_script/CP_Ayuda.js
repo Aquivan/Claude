@@ -17,6 +17,7 @@ var CP_AYUDA_ = [
   ['Libro por empresa y año', '📋 Resumen (por mes) · 🧾 Comprobantes (una fila por comprobante, con productos en una celda, enlaces a PDF y XML, validez y SSCO) · ' +
     '📦 Productos (una fila por producto) · 🏷 Por producto (como un almacén: cantidades y montos por producto) · 🔻 Notas (notas de crédito y a qué comprobante restan) · ' +
     '🏦 Detracciones (bien, %, monto y cómo queda después de restar las notas).'],
+  ['📦 Productos: IGV', 'Cada producto trae «Valor venta» (sin IGV), «Tipo IGV» (10 Gravado, 20 Exonerado, 30 Inafecto, gratuito…, del XML), «IGV» y «Total» (con IGV), en la moneda del comprobante. «Valor S/» es el valor venta pasado a soles (solo cambia en comprobantes en dólares). Sin XML se calcula: Total = cantidad × precio con IGV («calculado»). Los libros anteriores se ponen al día con 🧮 Rehacer libros del año.'],
   ['📦 Productos en una celda', 'Cada producto va separado por « ┃ », con colores alternos y la cantidad en gris. Pase el mouse por la celda para ver la lista completa, una línea por producto.'],
   ['Notas de crédito', 'Van restando (en negativo). En el comprobante original se ven «N/C aplicadas S/», «Neto S/» y «Det. neta S/» (la detracción recalculada sobre el neto). ' +
     'Si la nota llega en otro año, se corrige también el libro del año anterior.'],
