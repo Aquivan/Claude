@@ -65,6 +65,42 @@ function REV_prompt_(n, empresas) {
     'Responde SOLO el arreglo JSON, un objeto por pagina, por ejemplo: [{"pagina":1,"tipo":"frente","manuscrito":"","dudoso":false},{"pagina":2,"tipo":"reverso","manuscrito":"GRANIX","dudoso":false}]';
 }
 
+/**
+ * 🔁 Vuelve a leer, una por una y en paralelo, las páginas a las que la lectura por tandas les puso etiqueta o escrito
+ * a mano. Si la página sola no lo tiene, se quita; si la lectura sola falla, queda lo de antes pero marcado (revisar).
+ */
+async function REV_confirmar_(pdfDoc, info) {
+  const idx = [];
+  info.forEach(function (o, i) { if (o && (o.et || o.m)) idx.push(i); });
+  if (!idx.length) return;
+  const modelo = modelosGemini_(['gemini-3.5-flash-lite'], false, false)[0];
+  const pedidos = [];
+  for (let q = 0; q < idx.length; q++) {
+    const d = await PDFLib.PDFDocument.create();
+    const [pg] = await d.copyPages(pdfDoc, [idx[q]]);
+    d.addPage(pg);
+    const b64 = Utilities.base64Encode(Utilities.newBlob([...new Int8Array(await d.save())], MimeType.PDF, 'p.pdf').getBytes());
+    pedidos.push({ url: 'https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent?key=' + CFG.API_KEY,
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ contents: [{ parts: [{ text: REV_prompt_(1, REV_empresas_()) }, { inline_data: { mime_type: 'application/pdf', data: b64 } }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 2048, responseMimeType: 'application/json' } }) });
+  }
+  let quitadas = 0;
+  for (let g = 0; g < pedidos.length; g += 10) {   // de 10 en 10 (cupo de la IA)
+    const resps = UrlFetchApp.fetchAll(pedidos.slice(g, g + 10));
+    resps.forEach(function (r, j) {
+      const o = info[idx[g + j]];
+      let x = null;
+      try { if (r.getResponseCode() === 200) { const arr = parsearRespuestaGemini_(r); x = Array.isArray(arr) ? arr[0] : null; } } catch (e) {}
+      if (!x) { if (o.m) o.dud = true; if (o.et) o.etDud = true; return; }   // no se pudo confirmar: queda, con (revisar)
+      const et = String(x.etiqueta || '').trim(), m = String(x.manuscrito || '').trim();
+      if (o.et && !et) { o.et = ''; quitadas++; }
+      if (o.m && !m) { o.m = ''; quitadas++; }
+    });
+  }
+  if (quitadas) Logger.log('✍️ Confirmar anotaciones: ' + quitadas + ' quitada(s) (no estaban en la página sola)');
+}
+
 /** Clasifica las páginas de un PDF (base64) con Gemini. Devuelve [{pagina,tipo,manuscrito,dudoso}]. */
 function REV_clasificar_(base64, n, empresas, mime) {
   const payload = {
@@ -147,6 +183,10 @@ async function REV_separar_(archivo, pdfDoc, nombre, carpetas) {
     });
   }
   for (let i = 0; i < total; i++) if (!info[i]) info[i] = { tipo: 'frente', m: '', dud: false };   // sin dato: como siempre
+  // 🔁 Lo leído en tandas de 15 páginas a veces se «contagia» a las páginas vecinas (03/12/2026: la etiqueta «bkf» de
+  // las págs. 32–39 apareció también en las 40 y 41, que no la tenían, y se llenó Empresa = BKF). Cada página con
+  // etiqueta o algo escrito se vuelve a mirar SOLA: lo que no se confirma, se quita.
+  try { await REV_confirmar_(pdfDoc, info); } catch (eCf) { Logger.log('✍️ Confirmar anotaciones: ' + eCf.message); }
   const hayRev = info.some(function (x) { return x.tipo === 'reverso'; });
   const hayMano = info.some(function (x) { return x.m || x.et; });
   const nRev = info.filter(function (x) { return x.tipo === 'reverso'; }).length;
@@ -160,7 +200,7 @@ async function REV_separar_(archivo, pdfDoc, nombre, carpetas) {
   const fmt = function (o, lado) {
     const p = [];
     if (o.m) p.push(lado + ': ' + o.m + (o.dud ? ' (revisar)' : ''));
-    if (o.et) p.push('Etiqueta: ' + o.et);
+    if (o.et) p.push('Etiqueta: ' + o.et + (o.etDud ? ' (revisar)' : ''));
     return p.join(' · ');
   };
   for (let i = 0; i < total; i++) {
