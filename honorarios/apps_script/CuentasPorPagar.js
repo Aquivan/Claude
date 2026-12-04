@@ -77,9 +77,92 @@ function HCP_leerManuales_(ss, empresas) {
     if (pagador && !empresas[pagador]) pagador = '';
     var link = (rt[i][6] && rt[i][6].getLinkUrl()) || (String(r[6] || '').match(/https?:\/\/\S+/) || [''])[0];
     out.push({ id: HCO_HOJA.MAN + '!' + (i + 4), manual: true, url: link, fecha: HCP_fecha_(r[3]), monto: monto, moneda: 'PEN', op: '',
-      banco: String(r[5] || 'Pago manual'), pagador: pagador, idb: emisor, nombre: '', texto: String(r[2] || '') + ' ' + String(r[7] || ''), nota: String(r[7] || '') });
+      banco: String(r[5] || 'Pago manual'), pagador: pagador, idb: emisor, nombre: '', texto: String(r[2] || '') + ' ' + String(r[7] || ''), nota: String(r[7] || ''),
+      clave: (String(r[7] || '').match(HCP_MARCA_RX_) || ['', ''])[1] });   // 💵 marcado en 💸 Cuentas por pagar: va solo a ese recibo
   });
   return out;
+}
+
+/* ============================================================ 💵 efectivo marcado en 💸 Cuentas por pagar */
+// En cada recibo de 💸 Cuentas por pagar: casilla «💵 Efectivo» y «🔗 Sustento» (enlace de Drive a la foto del cargo,
+// recibo de caja…). Marcar la casilla o pegar un enlace = pagado en efectivo por el saldo, hoy: la hoja anota sola la fila
+// en ✍️ Pagos en efectivo u otros (Nota «💵 Cuentas por pagar · <clave del recibo>») y el recibo queda ✅ Pagado (efectivo).
+// Desmarcar (y sin enlace) = deshacer: se borra esa fila. A los 2 min se rehace todo (por emisor, retención por mes…).
+// Se apaga en Config «Marcar efectivo en Cuentas por pagar» = NO. Si algo falla, la conciliación sale igual.
+
+var HCP_MARCA_RX_ = /💵 Cuentas por pagar · (\S+\|\S+\|\S+)/;
+
+function HCP_efectivoActivo_(ss) {
+  return !/^NO/i.test(HCP_param_(ss, 'Marcar efectivo en Cuentas por pagar', 'SI',
+    'SI = en 💸 Cuentas por pagar cada recibo tiene la casilla 💵 Efectivo y la columna 🔗 Sustento (pegar un enlace también lo marca). NO = sin esas columnas.'));
+}
+
+function HCP_efectivoEditado_(e) {
+  var ss = e.source, h = e.range.getSheet();
+  var col = function (n) { return HCO_ENC_.indexOf(n) + 1; };
+  var cE = col('💵 Efectivo'), cS = col('🔗 Sustento');
+  if (e.range.getLastColumn() < Math.min(cE, cS) || e.range.getColumn() > Math.max(cE, cS)) return;
+  if (h.getRange(3, cE).getValue() !== '💵 Efectivo') return;   // la pestaña aún tiene el formato anterior
+  if (!HCP_efectivoActivo_(ss)) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) { ss.toast('La hoja está ocupada actualizando. Vuelva a marcar en un minuto.', '💵 Efectivo', 8); return; }
+  try {
+    var man = HCP_hojaManuales_(ss);
+    var f1 = Math.max(e.range.getRow(), 4), n = e.range.getLastRow() - f1 + 1;
+    if (n < 1) return;
+    var rg = h.getRange(f1, 1, n, HCO_ENC_.length), v = rg.getValues(), rt = h.getRange(f1, cS, n, 1).getRichTextValues();
+    var hoy = new Date(), hechos = 0, quitados = 0;
+    var tocoCasilla = e.range.getColumn() <= cE && e.range.getLastColumn() >= cE;
+    v.forEach(function (r, i) {
+      var clave = String(r[col('Clave') - 1] || '').split('#')[0];
+      if (!/^\d+\|\d+\|.+/.test(clave)) return;
+      var link = (rt[i][0] && rt[i][0].getLinkUrl()) || (String(r[cS - 1] || '').match(/https?:\/\/\S+/) || [''])[0];
+      // tocó la casilla: manda la casilla (desmarcar = deshacer, aunque haya enlace) · pegó solo el enlace: lo marca
+      var marcado = tocoCasilla ? r[cE - 1] === true : (r[cE - 1] === true || !!link);
+      var fila = h.getRange(f1 + i, 1, 1, HCO_ENC_.length);
+      var ya = HCP_filaEfectivo_(man, clave);
+      if (marcado) {
+        var neto = HCP_num_(r[col('Neto a pagar') - 1]), saldo = HCP_num_(r[col('Saldo') - 1]);
+        var monto = ya ? HCP_num_(man.getRange(ya, 5).getValue()) || neto : (saldo > HCO_TOL_ ? saldo : neto);
+        var p = clave.split('|');
+        var datos = [[p[0], p[1], p[2], ya ? man.getRange(ya, 4).getValue() || hoy : hoy, monto, 'Efectivo', link || '', '💵 Cuentas por pagar · ' + clave]];
+        var fm = ya || Math.max(man.getLastRow() + 1, 4);
+        man.getRange(fm, 1, 1, datos[0].length).setValues(datos);
+        if (link) man.getRange(fm, 7).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(link).setLinkUrl(link).build());
+        // se ve al instante (el recálculo completo llega a los 2 minutos)
+        h.getRange(f1 + i, cE).setValue(true);
+        if (link) h.getRange(f1 + i, cS).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('📎 Ver sustento').setLinkUrl(link).build());
+        h.getRange(f1 + i, col('Pagado')).setValue(neto);
+        h.getRange(f1 + i, col('Saldo')).setValue(0);
+        h.getRange(f1 + i, col('Estado')).setValue('✅ Pagado (efectivo)');
+        h.getRange(f1 + i, col('Días')).setValue('');
+        h.getRange(f1 + i, col('Cómo se pagó')).setValue('💵 efectivo (marcado en esta pestaña)');
+        h.getRange(f1 + i, col('Fecha de pago')).setValue(datos[0][3]);
+        fila.setBackground('#e8f5e9');
+        hechos++;
+      } else if (ya) {
+        man.deleteRow(ya);
+        h.getRange(f1 + i, cS).clearContent();
+        h.getRange(f1 + i, col('Estado')).setValue('↩️ Efectivo quitado (se recalcula en 2 min)');
+        fila.setBackground('#fdecea');
+        quitados++;
+      }
+    });
+    if (hechos || quitados) {
+      var ya2 = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'HCP_automatico'; });
+      if (!ya2) ScriptApp.newTrigger('HCP_automatico').timeBased().after(2 * 60 * 1000).create();
+      ss.toast((hechos ? '💵 ' + hechos + ' recibo(s) pagado(s) en efectivo. ' : '') + (quitados ? '↩️ ' + quitados + ' quitado(s). ' : '') +
+        'Quedó anotado en «' + HCO_HOJA.MAN + '». En 2 minutos se actualizan los totales.', '💵 Efectivo', 8);
+    }
+  } finally { lock.releaseLock(); }
+}
+
+/** Fila de ✍️ Pagos en efectivo u otros marcada desde 💸 para ese recibo (0 si no hay). */
+function HCP_filaEfectivo_(man, clave) {
+  if (man.getLastRow() < 4) return 0;
+  var notas = man.getRange(4, 8, man.getLastRow() - 3, 1).getValues();
+  for (var i = 0; i < notas.length; i++) { var m = String(notas[i][0]).match(HCP_MARCA_RX_); if (m && m[1] === clave) return i + 4; }
+  return 0;
 }
 
 /* ============================================================ 🛡 suspensiones */
@@ -443,6 +526,7 @@ function HCP_asegurarDisparador_() {
 function HCP_alEditar(e) {
   try {
     var h = e && e.range && e.range.getSheet();
+    if (h && h.getName() === HCO_HOJA.CONC && e.range.getLastRow() >= 4) { HCP_efectivoEditado_(e); return; }   // 💵 Efectivo / 🔗 Sustento
     if (!h || h.getName() !== HCO_HOJA.SUSP || e.range.getLastRow() < 4) return;
     var c1 = e.range.getColumn(), c2 = e.range.getLastColumn();
     if (c2 < 1 || c1 > 3) return;   // solo RUC (A) o N° de orden (C)
