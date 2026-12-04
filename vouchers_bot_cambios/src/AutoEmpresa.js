@@ -93,7 +93,8 @@ function AE_pestana_(h, mapa) {
     // lo escrito a mano / Nota
     [[cAno, '✍️ Anotación'], [cNota, 'Nota']].forEach(function (p) {
       if (p[0] < 0) return;
-      const t = AE_norm_(r[p[0]]);
+      // lo que la IA marcó «(revisar)» (no seguro / no confirmado en la página sola) no sirve para llenar Empresa
+      const t = AE_norm_(String(r[p[0]] || '').split(' · ').filter(function (x) { return !/\(revisar\)/i.test(x); }).join(' · '));
       if (!t) return;
       const hits = empresas.filter(function (e) { return rx[e].test(t); });
       if (hits.length === 1) votar(hits[0], p[1] + ' «' + String(r[p[0]]).trim().slice(0, 30) + '»');
