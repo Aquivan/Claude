@@ -24,7 +24,7 @@ var CP_AYUDA_ = [
     'Necesita la credencial de API «Consulta Integrada» (⚙️ Configuración → 🔑 Credencial de validación), la misma de la verificación de liquidaciones; sin ella la columna queda «—».'],
   ['⚠ SSCO', 'Sujetos Sin Capacidad Operativa (padrón público de SUNAT, D. Leg. 1532). ⛔ = el proveedor está en el padrón: el crédito fiscal y el gasto pueden ser objetados. ' +
     '✔️ Validar → ⚠️ Actualizar lista SSCO revisa todos los libros otra vez.'],
-  ['Drive', 'Carpeta «📒 Comprobantes SUNAT · Pro» → empresa → año → «MM · Mes» (compras) y año → «Ventas» → «MM · Mes» (ventas): PDF y XML juntos, con el mismo nombre. Los datos (JSON) en la subcarpeta «_datos».'],
+  ['Drive', 'Carpeta «📒 Comprobantes SUNAT · Pro» → empresa → año → «Compras» → «MM · Mes» y año → «Ventas» → «MM · Mes» (lo bajado antes del 04/12/2026 se ordena con ⚙️ Configuración → 📁 Ordenar compras; ↩️ lo deshace): PDF y XML juntos, con el mismo nombre. Los datos (JSON) en la subcarpeta «_datos».'],
   ['Tipos', 'Facturas (01), boletas (03), liquidaciones de compra (04), notas de crédito (07) y débito (08). Los no electrónicos (recibos, servicios públicos, etc.) ' +
     'quedan en el libro marcados «— no electrónico», sin archivos.'],
   ['📤 Exportar a Excel', 'Descarga el libro de una empresa y año como .xlsx.'],
