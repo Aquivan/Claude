@@ -29,8 +29,45 @@ var CP_OCULTAS_ = ['Clave', 'Clave modificado', 'Detalle productos', 'Motivo', '
 var CP_PCOLS_ = [
   ['Fecha', 82, 'dd/mm/yyyy'], ['Tipo', 92], ['Serie-N°', 104], ['RUC', 96, '@'], ['Proveedor', 230], ['#', 34, '0'], ['Código', 90, '@'],
   ['Descripción', 330], ['U.M.', 80], ['Cantidad', 80, '#,##0.####'], ['V. unit.', 84, '#,##0.00####'], ['P. unit. c/IGV', 90, '#,##0.00####'],
-  ['Valor venta', 96, '#,##0.00;[Red]-#,##0.00'], ['Mon.', 44], ['Valor S/', 100, '#,##0.00;[Red]-#,##0.00'], ['Período', 64, '@'], ['Clave', 60, '@']
+  ['Valor venta', 96, '#,##0.00;[Red]-#,##0.00'], ['Tipo IGV', 120], ['IGV', 84, '#,##0.00;[Red]-#,##0.00'], ['Total', 100, '#,##0.00;[Red]-#,##0.00'],
+  ['Mon.', 44], ['Valor S/', 100, '#,##0.00;[Red]-#,##0.00'], ['Período', 64, '@'], ['Clave', 60, '@']
 ];
+var CP_P_ = {};
+CP_PCOLS_.forEach(function (c, i) { CP_P_[c[0]] = i; });
+
+/**
+ * Lee 📦 Productos en el orden actual de columnas. Si el libro tiene el formato anterior (sin Tipo IGV / IGV / Total),
+ * lo pasa al nuevo, y a las filas que no tienen IGV se les calcula: Total = cantidad × precio con IGV; IGV = Total − Valor
+ * venta (tipo «calculado»). Escribe la pestaña solo si cambió algo.
+ */
+function CP_leerProd_(hp) {
+  var nc = hp.getLastColumn(), P = CP_P_;
+  if (nc < 1 || hp.getLastRow() < 1) return [];
+  var enc = hp.getRange(1, 1, 1, nc).getValues()[0].map(String), nombres = CP_PCOLS_.map(function (c) { return c[0]; });
+  var cliente = enc.indexOf('Cliente') >= 0;
+  var viejo = enc.length !== nombres.length || nombres.some(function (n, i) { return enc[i] !== n && !(n === 'Proveedor' && enc[i] === 'Cliente'); });
+  var filas = CP_leer_(hp, nc);
+  if (viejo) {
+    var pos = nombres.map(function (n) { var i = enc.indexOf(n); if (i < 0 && n === 'Proveedor') i = enc.indexOf('Cliente'); return i; });
+    filas = filas.map(function (f) { return pos.map(function (i) { return i >= 0 ? f[i] : ''; }); });
+  }
+  var llenas = 0, r2 = function (x) { return Math.round(x * 100) / 100; };
+  filas.forEach(function (f) {
+    if (f[P['IGV']] !== '' || f[P['Valor venta']] === '' || f[P['Cantidad']] === '' || f[P['P. unit. c/IGV']] === '') return;
+    var v = Number(f[P['Valor venta']]), tot = r2(Math.abs(Number(f[P['Cantidad']])) * Number(f[P['P. unit. c/IGV']])) * (v < 0 ? -1 : 1);
+    var igv = r2(tot - v);
+    if (Math.abs(igv) < 0.01) igv = 0;
+    f[P['IGV']] = igv; f[P['Total']] = tot; f[P['Tipo IGV']] = igv ? '10 · Gravado (calculado)' : 'Sin IGV';
+    llenas++;
+  });
+  if (viejo) {
+    hp.showColumns(1, hp.getMaxColumns());
+    CP_hojaDatos_(hp, CP_PCOLS_);
+    if (cliente) hp.getRange(1, P['Proveedor'] + 1).setValue('Cliente');
+  }
+  if (viejo || llenas) CP_volcar_(hp, filas, CP_PCOLS_.length, CP_PCOLS_);
+  return filas;
+}
 
 var CP_TIPO_ = { '01': 'Factura', '03': 'Boleta', '04': 'Liquidación', '07': 'N. crédito', '08': 'N. débito', '14': 'Serv. público',
   '02': 'Rec. honorarios', '12': 'Ticket', '50': 'DUA', '00': 'Otro' };
@@ -199,13 +236,14 @@ function CP_escribirMes_(paq) {
 
   // 📦 Productos
   var hp = libro.getSheetByName('📦 Productos'), np = CP_PCOLS_.length;
-  var pv = CP_leer_(hp, np).filter(function (f) { return String(f[15]) !== per; });
+  var pv = CP_leerProd_(hp).filter(function (f) { return String(f[CP_P_['Período']]) !== per; });
   var pn = [];
   regs.forEach(function (r) {
     (r.productos || []).forEach(function (p) {
       var tc = r.moneda === 'PEN' ? 1 : (Number(r.tc) || 1);
       pn.push([CP_fecha_(r.fecha), CP_tipoTxt_(r.tipo), r.serie + '-' + r.numero, r.ruc, r.nombre, p.n, p.cod || '', p.desc || '', p.um || '',
-        p.cant == null ? '' : p.cant, p.vu == null ? '' : p.vu, p.pu == null ? '' : p.pu, p.valor == null ? '' : p.valor, r.moneda,
+        p.cant == null ? '' : p.cant, p.vu == null ? '' : p.vu, p.pu == null ? '' : p.pu, p.valor == null ? '' : p.valor,
+        p.tigv || '', p.igv == null ? '' : p.igv, p.ptotal == null ? '' : p.ptotal, r.moneda,
         p.valor == null ? '' : Math.round(p.valor * tc * 100) / 100, per, r.clave]);
     });
   });
@@ -317,6 +355,24 @@ function CP_notasDe_(ruc, anio, lib) {
 }
 
 /** Rehace un libro completo (derivados y pestañas de análisis) sin bajar nada: tras notas tardías, o desde el menú. */
+/** 🧮 Rehace todos los libros (compras y ventas) del año del panel: pasa 📦 Productos al formato con Tipo IGV / IGV / Total. */
+function CP_menuRehacerLibros() {
+  var ui = SpreadsheetApp.getUi(), anio = String(new Date().getFullYear());
+  try { var v = String(CP_hojaPanel_().getRange('B2').getDisplayValue()).match(/20\d\d/); if (v) anio = v[0]; } catch (e) {}
+  var r = ui.prompt('🧮 Rehacer libros', 'Año (se rehacen los libros de compras y ventas de todas las empresas; no se baja nada de SUNAT):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  anio = (r.getResponseText().match(/20\d\d/) || [anio])[0];
+  var t0 = Date.now(), hechos = [], faltan = [];
+  CP_empresas_(false).forEach(function (e) {
+    ['compra', 'venta'].forEach(function (lib) {
+      if (Date.now() - t0 > 300000) { faltan.push(e.nombre + (lib === 'venta' ? ' (ventas)' : '')); return; }
+      try { if (CP_rehacerLibro_(e.ruc, anio, lib)) hechos.push(e.nombre + (lib === 'venta' ? ' (ventas)' : '')); }
+      catch (x) { faltan.push(e.nombre + ': ' + x.message); }
+    });
+  });
+  ui.alert('🧮 Rehacer libros ' + anio, '✅ ' + (hechos.join('\n✅ ') || 'ningún libro') + (faltan.length ? '\n\n⏳ Falta (vuelva a usar el menú): ' + faltan.join(', ') : ''), ui.ButtonSet.OK);
+}
+
 function CP_rehacerLibro_(ruc, anio, lib) {
   lib = CP_lib_(lib);
   CP_VENTA_ = lib === 'venta';
@@ -327,7 +383,7 @@ function CP_rehacerLibro_(ruc, anio, lib) {
   CP_reponerLinks_(todas);
   CP_volcar_(h, todas, CP_COLS_.length);
   CP_productosCelda_(h, todas);
-  var ptodas = CP_leer_(libro.getSheetByName('📦 Productos'), CP_PCOLS_.length);
+  var ptodas = CP_leerProd_(libro.getSheetByName('📦 Productos'));
   CP_porProducto_(libro, ptodas);
   CP_notas_(libro, todas);
   CP_detracciones_(libro, todas);
@@ -424,7 +480,7 @@ function CP_porProducto_(libro, prod) {
     if (!desc) return;
     var k = desc.toUpperCase().replace(/\s+/g, ' ') + '|' + String(p[8] || '').toUpperCase();
     var x = g[k] || (g[k] = { desc: desc, um: p[8], cant: 0, val: 0, n: 0, prov: {}, ult: null, prim: null, pu: '', uprov: '' });
-    x.cant += Number(p[9]) || 0; x.val += Number(p[14]) || 0; x.n++; x.prov[p[3]] = 1;
+    x.cant += Number(p[9]) || 0; x.val += Number(p[CP_P_['Valor S/']]) || 0; x.n++; x.prov[p[3]] = 1;
     var f = p[0] instanceof Date ? p[0] : null;
     if (f && (!x.ult || f >= x.ult)) { x.ult = f; x.pu = p[11] !== '' ? p[11] : p[10]; x.uprov = p[4]; }
     if (f && (!x.prim || f < x.prim)) x.prim = f;
