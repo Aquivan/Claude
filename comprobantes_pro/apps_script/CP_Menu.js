@@ -249,7 +249,7 @@ function CP_menuDeshacer() {
     CP_reponerLinks_(quedan);
     CP_volcar_(h, quedan, CP_COLS_.length);
     var hp = libro.getSheetByName('📦 Productos');
-    CP_volcar_(hp, CP_leer_(hp, CP_PCOLS_.length).filter(function (f) { return String(f[15]) !== perTxt; }), CP_PCOLS_.length, CP_PCOLS_);
+    CP_volcar_(hp, CP_leerProd_(hp).filter(function (f) { return String(f[CP_P_['Período']]) !== perTxt; }), CP_PCOLS_.length, CP_PCOLS_);
     CP_rehacerLibro_(e.ruc, anio, lib);
   }
   var he = CP_hojaEst_(), fila = CP_estadoFila_(he, CP_estClave_(e.ruc, per, lib));

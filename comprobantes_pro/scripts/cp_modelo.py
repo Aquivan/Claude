@@ -258,7 +258,16 @@ def de_xml(x):
             if _t(alt, "PriceTypeCode") == "01":
                 pu = num(_t(alt, "PriceAmount"))
         item = _h(ln, "Item")
-        out["items"].append({"cant": num(cant.text if cant is not None else ""), "um": cant.get("unitCode", "") if cant is not None else "",
+        # IGV de la línea (tributo 1000) y su tipo de afectación (catálogo 07: 10 gravado, 20 exonerado, 30 inafecto…)
+        l_igv, l_tipo = None, ""
+        for st in _hs(_h(ln, "TaxTotal"), "TaxSubtotal"):
+            cat = _h(st, "TaxCategory")
+            esquema, cod = _t(cat, "TaxScheme", "ID"), _t(cat, "TaxExemptionReasonCode")
+            if esquema in ("1000", "1016"):   # IGV / IVAP: manda su código
+                l_igv, l_tipo = num(_t(st, "TaxAmount")), cod or l_tipo
+            elif cod and not l_tipo and esquema != "2000":   # exonerado / inafecto / gratuito / exportación (no ISC)
+                l_tipo = cod
+        out["items"].append({"tigv": l_tipo, "igv": l_igv,"cant": num(cant.text if cant is not None else ""), "um": cant.get("unitCode", "") if cant is not None else "",
                              "umc": cant.get("unitCode", "") if cant is not None else "",
                              "cod": _t(item, "SellersItemIdentification", "ID"),
                              "desc": limpiar_desc(" ".join((d.text or "").strip() for d in _hs(item, "Description"))),
@@ -267,13 +276,46 @@ def de_xml(x):
 
 
 # ============================================================================================ registro completo
+TIPO_IGV = {"10": "Gravado", "11": "Gravado (gratuito)", "12": "Gravado (gratuito)", "13": "Gravado (gratuito)", "14": "Gravado (gratuito)",
+            "15": "Gravado (gratuito)", "16": "Gravado (gratuito)", "17": "Gravado IVAP", "20": "Exonerado", "21": "Exonerado (gratuito)",
+            "30": "Inafecto", "31": "Inafecto (gratuito)", "32": "Inafecto (gratuito)", "33": "Inafecto (gratuito)", "34": "Inafecto (gratuito)",
+            "35": "Inafecto (gratuito)", "36": "Inafecto (gratuito)", "37": "Inafecto (gratuito)", "40": "Exportación"}
+
+
+def igv_linea(r, it, x=None):
+    """Tipo de IGV, IGV y total de una línea: del XML si lo trae (x = la misma línea del XML); si no, del precio con IGV
+    (cantidad × precio − valor) o de la tasa del comprobante."""
+    valor, cant, pu = it.get("valor"), it.get("cant"), it.get("pu")
+    cod = (x or {}).get("tigv") or it.get("tigv") or ""
+    igv = (x or {}).get("igv") if (x or {}).get("igv") is not None else it.get("igv")
+    if valor is None:
+        return (f"{cod} · {TIPO_IGV.get(cod, '')}".strip(" ·") if cod else ""), igv, None
+    if igv is None:
+        if cant is not None and pu:
+            igv = round(cant * pu - valor, 2)
+            igv = igv if abs(igv) > 0.009 else 0.0
+        elif r.get("base") and r.get("igv"):
+            tasa = abs(r["igv"]) / abs(r["base"]) if r["base"] else 0
+            igv = round(valor * tasa, 2) if not r.get("nograv") else None
+    if not cod and igv is not None and igv > 0.005:
+        cod = "10"
+    tipo = f"{cod} · {TIPO_IGV.get(cod, '')}".strip(" ·") if cod else ("Sin IGV" if igv == 0 else "")
+    total = round(valor + (igv or 0), 2) if igv is not None else None
+    return tipo, igv, total
+
+
 def completar(r, dj=None, dx=None):
     """Agrega al registro del SIRE los productos (JSON o XML), detracción, forma de pago y motivo (XML)."""
     items = (dj or {}).get("items") or (dx or {}).get("items") or []
+    xitems = (dx or {}).get("items") or []
     signo = -1 if r["tipo"] == "07" else 1
-    r["productos"] = [{"n": i + 1, "cod": it["cod"], "desc": it["desc"], "um": it["um"], "cant": it["cant"], "vu": it["vu"],
-                       "pu": it["pu"], "valor": None if it["valor"] is None else round(signo * it["valor"], 2)}
-                      for i, it in enumerate(items)]
+    r["productos"] = []
+    for i, it in enumerate(items):
+        x = xitems[i] if len(xitems) == len(items) else None   # la misma línea en el XML (mismo orden)
+        tipo, igv, total = igv_linea(r, it, x)
+        sg = lambda v: None if v is None else round(signo * v, 2)  # noqa: E731
+        r["productos"].append({"n": i + 1, "cod": it["cod"], "desc": it["desc"], "um": it["um"], "cant": it["cant"], "vu": it["vu"],
+                               "pu": it["pu"], "valor": sg(it["valor"]), "tigv": tipo, "igv": sg(igv), "ptotal": sg(total)})
     if dx:
         if dx.get("det"):
             d = dx["det"]

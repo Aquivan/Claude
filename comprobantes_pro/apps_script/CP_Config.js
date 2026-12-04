@@ -34,6 +34,7 @@ function onOpen() {
     .addItem('📂 Abrir libro de una empresa…', 'CP_menuAbrirLibro')
     .addItem('📁 Abrir carpeta en Drive', 'CP_menuAbrirCarpeta')
     .addItem('📤 Exportar un libro a Excel…', 'CP_menuExcel')
+    .addItem('🧮 Rehacer libros del año (Tipo IGV, IGV y Total en Productos)', 'CP_menuRehacerLibros')
     .addSeparator()
     .addSubMenu(ui.createMenu('✔️ Validar')
       .addItem('✔️ Revalidar en SUNAT un mes…', 'CP_menuRevalidar')
