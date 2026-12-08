@@ -14,11 +14,11 @@ on:
         required: true
         default: "20999000205"
       modo:
-        description: "menu/opcion/portal/plataforma = recorrido con navegador · directo = probar si el JSON de la plataforma se pide SIN navegador (solo lectura)"
+        description: "menu/opcion/portal/plataforma = recorrido con navegador · directo = probar el JSON sin navegador · espiar = ver con el navegador cómo nace el token y qué cabecera manda (para hacerlo luego sin navegador)"
         required: true
         default: "menu"
         type: choice
-        options: [menu, opcion, portal, plataforma, directo]
+        options: [menu, opcion, portal, plataforma, directo, espiar]
       codigos:
         description: "Códigos de opción separados por coma (modo opcion)"
         required: false
@@ -61,6 +61,7 @@ jobs:
           PERIODO: ${{ inputs.periodo }}
         run: |
           if [ "$MODO" = "directo" ]; then python -u detracciones/scripts/sondeo_directo.py; exit; fi
+          if [ "$MODO" = "espiar" ]; then python -u detracciones/scripts/espiar_token.py --codigo "${CODIGOS:-55.2.1.1.4}" --periodo "$PERIODO" --salida pantallas; exit; fi
           python detracciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO" --salida pantallas
 
       - name: Subir fotos
