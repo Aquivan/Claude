@@ -54,20 +54,32 @@ def _buscar_idcache(texto):
     return m.group(1) if m else ""
 
 
+def _rastro(nombre, texto, verbose):
+    """Imprime pistas de dónde está el idCache en una respuesta (nombre de campo, no el valor)."""
+    if not verbose:
+        return
+    idc = _buscar_idcache(texto)
+    campos = sorted(set(re.findall(r'["\']?(\w*(?:idCache|cache|token|ticket|jwt|idEnvio|uuid)\w*)["\']?\s*[:=]', texto, re.I)))
+    print(f"   [{nombre}] {len(texto)} bytes · idCache={'SÍ' if idc else 'no'} · campos-pista: {campos[:8]}")
+
+
 def entrar_plataforma(sol, verbose=False):
-    """Copia el enganche del navegador: carga el menú, activo, prevApp (de donde sale el
-    idCache), execute con ese idCache (que redirige a servletAcceso y deja la cookie)."""
-    sol.pedir(f"{MENU2}?pestana=*&agrupacion=*")
-    sol.pedir(MENU2, {"action": "activo"})
+    """Copia el enganche del navegador: menú con &exe=CÓDIGO, activo, prevApp (de donde
+    nace el idCache), execute con ese idCache (redirige a servletAcceso y deja la cookie)."""
+    _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
+    _rastro("menu+exe", t_menu, verbose)
+    _, t_act = sol.pedir(MENU2, {"action": "activo"})
+    _rastro("activo", t_act, verbose)
     _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
-    idc = _buscar_idcache(t_prev)
+    _rastro("prevApp", t_prev, verbose)
+    idc = _buscar_idcache(t_menu) or _buscar_idcache(t_prev) or _buscar_idcache(t_act)
     if verbose:
-        print(f"   prevApp: {len(t_prev)} bytes · ¿idCache?: {'sí (' + str(len(idc)) + ' car.)' if idc else 'no visible'}")
-    # execute: ver a dónde redirige (sin seguir), luego seguirlo
+        print(f"   cookies en sesión: {sorted({c.name for c in sol.jar})[:20]}")
+    # execute con el idCache (si lo hallamos): ver a dónde redirige, luego seguirlo
     url_exe = f"{MENU2}?action=execute&code={OPCION}" + (f"&idCache={idc}" if idc else "")
     loc = sol.ubicacion(url_exe)
     if verbose:
-        print(f"   execute → Location: {re.sub(r'idCache=[^&]+', 'idCache=<JWT>', (loc or '(ninguna)'))[:150]}")
+        print(f"   execute(idCache={'sí' if idc else 'no'}) → Location: {re.sub(r'idCache=[^&]+', 'idCache=<JWT>', (loc or '(ninguna)'))[:160]}")
     if loc:
         sol.pedir(loc if loc.startswith("http") else PLAT + loc)   # servletAcceso: deja la cookie
     else:
