@@ -68,6 +68,60 @@ if e.get("MODO") == "validez":   # respuesta cruda de la Consulta Integrada (sol
                     print(f"{variante} · {nombre}: {type(x).__name__}")
     sys.exit(0)
 
+if e.get("MODO") == "ventasreg":   # FORMA del archivo crudo del registro de VENTAS presentado (sin datos reales)
+    import re as _re
+    import zipfile as _zip
+    import io as _io
+
+    def _forma(linea):   # dígitos→# , letras→X ; conserva separadores | / - . : y espacios (nada real)
+        s = _re.sub(r"[0-9]", "#", linea)
+        return _re.sub(r"[^\W\d_]", "X", s, flags=_re.UNICODE)
+
+    def _mostrar(crudo, etiqueta):
+        print(f"\n== {etiqueta}: {len(crudo)} archivo(s) ==")
+        for i, cont in enumerate(crudo):
+            textos = []
+            if cont[:2] == b"PK":
+                with _zip.ZipFile(_io.BytesIO(cont)) as z:
+                    nombres = [n for n in z.namelist() if not n.endswith("/")]
+                    print(f"  archivo {i}: ZIP con {len(nombres)} adentro ({', '.join(_re.sub(r'[0-9]', '#', n) for n in nombres)})")
+                    textos = [z.read(n) for n in nombres]
+            else:
+                print(f"  archivo {i}: TXT suelto ({len(cont)} bytes)")
+                textos = [cont]
+            for t in textos:
+                lin = [l for l in t.decode("utf-8", "replace").replace("\r", "").split("\n") if l.strip()]
+                print(f"    líneas: {len(lin)}")
+                if lin:
+                    print(f"    campos en la 1ª línea: {len(lin[0].split('|'))}")
+                for k, l in enumerate(lin[:3]):
+                    campos = l.split("|")
+                    print(f"    línea {k} (forma): {_forma(l)[:400]}")
+                    if k == 0:
+                        print("      por campo: " + " · ".join(f"{j}:{_forma(c)[:16]}" for j, c in enumerate(campos)))
+
+    pres = sun._presentado(periodo, "venta")
+    print(f"ventas {periodo}: ¿presentado?: {pres}")
+    try:
+        _mostrar(sun._reporte(periodo, "venta", True), "REGISTRO presentado (oficial)")
+    except Exception as x:
+        print("  registro oficial:", type(x).__name__, str(x)[:120])
+    try:
+        crudo_p = sun._reporte(periodo, "venta", False)
+        _mostrar(crudo_p, "PROPUESTA (para comparar)")
+        # títulos de la propuesta (nombres de columnas; no son datos) para alinear posiciones
+        for cont in crudo_p:
+            t = cont
+            if cont[:2] == b"PK":
+                with _zip.ZipFile(_io.BytesIO(cont)) as z:
+                    t = z.read([n for n in z.namelist() if not n.endswith("/")][0])
+            cab = t.decode("utf-8", "replace").replace("\r", "").split("\n")[0]
+            print("  TÍTULOS propuesta:", cab[:600])
+            break
+    except Exception as x:
+        print("  propuesta:", type(x).__name__, str(x)[:120])
+    sys.exit(0)
+
 if e.get("MODO") == "ventas":   # columnas y cantidades del registro de VENTAS (nada de datos)
     import collections as C
     fl, md = sun.sire(periodo, "venta")
