@@ -45,12 +45,34 @@ def rango_mes(periodo):
     return f"01/{m:02d}/{a}", f"{calendar.monthrange(a, m)[1]:02d}/{m:02d}/{a}"
 
 
-def entrar_plataforma(sol):
-    """Hace el enganche del navegador: prevApp + execute (que redirige a servletAcceso y
-    deja la cookie de la plataforma). Devuelve la URL donde terminó."""
-    sol.pedir(MENU2, {"action": "prevApp"})
-    st, _ = sol.pedir(f"{MENU2}?action=execute&code={OPCION}")
-    return st, sol.ultima_url
+def _buscar_idcache(texto):
+    """Encuentra el idCache (JWT eyJ...) en una respuesta del menú, si viene."""
+    m = re.search(r'idCache["\']?\s*[:=]\s*["\']?(eyJ[A-Za-z0-9_.\-]+)', texto)
+    if m:
+        return m.group(1)
+    m = re.search(r'(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,})', texto)
+    return m.group(1) if m else ""
+
+
+def entrar_plataforma(sol, verbose=False):
+    """Copia el enganche del navegador: carga el menú, activo, prevApp (de donde sale el
+    idCache), execute con ese idCache (que redirige a servletAcceso y deja la cookie)."""
+    sol.pedir(f"{MENU2}?pestana=*&agrupacion=*")
+    sol.pedir(MENU2, {"action": "activo"})
+    _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
+    idc = _buscar_idcache(t_prev)
+    if verbose:
+        print(f"   prevApp: {len(t_prev)} bytes · ¿idCache?: {'sí (' + str(len(idc)) + ' car.)' if idc else 'no visible'}")
+    # execute: ver a dónde redirige (sin seguir), luego seguirlo
+    url_exe = f"{MENU2}?action=execute&code={OPCION}" + (f"&idCache={idc}" if idc else "")
+    loc = sol.ubicacion(url_exe)
+    if verbose:
+        print(f"   execute → Location: {re.sub(r'idCache=[^&]+', 'idCache=<JWT>', (loc or '(ninguna)'))[:150]}")
+    if loc:
+        sol.pedir(loc if loc.startswith("http") else PLAT + loc)   # servletAcceso: deja la cookie
+    else:
+        sol.pedir(url_exe)
+    return idc, sol.ultima_url
 
 
 def consultar(sol, fini, ffin, tipo_consulta, tipo_cuenta="1"):
@@ -101,10 +123,10 @@ def main():
     sol.login(os.environ["SUNAT_RUC"], os.environ["SUNAT_USUARIO"], os.environ["SUNAT_CLAVE"])
     print("1) Login SOL: OK")
 
-    st, fin = entrar_plataforma(sol)
-    host = re.sub(r"https://([^/]+)/.*", r"\1", fin)
-    print(f"2) Entrar a la plataforma (prevApp + execute): HTTP {st} · terminó en host '{host}'")
-    if "plataformaunica" not in fin:
+    idc, fin = entrar_plataforma(sol, verbose=True)
+    host = re.sub(r"https://([^/]+)/.*", r"\1", fin or "")
+    print(f"2) Entrar a la plataforma: terminó en host '{host}'")
+    if "plataformaunica" not in (fin or ""):
         print("   ⚠️ No llegó a la plataforma; el execute no redirigió como se esperaba.")
 
     st, vi = valores_iniciales(sol)
