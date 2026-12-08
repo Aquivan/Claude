@@ -118,6 +118,23 @@ def main():
         def al_pedir(req):
             if not activo["on"] or not interesa(req.url):
                 return
+            # PETICIÓN COMPLETA a los endpoints de datos (para ver dónde va el idCache)
+            if "/consultar" in req.url or "obtenervaloresparametrosiniciales" in req.url:
+                print(f"\n  @@ {req.method} {enmascara_url(req.url)}")
+                try:
+                    todas = req.all_headers()
+                except Exception:
+                    todas = req.headers
+                for nombre, valor in sorted(todas.items()):
+                    bajo = nombre.lower()
+                    if bajo == "cookie":
+                        print(f"       cookie: [nombres: {sorted({c.split('=',1)[0].strip() for c in valor.split(';') if '=' in c})}]")
+                    elif bajo in RUIDO or bajo.startswith("sec-"):
+                        continue
+                    elif "cache" in bajo or "token" in bajo or "auth" in bajo or "ticket" in bajo:
+                        print(f"       {nombre}: {forma_token(valor)}")
+                    else:
+                        print(f"       {nombre}: {valor[:100]}")
             if req.resource_type not in ("xhr", "fetch", "document"):
                 return
             cabs = resumir_cabeceras(req.headers)
