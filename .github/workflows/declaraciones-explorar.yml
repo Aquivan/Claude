@@ -13,11 +13,11 @@ on:
         required: true
         default: "20999000205"
       modo:
-        description: "menu = listar opciones · opcion = abrir códigos"
+        description: "menu = listar opciones · opcion = abrir códigos · espiar = ver el POST factoriaConsulta y cómo baja el PDF (para hacerlo sin navegador)"
         required: true
         default: "menu"
         type: choice
-        options: [menu, opcion]
+        options: [menu, opcion, espiar]
       codigos:
         description: "Códigos de opción separados por coma (modo opcion)"
         required: false
@@ -33,7 +33,7 @@ permissions:
 jobs:
   explorar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: ${{ inputs.ruc }}
     steps:
       - uses: actions/checkout@v4
@@ -54,4 +54,6 @@ jobs:
           MODO: ${{ inputs.modo }}
           CODIGOS: ${{ inputs.codigos }}
           PERIODO: ${{ inputs.periodo }}
-        run: python declaraciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO"
+        run: |
+          if [ "$MODO" = "espiar" ]; then python -u declaraciones/scripts/espiar_decla.py; exit; fi
+          python declaraciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO"
