@@ -56,8 +56,8 @@ Los PDF quedan en Drive, en la carpeta `PDF Declaraciones/<RUC - Empresa>/<Año>
 ## Archivos
 | Archivo | Qué hace |
 |---|---|
-| `scripts/descargar_declaraciones.py` | Robot (Chrome real): entra a SOL, busca, abre cada constancia nueva, baja su PDF y lo manda a la hoja |
-| `scripts/explorar.py` | Explorador de solo lectura (registro sin datos: montos y números tapados) |
+| `scripts/descargar_declaraciones.py` | Robot (vía directa, sin navegador): entra a SOL, busca, baja el PDF de cada constancia nueva y lo manda a la hoja |
+| `herramientas_navegador/declaraciones_explorar.py` · `declaraciones_espiar.py` | Reserva (con navegador) para investigar pantallas nuevas de SUNAT; se corren a mano, no son parte de la descarga |
 | `apps_script/DEC_Config.js` | Menú, ⚙️ Config, token, descarga mensual, 🧰 Preparar |
 | `apps_script/DEC_Pedir.js` | Crea la llave de un solo uso y lanza el robot; 🔎 Estado |
 | `apps_script/DEC_Web.js` | Aplicación web: recibe la lista, cada constancia (PDF a Drive) y el fin |

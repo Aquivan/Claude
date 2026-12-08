@@ -1,9 +1,11 @@
-# Proyecto "Declaraciones · Grupo" (carpeta declaraciones/). Recorre SUNAT SOL SOLO LEYENDO
-# para ubicar la consulta de declaraciones presentadas (PDT 621, 601 PLAME, 626).
-# El repositorio es público: el registro solo muestra la estructura de las pantallas (montos y
-# números tapados), no guarda fotos ni archivos, y nunca imprime claves.
+# Proyecto "Declaraciones · Grupo" (carpeta declaraciones/). Prueba a MANO la descarga de
+# declaraciones por la vía DIRECTA (sin navegador), SOLO LEYENDO y sin tocar la hoja
+# (DESTINO=prueba: no manda nada). Sirve para confirmar que la descarga sigue bien.
+# El repositorio es público: no guarda fotos ni archivos y nunca imprime claves.
+# Para investigar pantallas nuevas de SUNAT con navegador, ver herramientas_navegador/
+# (se corren a mano, no desde aquí).
 
-name: Declaraciones - explorar SUNAT (solo mirar)
+name: Declaraciones - probar descarga directa (solo mirar)
 
 on:
   workflow_dispatch:
@@ -13,17 +15,13 @@ on:
         required: true
         default: "20999000205"
       modo:
-        description: "menu = listar opciones · opcion = abrir códigos · espiar = ver el POST factoriaConsulta y cómo baja el PDF (para hacerlo sin navegador)"
+        description: "descarga = probar el descargador directo (sin mandar a la hoja) · sonda = sondeo de bajo nivel del JSON"
         required: true
-        default: "menu"
+        default: "descarga"
         type: choice
-        options: [menu, opcion, espiar, directo2, comparativa]
-      codigos:
-        description: "Códigos de opción separados por coma (modo opcion)"
-        required: false
-        default: ""
+        options: [descarga, sonda]
       periodo:
-        description: "Mes AAAAMM (opcional)"
+        description: "Mes AAAAMM para probar (opcional)"
         required: false
         default: ""
 
@@ -31,9 +29,9 @@ permissions:
   contents: read
 
 jobs:
-  explorar:
+  probar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     environment: ${{ inputs.ruc }}
     steps:
       - uses: actions/checkout@v4
@@ -44,33 +42,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar navegador
-        if: ${{ inputs.modo != 'directo2' && inputs.modo != 'comparativa' }}   # estos no preinstalan navegador (directo, o respaldo perezoso)
-        run: |
-          pip install playwright==1.47.0
-          python -m playwright install --with-deps chromium
-      - name: Recorrido
+      - name: Probar vía directa
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
           SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
           SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
           MODO: ${{ inputs.modo }}
-          CODIGOS: ${{ inputs.codigos }}
           PERIODO: ${{ inputs.periodo }}
         run: |
-          if [ "$MODO" = "espiar" ]; then python -u declaraciones/scripts/espiar_decla.py; exit; fi
-          if [ "$MODO" = "directo2" ]; then
+          if [ "$MODO" = "sonda" ]; then
             if [ -n "$PERIODO" ]; then python -u declaraciones/scripts/directo.py --anio "${PERIODO:0:4}" --mes "${PERIODO:4:2}";
             else python -u declaraciones/scripts/directo.py; fi
             exit
           fi
-          if [ "$MODO" = "comparativa" ]; then
-            export DESTINO=prueba
-            if [ -n "$PERIODO" ]; then D="--desde $PERIODO --hasta $PERIODO"; else D=""; fi
-            echo "===== VÍA DIRECTA (sin navegador) ====="
-            METODO=directo python -u declaraciones/scripts/descargar_declaraciones.py $D || true
-            echo; echo "===== VÍA NAVEGADOR (respaldo) ====="
-            METODO=navegador python -u declaraciones/scripts/descargar_declaraciones.py $D || true
-            exit
-          fi
-          python declaraciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO"
+          export DESTINO=prueba
+          if [ -n "$PERIODO" ]; then D="--desde $PERIODO --hasta $PERIODO"; else D=""; fi
+          python -u declaraciones/scripts/descargar_declaraciones.py $D

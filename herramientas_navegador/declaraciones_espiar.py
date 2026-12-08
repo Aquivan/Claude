@@ -1,8 +1,10 @@
 """
-espiar_decla.py — Proyecto "Declaraciones · Grupo" (diagnóstico de SOLO LECTURA).
+declaraciones_espiar.py — RESERVA (kit de navegador), "Declaraciones · Grupo" (SOLO LECTURA).
 
-Reutiliza la clase Consulta (que ya sabe entrar a SOL y manejar el formulario) para
-observar, con un Chrome real, CÓMO pide la Plataforma Única los datos de declaraciones:
+Herramienta para INVESTIGAR pantallas de SUNAT. No es parte de la descarga (esa es 100 %
+directa). Reutiliza el motor de navegador `motor_decla_navegador.Consulta` (entra a SOL y
+maneja el formulario) para observar, con un Chrome real, CÓMO pide la Plataforma Única los
+datos de declaraciones:
   · el POST a factoriaConsulta (URL, cuerpo y cabeceras — para replicarlo sin navegador),
   · y qué pide al tocar "exportar constancia" (si el PDF sale de un endpoint del servidor
     o lo arma el navegador) — eso decide si las constancias se pueden bajar sin Chrome.
@@ -20,7 +22,7 @@ print = functools.partial(print, flush=True)
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(__file__))
-from descargar_declaraciones import Consulta, periodos_por_defecto, UA  # noqa: E402
+from motor_decla_navegador import Consulta, periodos_por_defecto, UA  # noqa: E402
 
 RUIDO = {"accept", "accept-encoding", "accept-language", "cache-control", "pragma",
          "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "sec-fetch-dest",

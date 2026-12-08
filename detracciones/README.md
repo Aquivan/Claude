@@ -32,7 +32,8 @@ Ojo: la opción antigua del menú SOL (12.4.1.1.2 "Consulta de detracciones") di
 | 🔁 Reintento | Después de la descarga diaria, las empresas con error (SUNAT lenta, sin respuesta, o mes vacío) se vuelven a pedir **en 1 hora, solo ellas**, **una sola vez** por día (una corrida que terminó con error no se vuelve a pedir entera). 🔌 Probar conexión muestra las que fallaron |
 | Hoja | `apps_script/` → pestañas **Panel**, **Detracciones** (detalle), **Por proveedor**, **Por mes**, **Config** |
 | Subir la hoja | workflow `deploy-detracciones.yml` (solo con cambios en `apps_script/`) |
-| Explorador (para ubicar pantallas nuevas) | `scripts/explorar.py` + workflow `detracciones-explorar.yml` (modos `menu`, `opcion`, `portal`, `plataforma`) |
+| Probar la descarga directa | workflow `detracciones-explorar.yml` (modos `descarga` y `sonda`, sin mandar a la hoja) |
+| Investigar pantallas nuevas (reserva, con navegador) | `herramientas_navegador/detracciones_explorar.py` y `detracciones_espiar_token.py` (se corren a mano; no son parte de la descarga) |
 
 **Se usa también en Cuentas por Cobrar y Pagar** (`cobranzas/DetraccionesSunat.js`, ⚙️ Config fila 15):
 cada depósito se descuenta solo de su factura (columna *Ref. documento*, ej. `01_F002-6757`, y *RUC adquiriente*)

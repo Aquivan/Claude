@@ -1,10 +1,11 @@
-# Proyecto "Detracciones · Grupo" (carpeta detracciones/). Recorre SUNAT SOL con un
-# navegador Chrome real, SOLO LEYENDO, para ubicar las opciones de detracciones
-# (SPOT) y anotar en el log qué envía cada pantalla. Las fotos quedan como archivo
-# descargable de esta ejecución (sección "Artifacts", se borran a los 3 días).
+# Proyecto "Detracciones · Grupo" (carpeta detracciones/). Prueba a MANO la descarga de
+# detracciones por la vía DIRECTA (sin navegador), SOLO LEYENDO y sin tocar la hoja
+# (DESTINO=prueba: no manda nada). Sirve para confirmar que la descarga sigue bien.
 # No guarda nada en el repositorio ni toca otros proyectos. Nunca imprime claves.
+# Para investigar pantallas nuevas de SUNAT con navegador, ver herramientas_navegador/
+# (se corren a mano, no desde aquí).
 
-name: Detracciones - explorar SUNAT (fotos y pedidos)
+name: Detracciones - probar descarga directa (solo mirar)
 
 on:
   workflow_dispatch:
@@ -14,17 +15,13 @@ on:
         required: true
         default: "20999000205"
       modo:
-        description: "menu/opcion/portal/plataforma = recorrido con navegador · directo = probar el JSON sin navegador · espiar = ver con el navegador cómo nace el token y qué cabecera manda (para hacerlo luego sin navegador)"
+        description: "descarga = probar el descargador directo (sin mandar a la hoja) · sonda = sondeo de bajo nivel del JSON"
         required: true
-        default: "menu"
+        default: "descarga"
         type: choice
-        options: [menu, opcion, portal, plataforma, directo, espiar, directo2, comparativa]
-      codigos:
-        description: "Códigos de opción separados por coma (modo opcion)"
-        required: false
-        default: ""
+        options: [descarga, sonda]
       periodo:
-        description: "Mes AAAAMM para probar la búsqueda (modo opcion, opcional)"
+        description: "Mes AAAAMM para probar (opcional)"
         required: false
         default: ""
 
@@ -32,9 +29,9 @@ permissions:
   contents: read
 
 jobs:
-  explorar:
+  probar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     environment: ${{ inputs.ruc }}
     steps:
       - uses: actions/checkout@v4
@@ -42,42 +39,17 @@ jobs:
           sparse-checkout: |
             detracciones/scripts
             retenciones/scripts
-
-      - uses: actions/setup-python@v5   # Python fijo: el servidor ya trae 3.14 y playwright 1.47 no instala ahí
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar navegador
-        if: ${{ inputs.modo != 'directo' && inputs.modo != 'directo2' && inputs.modo != 'comparativa' }}   # estos no preinstalan navegador (directo, o respaldo perezoso)
-        run: |
-          pip install playwright==1.47.0
-          python -m playwright install --with-deps chromium
-
-      - name: Recorrido
+      - name: Probar vía directa
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
           SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
           SUNAT_CLAVE: ${{ secrets.SUNAT_CLAVE }}
           MODO: ${{ inputs.modo }}
-          CODIGOS: ${{ inputs.codigos }}
           PERIODO: ${{ inputs.periodo }}
         run: |
-          if [ "$MODO" = "directo" ]; then python -u detracciones/scripts/sondeo_directo.py; exit; fi
-          if [ "$MODO" = "espiar" ]; then python -u detracciones/scripts/espiar_token.py --codigo "${CODIGOS:-55.2.1.1.4}" --periodo "$PERIODO" --salida pantallas; exit; fi
-          if [ "$MODO" = "directo2" ]; then python -u detracciones/scripts/directo.py --periodo "${PERIODO:-202611}" --probar; exit; fi
-          if [ "$MODO" = "comparativa" ]; then
-            export DESTINO=prueba; P="${PERIODO:-202611}"
-            echo "===== VÍA DIRECTA (sin navegador) ====="
-            METODO=directo python -u detracciones/scripts/descargar_detracciones.py --desde "$P" --hasta "$P" --constancias || true
-            echo; echo "===== VÍA NAVEGADOR (respaldo) ====="
-            METODO=navegador python -u detracciones/scripts/descargar_detracciones.py --desde "$P" --hasta "$P" --constancias || true
-            exit
-          fi
-          python detracciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO" --salida pantallas
-
-      - name: Subir fotos
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: detracciones-${{ inputs.ruc }}-${{ inputs.modo }}
-          path: pantallas/
-          retention-days: 3
+          if [ "$MODO" = "sonda" ]; then python -u detracciones/scripts/sondeo_directo.py; exit; fi
+          export DESTINO=prueba; P="${PERIODO:-202611}"
+          python -u detracciones/scripts/descargar_detracciones.py --desde "$P" --hasta "$P" --constancias
