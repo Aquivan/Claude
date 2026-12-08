@@ -135,6 +135,15 @@ def main():
     sol.login(os.environ["SUNAT_RUC"], os.environ["SUNAT_USUARIO"], os.environ["SUNAT_CLAVE"])
     print("1) Login SOL: OK")
 
+    if a.probar:   # DIAGNÓSTICO extra: ver la armadura y el campo 'cache'
+        _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
+        print("   --- armadura menu+exe (completa, cifras tapadas) ---")
+        print("   " + tapar(re.sub(r"\s+", " ", t_menu))[:1400])
+        _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
+        for m in re.finditer(r".{40}cache.{80}", t_prev, re.I):
+            print("   [ctx cache]", tapar(re.sub(r"\s+", " ", m.group(0))))
+        print("   --- fin diagnóstico extra ---")
+
     idc, fin = entrar_plataforma(sol, verbose=True)
     host = re.sub(r"https://([^/]+)/.*", r"\1", fin or "")
     print(f"2) Entrar a la plataforma: terminó en host '{host}'")
