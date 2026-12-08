@@ -17,7 +17,7 @@ on:
         required: true
         default: "menu"
         type: choice
-        options: [menu, opcion, espiar, directo2]
+        options: [menu, opcion, espiar, directo2, comparativa]
       codigos:
         description: "Códigos de opción separados por coma (modo opcion)"
         required: false
@@ -45,7 +45,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar navegador
-        if: ${{ inputs.modo != 'directo2' }}   # directo2 es sin navegador
+        if: ${{ inputs.modo != 'directo2' && inputs.modo != 'comparativa' }}   # estos no preinstalan navegador (directo, o respaldo perezoso)
         run: |
           pip install playwright==1.47.0
           python -m playwright install --with-deps chromium
@@ -62,6 +62,15 @@ jobs:
           if [ "$MODO" = "directo2" ]; then
             if [ -n "$PERIODO" ]; then python -u declaraciones/scripts/directo.py --anio "${PERIODO:0:4}" --mes "${PERIODO:4:2}";
             else python -u declaraciones/scripts/directo.py; fi
+            exit
+          fi
+          if [ "$MODO" = "comparativa" ]; then
+            export DESTINO=prueba
+            if [ -n "$PERIODO" ]; then D="--desde $PERIODO --hasta $PERIODO"; else D=""; fi
+            echo "===== VÍA DIRECTA (sin navegador) ====="
+            METODO=directo python -u declaraciones/scripts/descargar_declaraciones.py $D || true
+            echo; echo "===== VÍA NAVEGADOR (respaldo) ====="
+            METODO=navegador python -u declaraciones/scripts/descargar_declaraciones.py $D || true
             exit
           fi
           python declaraciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO"

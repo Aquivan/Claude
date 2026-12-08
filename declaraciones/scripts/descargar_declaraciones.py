@@ -29,13 +29,19 @@ import datetime as dt
 import json
 import os
 import re
+import subprocess
 import sys
+import time
+import urllib.parse
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+# Playwright (el navegador) ya NO se importa al inicio: solo se usa como RESPALDO y se carga
+# (e instala) bajo demanda, para que la vía directa no necesite navegador instalado.
 
 PLATAFORMA = "https://e-menu.sunat.gob.pe/cl-ti-itmenu2/MenuInternetPlataforma.htm?pestana=*&agrupacion=*"
 OPCION = "55.2.1.1.1"   # Consulta de Declaraciones y Pagos
+# Formularios que se piden en la consulta directa (la pantalla manda "Todos"); luego main() filtra.
+FORMULARIOS = "0601,0621,0626,0648,1662,detr"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36")
 CAMPOS_LISTA = ["codFor", "desFor", "numOrd", "perTri", "strPerTri", "strFecPres", "mtoPag", "nomEntFin",
@@ -273,18 +279,164 @@ class Consulta:
                 self.json.get(("factoriaDetalleFormulario", num)) or {})
 
 
+class ConsultaDirecta:
+    """Mismo trabajo que Consulta, pero SIN navegador: reutiliza la sesión SOL (cookies) y pide el
+    JSON de la Plataforma Única. Es la vía RÁPIDA; si algo falla al crearla, main() usa Consulta
+    (navegador). Misma interfaz: buscar(), constancia(), detalle()."""
+
+    def __init__(self, ruc, usuario, clave):
+        # Import perezoso de la sesión SOL compartida: si retenciones/scripts no está, cae al navegador.
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "retenciones", "scripts"))
+        from descargar_cre import Sol  # noqa: E402
+        self.sol = Sol()
+        self.sol.login(ruc, usuario, clave)
+        self.sol.entrar_plataforma(OPCION, ruc, usuario, clave)
+        self.base = f"{self.sol.PLAT}/v1/recaudacion/tributaria/consultadeclaracion/t/internet/declaracion"
+        self.pdf = f"{self.sol.PLAT}/v1/recaudacion/tributaria/consulta/t/visorconstancia/factoriaGenerarReporteConstancia"
+        self._it = {}   # numOrd -> item del listado (para sacar ecmFormulario / ecmCasillas)
+        # Prueba corta: pedir la consulta del mes actual. Si la plataforma no responde bien, main usa navegador.
+        hoy = dt.date.today()
+        st, _ = self.sol.pedir(self._url_consulta(str(hoy.year), f"{hoy.month:02d}", str(hoy.year), f"{hoy.month:02d}"),
+                               headers=self.sol.cab_plataforma(), intentos=2)
+        if st != 200:
+            raise RuntimeError(f"la plataforma no respondió la prueba (HTTP {st})")
+
+    def _url_consulta(self, anio_i, mes_i, anio_f, mes_f):
+        return (f"{self.base}/factoriaConsulta/{FORMULARIOS}/-/-/{mes_i}/{anio_i}/{mes_f}/{anio_f}/false/true"
+                f"?_={int(time.time() * 1000)}")
+
+    def buscar(self, anio, mes_ini, mes_fin):
+        st, t = self.sol.pedir(self._url_consulta(anio, mes_ini, anio, mes_fin),
+                               headers=self.sol.cab_plataforma(), intentos=3)
+        if st >= 500:
+            raise SunatLenta(f"SUNAT respondió HTTP {st} a la consulta")
+        try:
+            datos = json.loads(t)
+        except Exception:
+            raise SunatLenta("SUNAT no respondió la búsqueda (respuesta no esperada)")
+        datos = datos if isinstance(datos, list) else []
+        for x in datos:
+            self._it[str(x.get("numOrd"))] = x
+        return datos
+
+    def _reporte_pdf(self, codigo_ecm, num):
+        url = f"{self.pdf}?codigoEcm={urllib.parse.quote(str(codigo_ecm))}&numeroOrden={num}"
+        _, b = self.sol.pedir(url, headers=self.sol.cab_plataforma({"Accept": "application/pdf,*/*"}),
+                              binario=True, intentos=2)
+        return b if isinstance(b, bytes) else b""
+
+    def _json(self, clave, num):
+        st, t = self.sol.pedir(f"{self.base}/{clave}/{num}", headers=self.sol.cab_plataforma(), intentos=2)
+        try:
+            return json.loads(t)
+        except Exception:
+            return {}
+
+    def constancia(self, num):
+        """Constancia oficial en PDF + los datos (factoriaConstanciaFormulario y factoriaDetalleFormulario)."""
+        it = self._it.get(str(num)) or {}
+        cons = self._json("factoriaConstanciaFormulario", num)
+        det = self._json("factoriaDetalleFormulario", num)
+        ecm = str(it.get("ecmFormulario") or "")
+        if not ecm:
+            raise RuntimeError("no se halló el código de la constancia (ecmFormulario)")
+        pdf = self._reporte_pdf(ecm, num)
+        if not pdf.startswith(b"%PDF"):
+            raise RuntimeError("SUNAT no devolvió un PDF")
+        return pdf, (cons if isinstance(cons, dict) else {}), (det if isinstance(det, dict) else {})
+
+    def detalle(self, num):
+        """PDF «Detalle de la declaración» (todas las casillas): mismo endpoint, con ecmCasillas.
+        Si SUNAT no lo tiene, devuelve b'' (no es error), igual que en el navegador."""
+        it = self._it.get(str(num)) or {}
+        ecm = str(it.get("ecmCasillas") or "")
+        if not ecm:
+            return b""
+        try:
+            pdf = self._reporte_pdf(ecm, num)
+        except Exception:   # noqa: BLE001
+            return b""
+        return pdf if pdf.startswith(b"%PDF") else b""
+
+
+def cargar_navegador():
+    """Carga Playwright (lo instala si falta) solo cuando hace falta el RESPALDO por navegador."""
+    try:
+        from playwright.sync_api import sync_playwright
+        return sync_playwright
+    except Exception:
+        print("  (instalando el navegador de respaldo, una sola vez…)")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "playwright==1.47.0"], check=True)
+        subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], check=True)
+        from playwright.sync_api import sync_playwright
+        return sync_playwright
+
+
+def procesar(c, a, ruc, destino, llave, desde, hasta, forms):
+    """Recorre los periodos con el motor 'c' (directo o navegador, misma interfaz) y manda a la hoja.
+    Devuelve (bien, mal, total). Puede lanzar SunatLenta."""
+    lista = []
+    for anio, mi, mf in tramos(desde, hasta):
+        lista += c.buscar(anio, mi, mf)
+    items = []
+    for x in lista:
+        if str(x.get("codFor", "")).zfill(4) not in forms:
+            continue
+        it = {k: x.get(k) for k in CAMPOS_LISTA}
+        it["codFor"] = str(it["codFor"]).zfill(4)
+        it["numOrd"] = str(it["numOrd"])
+        it["empresa"] = str(x.get("strNumRuc") or "").strip()
+        items.append(it)
+    print(f"SUNAT tiene {len(items)} declaración(es) de esos formularios en el rango.")
+    res = enviar(destino, llave, {"accion": "lista", "ruc": ruc, "desde": desde, "hasta": hasta,
+                                  "formularios": sorted(forms), "items": items, "rehacer": a.rehacer})
+    faltan = set(map(str, res.get("faltan", [])))
+    faltanDet = set(map(str, res.get("faltanDetalle", [])))
+    pendientes = [it for it in items if it["numOrd"] in faltan]
+    soloDet = [it for it in items if it["numOrd"] in faltanDet and it["numOrd"] not in faltan]
+    print(f"La hoja ya tiene {len(items) - len(pendientes)}; se bajan {len(pendientes)}" +
+          (f" y el detalle de {len(soloDet)} que ya estaban" if soloDet else "") + ".")
+    bien, mal = 0, 0
+    for i, it in enumerate(pendientes, 1):
+        try:
+            pdf, cons, det = c.constancia(it["numOrd"])
+            detalle = c.detalle(it["numOrd"]) if it["codFor"] in ("0621", "0626") else b""
+            enviar(destino, llave, {"accion": "guardar", "ruc": ruc, "item": it, "constancia": cons,
+                                    "casillas": det, "pdf": base64.b64encode(pdf).decode(),
+                                    "detalle": base64.b64encode(detalle).decode()})
+            bien += 1
+            print(f"  {i}/{len(pendientes)} formulario {it['codFor']} · periodo {it.get('strPerTri', '')} · ✓" + (" + detalle" if detalle else ""))
+        except Exception as e:   # noqa: BLE001
+            mal += 1
+            msg = re.sub(r"\d{5,}", "…", str(e))[:160]
+            print(f"  {i}/{len(pendientes)} formulario {it['codFor']} · periodo {it.get('strPerTri', '')} · ✗ {msg}")
+    for i, it in enumerate(soloDet, 1):
+        try:
+            detalle = c.detalle(it["numOrd"])
+            enviar(destino, llave, {"accion": "detalle", "ruc": ruc, "numOrd": it["numOrd"], "detalle": base64.b64encode(detalle).decode()})
+            if detalle:
+                bien += 1
+            print(f"  detalle {i}/{len(soloDet)} formulario {it['codFor']} · periodo {it.get('strPerTri', '')} · " + ("✓" if detalle else "SUNAT no lo tiene"))
+        except Exception as e:   # noqa: BLE001
+            msg = re.sub(r"\d{5,}", "…", str(e))[:120]
+            print(f"  detalle {i}/{len(soloDet)} · ✗ {msg}")
+    return bien, mal, len(items)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--desde", default="")
     ap.add_argument("--hasta", default="")
     ap.add_argument("--formularios", default="0621,0601,0626")
     ap.add_argument("--rehacer", action="store_true", help="volver a bajar también las que la hoja ya tiene")
+    ap.add_argument("--metodo", default="", choices=["", "auto", "directo", "navegador"],
+                    help="auto (vía directa con respaldo al navegador; por defecto) · directo · navegador")
     a = ap.parse_args()
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     destino, llave = os.environ.get("DESTINO", ""), os.environ.get("LLAVE", "")
     if not (ruc and usuario and clave):
         sys.exit("Faltan SUNAT_RUC / SUNAT_USUARIO / SUNAT_CLAVE")
-    if not (destino and llave):
+    if not (destino and (llave or destino == "prueba")):
         sys.exit("Falta DESTINO o LLAVE: esta descarga se pide desde la hoja «Declaraciones · Grupo».")
     d0, h0 = periodos_por_defecto()
     desde = re.sub(r"\D", "", a.desde) or d0
@@ -294,80 +446,62 @@ def main():
     forms = {f.strip().zfill(4) for f in a.formularios.split(",") if f.strip()}
     print(f"Empresa {ruc[:2]}…{ruc[-3:]} · periodos {desde}–{hasta} · formularios {', '.join(sorted(forms))}")
 
-    with sync_playwright() as p:
-        nav = p.chromium.launch()
-        ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA, accept_downloads=True)
-        pag = ctx.new_page()
-        try:
-            c = Consulta(pag, ruc, usuario, clave)
-            lista = []
-            for anio, mi, mf in tramos(desde, hasta):
-                lista += c.buscar(anio, mi, mf)
-            items = []
-            for x in lista:
-                if str(x.get("codFor", "")).zfill(4) not in forms:
-                    continue
-                it = {k: x.get(k) for k in CAMPOS_LISTA}
-                it["codFor"] = str(it["codFor"]).zfill(4)
-                it["numOrd"] = str(it["numOrd"])
-                it["empresa"] = str(x.get("strNumRuc") or "").strip()
-                items.append(it)
-            print(f"SUNAT tiene {len(items)} declaración(es) de esos formularios en el rango.")
-            res = enviar(destino, llave, {"accion": "lista", "ruc": ruc, "desde": desde, "hasta": hasta,
-                                          "formularios": sorted(forms), "items": items, "rehacer": a.rehacer})
-            faltan = set(map(str, res.get("faltan", [])))
-            faltanDet = set(map(str, res.get("faltanDetalle", [])))
-            pendientes = [it for it in items if it["numOrd"] in faltan]
-            soloDet = [it for it in items if it["numOrd"] in faltanDet and it["numOrd"] not in faltan]
-            print(f"La hoja ya tiene {len(items) - len(pendientes)}; se bajan {len(pendientes)}" +
-                  (f" y el detalle de {len(soloDet)} que ya estaban" if soloDet else "") + ".")
-            bien, mal = 0, 0
-            for i, it in enumerate(pendientes, 1):
-                try:
-                    pdf, cons, det = c.constancia(it["numOrd"])
-                    detalle = c.detalle(it["numOrd"]) if it["codFor"] in ("0621", "0626") else b""
-                    enviar(destino, llave, {"accion": "guardar", "ruc": ruc, "item": it, "constancia": cons,
-                                            "casillas": det, "pdf": base64.b64encode(pdf).decode(),
-                                            "detalle": base64.b64encode(detalle).decode()})
-                    bien += 1
-                    print(f"  {i}/{len(pendientes)} formulario {it['codFor']} · periodo {it.get('strPerTri', '')} · ✓" + (" + detalle" if detalle else ""))
-                except Exception as e:   # noqa: BLE001
-                    mal += 1
-                    msg = re.sub(r"\d{5,}", "…", str(e))[:160]
-                    print(f"  {i}/{len(pendientes)} formulario {it['codFor']} · periodo {it.get('strPerTri', '')} · ✗ {msg}")
-            for i, it in enumerate(soloDet, 1):
-                try:
-                    detalle = c.detalle(it["numOrd"])
-                    # sin detalle en SUNAT: la hoja lo anota para no volver a pedirlo
-                    enviar(destino, llave, {"accion": "detalle", "ruc": ruc, "numOrd": it["numOrd"], "detalle": base64.b64encode(detalle).decode()})
-                    if detalle:
-                        bien += 1
-                    print(f"  detalle {i}/{len(soloDet)} formulario {it['codFor']} · periodo {it.get('strPerTri', '')} · " + ("✓" if detalle else "SUNAT no lo tiene"))
-                except Exception as e:   # noqa: BLE001
-                    msg = re.sub(r"\d{5,}", "…", str(e))[:120]
-                    print(f"  detalle {i}/{len(soloDet)} · ✗ {msg}")
-            enviar(destino, llave, {"accion": "fin", "ruc": ruc, "bien": bien, "mal": mal, "total": len(items)})
-            print(f"Listo: {bien} constancia(s) nuevas en la hoja" + (f", {mal} con error" if mal else "") + ".")
-            if mal:
-                sys.exit(1)
-        except SunatLenta as e:
-            print(f"SUNAT lenta o en mantenimiento: {e}")
+    metodo = (os.environ.get("METODO") or a.metodo or "auto").lower()
+    t0 = time.time()
+    metodo_real = ""
+    try:
+        # 1) Vía DIRECTA (sin navegador). Si no se puede crear, cae al navegador (salvo --metodo directo).
+        c = None
+        if metodo in ("auto", "directo"):
             try:
-                enviar(destino, llave, {"accion": "fin", "ruc": ruc, "error": "SUNAT lenta: " + str(e)[:150]})
-            except Exception:
-                pass
-            sys.exit(75)
-        except Exception as e:   # noqa: BLE001 — que la hoja sepa por qué no llegó nada
-            msg = re.sub(r"\d{5,}", "…", str(e).splitlines()[0] if str(e) else type(e).__name__)[:150]
-            print(f"Error: {msg}")
-            try:
-                enviar(destino, llave, {"accion": "fin", "ruc": ruc, "error": msg})
-            except Exception:
-                pass
+                c = ConsultaDirecta(ruc, usuario, clave)
+                metodo_real = "directo"
+            except Exception as e:   # noqa: BLE001
+                if metodo == "directo":
+                    raise
+                print("aviso: la vía directa no está disponible, uso el navegador de respaldo "
+                      f"({re.sub(chr(92) + 'd{5,}', '…', re.sub(r'https?://\\S+', '<sunat>', str(e)))[:160]})")
+                c = None
+        if c is not None:
+            print("Método: vía DIRECTA (sin navegador, más rápida)")
+            bien, mal, total = procesar(c, a, ruc, destino, llave, desde, hasta, forms)
+        else:
+            # 2) NAVEGADOR (respaldo): el método de siempre, por si SUNAT cambia la vía directa.
+            metodo_real = "navegador"
+            print("Método: NAVEGADOR (respaldo)")
+            sync_playwright = cargar_navegador()
+            with sync_playwright() as p:
+                nav = p.chromium.launch()
+                ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA, accept_downloads=True)
+                pag = ctx.new_page()
+                try:
+                    c = Consulta(pag, ruc, usuario, clave)
+                    bien, mal, total = procesar(c, a, ruc, destino, llave, desde, hasta, forms)
+                finally:
+                    ctx.close()
+                    nav.close()
+        enviar(destino, llave, {"accion": "fin", "ruc": ruc, "bien": bien, "mal": mal, "total": total})
+        print(f"Listo: {bien} constancia(s) nuevas en la hoja" + (f", {mal} con error" if mal else "") + ".")
+        print(f"⏱️ Vía {metodo_real} · {time.time() - t0:.0f} s en total")
+        if mal:
             sys.exit(1)
-        finally:
-            ctx.close()
-            nav.close()
+    except SunatLenta as e:
+        print(f"SUNAT lenta o en mantenimiento: {e}")
+        try:
+            enviar(destino, llave, {"accion": "fin", "ruc": ruc, "error": "SUNAT lenta: " + str(e)[:150]})
+        except Exception:
+            pass
+        sys.exit(75)
+    except SystemExit:
+        raise
+    except Exception as e:   # noqa: BLE001 — que la hoja sepa por qué no llegó nada
+        msg = re.sub(r"\d{5,}", "…", str(e).splitlines()[0] if str(e) else type(e).__name__)[:150]
+        print(f"Error: {msg}")
+        try:
+            enviar(destino, llave, {"accion": "fin", "ruc": ruc, "error": msg})
+        except Exception:
+            pass
+        sys.exit(1)
 
 
 if __name__ == "__main__":

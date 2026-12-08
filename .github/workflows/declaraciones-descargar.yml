@@ -94,15 +94,14 @@ jobs:
         with:
           sparse-checkout: |
             declaraciones/scripts
+            retenciones/scripts
             scripts/por_empresa.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar navegador
-        run: |
-          pip install playwright==1.47.0
-          python -m playwright install --with-deps chromium
+      # El navegador ya NO se instala aquí: la vía directa (sin navegador) no lo necesita.
+      # Si hiciera falta el respaldo, el propio script instala Chromium bajo demanda.
       - name: Bajar declaraciones de todas las empresas
         env:
           SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
@@ -136,14 +135,14 @@ jobs:
           { echo "DESTINO=$D"; echo "LLAVE=$L"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: declaraciones/scripts
+          sparse-checkout: |
+            declaraciones/scripts
+            retenciones/scripts
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar navegador
-        run: |
-          pip install playwright==1.47.0
-          python -m playwright install --with-deps chromium
+      # El navegador ya NO se instala aquí: la vía directa (sin navegador) no lo necesita.
+      # Si hiciera falta el respaldo, el propio script instala Chromium bajo demanda.
       - name: Bajar declaraciones
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
