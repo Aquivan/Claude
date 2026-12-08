@@ -101,14 +101,14 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
     autenticar_menu_plataforma(sol, ruc, usuario, clave, verbose)
     _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
     _rastro("menu+exe(2)", t_menu, verbose)
-    if verbose:   # cuerpo de la función 'ejecuta' (así sabré método y parámetros del execute)
-        m = re.search(r"function\s+ejecuta\s*\([^)]*\)\s*\{.{0,1400}?\}", t_menu, re.S)
-        if m:
-            print("   --- función ejecuta (cifras tapadas) ---")
-            print("   " + re.sub(r"[0-9]", "#", re.sub(r"\s+", " ", m.group(0)))[:1300])
-        # también cómo se construye la llamada para la opción programa/invoke
-        for mm in list(re.finditer(r".{0,30}action=execute.{0,160}", t_menu))[:3]:
-            print("   [exe]", re.sub(r"[0-9]", "#", re.sub(r"\s+", " ", mm.group(0)))[:190])
+    if verbose:   # logoutAndLoad añade el idCache: ver su cuerpo y la variable global idCache
+        for fn in ["logoutAndLoad", "cargaSubmenu", "cambiaModoAplicacion"]:
+            m = re.search(r"function\s+" + fn + r"\s*\([^)]*\)\s*\{.{0,900}?\n\s*\}", t_menu, re.S)
+            if m:
+                print(f"   --- {fn} ---")
+                print("   " + re.sub(r"[0-9]", "#", re.sub(r"\s+", " ", m.group(0)))[:850])
+        for mm in list(re.finditer(r"(var\s+)?idCache\s*=\s*[^;]{0,60}", t_menu))[:4]:
+            print("   [idCache=]", re.sub(r"[0-9]", "#", re.sub(r"\s+", " ", mm.group(0)))[:90])
     _, t_act = sol.pedir(MENU2, {"action": "activo"})
     _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
     _rastro("prevApp(2)", t_prev, verbose)
