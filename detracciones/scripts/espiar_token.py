@@ -119,7 +119,7 @@ def main():
             if not activo["on"] or not interesa(req.url):
                 return
             # PETICIÓN COMPLETA a los endpoints de datos (para ver dónde va el idCache)
-            if "/consultar" in req.url or "obtenervaloresparametrosiniciales" in req.url:
+            if any(k in req.url for k in ("/consultar", "obtenervaloresparametrosiniciales", "obtenerconstancia", "descargarconstancia", "constancia")):
                 print(f"\n  @@ {req.method} {enmascara_url(req.url)}")
                 try:
                     todas = req.all_headers()
@@ -228,6 +228,23 @@ def main():
                         fr.select_option("#tipoConsulta", "pagosIndividuales")
                     fr.click("#btnConsultar")
                     pag.wait_for_timeout(9000)
+                    # 3b) Abrir la PRIMERA constancia de depósito (ver endpoints obtenerconstancia/descargarconstancia)
+                    print("\n========== Abriendo la primera Constancia de Depósito ==========")
+                    try:
+                        num = fr.evaluate("""() => { const a = [...document.querySelectorAll('a,button')].find(e => /^\\d{8,}$/.test((e.innerText||'').trim())); return a ? a.innerText.trim() : ''; }""")
+                        if num:
+                            fr.evaluate("([n]) => { try { constancia(n, 0); } catch(e){} }", [num])
+                            pag.wait_for_timeout(6000)
+                            try:
+                                with pag.expect_download(timeout=20000):
+                                    fr.evaluate("() => { try { guardarConstancia(); } catch(e){} }")
+                            except Exception:
+                                fr.evaluate("() => { try { guardarConstancia(); } catch(e){} }")
+                            pag.wait_for_timeout(5000)
+                        else:
+                            print("  (no se vio ningún número de constancia en la tabla)")
+                    except Exception as e:
+                        print("  (no se pudo abrir la constancia:", str(e)[:150], ")")
                 except Exception as e:
                     print("  (no se pudo consultar:", str(e)[:150], ")")
             else:
