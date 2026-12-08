@@ -15,11 +15,12 @@ llega vacío y la hoja ya tenía depósitos de ese mes, se vuelve a consultar; s
 sigue vacío, NO se manda (se conservan los de la hoja) y la empresa queda «con
 error» para que la hoja la reintente más tarde.
 
-Cómo lo hace (igual que una persona, con un Chrome real): entra con la clave SOL,
-abre la consulta, pone las fechas del mes, el tipo de cuenta y "Pagos individuales"
-/ "Pagos masivos", presiona Consultar y lee la respuesta que SUNAT le da a la
-página (ruta /v1/recaudacion/tributaria/declapago/detracciones/t/consultar).
-Solo LEE; no paga ni modifica nada.
+Cómo lo hace (vía DIRECTA, por defecto): entra con la clave SOL y pide el JSON de la
+Plataforma Única igual que lo hace la pantalla, pero SIN abrir un navegador (reutiliza
+la sesión y sus cookies); lee la ruta .../declapago/detracciones/t/consultar. Es la vía
+rápida y no necesita Chrome. El método ANTERIOR por navegador (clase Consulta) queda
+como RESERVA: no se usa solo; solo con METODO=navegador (a mano) o METODO=auto (respaldo
+automático si la directa se rompe). Solo LEE; no paga ni modifica nada.
 
 Las claves SOL llegan por variables de entorno (SUNAT_RUC, SUNAT_USUARIO,
 SUNAT_CLAVE) y nunca se imprimen.
@@ -93,6 +94,10 @@ def fila(r, ruc, consulta, cuenta):
 
 
 class Consulta:
+    """RESERVA (vía navegador): el método anterior, más lento y con instalación de Chrome. Ya NO se
+    usa por defecto —ahora manda ConsultaDirecta—; se conserva por si SUNAT cambiara la vía directa.
+    Se activa solo a mano con METODO=navegador (o METODO=auto como respaldo automático)."""
+
     def __init__(self, pag, ruc, usuario, clave):
         self.pag = pag
         pag.goto(PLATAFORMA, wait_until="networkidle", timeout=90000)
@@ -380,7 +385,8 @@ def main():
     ap.add_argument("--constancias", action="store_true",
                     help="bajar también la Constancia de Depósito de cada detracción (solo las que la hoja aún no tiene)")
     ap.add_argument("--metodo", default="", choices=["", "auto", "directo", "navegador"],
-                    help="auto (vía directa con respaldo al navegador; por defecto) · directo · navegador")
+                    help="directo (por defecto; sin navegador) · navegador (RESERVA, solo a mano) · "
+                         "auto (directo con respaldo automático al navegador si la directa se rompe)")
     a = ap.parse_args()
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     if not (ruc and usuario and clave):
@@ -406,7 +412,9 @@ def main():
           + f" · cuentas: {', '.join(CUENTAS[c] for c in cuentas)}")
 
     fallidos, conservados = [], []
-    metodo = (os.environ.get("METODO") or a.metodo or "auto").lower()
+    # Por defecto SOLO la vía directa. El navegador es RESERVA: no se activa solo; solo con
+    # METODO=navegador (a mano) o, si alguien lo pide, METODO=auto (directo con respaldo automático).
+    metodo = (os.environ.get("METODO") or a.metodo or "directo").lower()
     t0 = time.time()
     metodo_real = ""
     try:
@@ -428,9 +436,10 @@ def main():
             print("Método: vía DIRECTA (sin navegador, más rápida)")
             procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados)
         else:
-            # 2) NAVEGADOR (respaldo): el método de siempre, por si SUNAT cambia la vía directa.
+            # 2) NAVEGADOR (RESERVA): el método anterior, guardado por si SUNAT cambia la vía directa.
+            #    No se usa solo; llega aquí solo con METODO=navegador (a mano) o METODO=auto si la directa falló.
             metodo_real = "navegador"
-            print("Método: NAVEGADOR (respaldo)")
+            print("Método: NAVEGADOR (reserva)")
             sync_playwright = cargar_navegador()
             with sync_playwright() as p:
                 nav = p.chromium.launch()

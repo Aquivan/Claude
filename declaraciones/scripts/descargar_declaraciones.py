@@ -11,10 +11,12 @@ NADA se guarda en GitHub (el repositorio es público): cada constancia se manda 
 «Declaraciones · Grupo» (su aplicación web), con una llave de un solo uso que la hoja crea al pedir la
 descarga. El registro solo dice cuántas hay; nunca muestra montos, números de orden ni claves.
 
-Cómo lo hace (igual que una persona, con un Chrome real): entra con la clave SOL, abre la consulta,
-pone el rango de periodos, presiona Buscar (SUNAT responde la lista en /factoriaConsulta), y por cada
-declaración nueva abre su constancia (llegan /factoriaConstanciaFormulario con tipo y tributos y
-/factoriaDetalleFormulario con las casillas) y presiona «Guardar» (el PDF oficial). Solo LEE.
+Cómo lo hace (vía DIRECTA, por defecto): entra con la clave SOL y pide el JSON de la Plataforma Única
+igual que la pantalla, pero SIN navegador (reutiliza la sesión y sus cookies): la lista en
+/factoriaConsulta, los datos en /factoriaConstanciaFormulario y /factoriaDetalleFormulario, y los PDF
+(constancia y detalle) en .../visorconstancia/factoriaGenerarReporteConstancia. Es la vía rápida y no
+necesita Chrome. El método ANTERIOR por navegador (clase Consulta) queda como RESERVA: no se usa solo;
+solo con METODO=navegador (a mano) o METODO=auto (respaldo automático si la directa se rompe). Solo LEE.
 
 Variables: SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE (nunca se imprimen), DESTINO (URL de la hoja) y
 LLAVE (llave de un solo uso).
@@ -100,6 +102,10 @@ def enviar(destino, llave, datos, intentos=3):
 
 
 class Consulta:
+    """RESERVA (vía navegador): el método anterior, más lento y con instalación de Chrome. Ya NO se
+    usa por defecto —ahora manda ConsultaDirecta—; se conserva por si SUNAT cambiara la vía directa.
+    Se activa solo a mano con METODO=navegador (o METODO=auto como respaldo automático)."""
+
     def __init__(self, pag, ruc, usuario, clave):
         self.pag = pag
         self.json = {}
@@ -430,7 +436,8 @@ def main():
     ap.add_argument("--formularios", default="0621,0601,0626")
     ap.add_argument("--rehacer", action="store_true", help="volver a bajar también las que la hoja ya tiene")
     ap.add_argument("--metodo", default="", choices=["", "auto", "directo", "navegador"],
-                    help="auto (vía directa con respaldo al navegador; por defecto) · directo · navegador")
+                    help="directo (por defecto; sin navegador) · navegador (RESERVA, solo a mano) · "
+                         "auto (directo con respaldo automático al navegador si la directa se rompe)")
     a = ap.parse_args()
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     destino, llave = os.environ.get("DESTINO", ""), os.environ.get("LLAVE", "")
@@ -446,7 +453,9 @@ def main():
     forms = {f.strip().zfill(4) for f in a.formularios.split(",") if f.strip()}
     print(f"Empresa {ruc[:2]}…{ruc[-3:]} · periodos {desde}–{hasta} · formularios {', '.join(sorted(forms))}")
 
-    metodo = (os.environ.get("METODO") or a.metodo or "auto").lower()
+    # Por defecto SOLO la vía directa. El navegador es RESERVA: no se activa solo; solo con
+    # METODO=navegador (a mano) o, si alguien lo pide, METODO=auto (directo con respaldo automático).
+    metodo = (os.environ.get("METODO") or a.metodo or "directo").lower()
     t0 = time.time()
     metodo_real = ""
     try:
@@ -466,9 +475,10 @@ def main():
             print("Método: vía DIRECTA (sin navegador, más rápida)")
             bien, mal, total = procesar(c, a, ruc, destino, llave, desde, hasta, forms)
         else:
-            # 2) NAVEGADOR (respaldo): el método de siempre, por si SUNAT cambia la vía directa.
+            # 2) NAVEGADOR (RESERVA): el método anterior, guardado por si SUNAT cambia la vía directa.
+            #    No se usa solo; llega aquí solo con METODO=navegador (a mano) o METODO=auto si la directa falló.
             metodo_real = "navegador"
-            print("Método: NAVEGADOR (respaldo)")
+            print("Método: NAVEGADOR (reserva)")
             sync_playwright = cargar_navegador()
             with sync_playwright() as p:
                 nav = p.chromium.launch()
