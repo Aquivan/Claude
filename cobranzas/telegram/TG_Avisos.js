@@ -30,6 +30,8 @@ function TG_vigia__reg() {
   var props = PropertiesService.getScriptProperties();
   try {   // ¿la vuelta anterior no terminó? → se anota en el 🩺 Registro técnico después de qué paso se trabó
     var prev = JSON.parse(props.getProperty('TGV_EN_CURSO') || 'null');
+    // 🔁 Otra vuelta del vigía sigue trabajando (empezó hace menos de 6½ min): esta no hace nada, así no se repiten avisos
+    if (prev && prev.t0 && Date.now() - prev.t0 < 390000) { console.log('Vigía: otra vuelta en curso, se salta esta.'); return; }
     if (prev && Date.now() - prev.t > 7 * 60000) REG_anotar_('Cobranzas', '⚠️ vigía cortado por Google', Math.round((prev.t - prev.t0) / 1000),
       'se trabó DESPUÉS de: ' + prev.paso + ' (el paso siguiente no terminó)');
   } catch (e) {}
@@ -72,6 +74,7 @@ function TG_vigiaPasos_() {
     if (t[2] === 'buzon') destinos = !cfg.notifTG ? [] : destinos.length ? destinos : us.filter(function (u) { return u.rol === 'admin'; });
     try {
       var msgs = t[1](c, V, cfg) || [];
+      TG_guardarVistos_(ss, V);   // 🔁 se anota como avisado ANTES de mandar: si Google corta el vigía, la próxima vuelta no lo repite
       if (!destinos.length) return;   // igual se anotó como visto
       msgs.forEach(function (m) { destinos.forEach(function (u) { TG_enviar_(u.chatId, m.html, m.teclado || null); }); });
     } catch (e) { console.warn('Aviso ' + t[0] + ': ' + e.message); TGV_PASOS_.push('❌ ' + (t[1].name || t[0]) + ': ' + String(e.message).slice(0, 120)); }
@@ -130,8 +133,9 @@ function TG_vistos_(ss) {
 }
 
 function TG_guardarVistos_(ss, V) {
-  if (!V.nuevos.length) return;
+  if (!V || !V.nuevos || !V.nuevos.length) return;
   V.sh.getRange(V.sh.getLastRow() + 1, 1, V.nuevos.length, 3).setValues(V.nuevos);
+  V.nuevos = [];   // ya guardados: no se escriben dos veces
 }
 
 /** Devuelve los items nuevos de una fuente (y los anota). La primera vez solo anota. */
@@ -234,6 +238,7 @@ function TG_avisoNotificaciones_(c, V, cfg) {
   if (fila.length) botones.push(fila);
   botones.push([{ text: '💬 ¿Qué debo hacer con esto?', callback_data: 'k:' + TG_guardarBoton_({ t: 'sug', texto: 'Explícame las notificaciones SUNAT nuevas de hoy: qué son, qué plazo tienen y qué debo hacer con cada una.' }, 86400) }]);
   var titulo = (nuevas.length === 1 ? 'Nueva notificación' : nuevas.length + ' notificaciones nuevas') + TG_notifNivelTxt_(cfg.notifNivel, nuevas.length) + (cfg.notifNoLeidas !== false ? ' sin leer' : '') + ' en el Buzón SUNAT';
+  TG_guardarVistos_(null, V);   // 🔁 anotado antes de mandar por WhatsApp
   if (cfg.notifWA) { try { TG_notifWhatsApp_(titulo, items, nuevas.length); } catch (e) { console.warn('Aviso del buzón por WhatsApp: ' + e.message); } }
   return [{ html: '📬 <b>' + titulo + '</b>\n\n' + lineas.join('\n') +
     (nuevas.length > 10 ? '\n<i>… y ' + (nuevas.length - 10) + ' más (/notificaciones)</i>' : '') +
@@ -292,6 +297,7 @@ function TG_avisoMensajes_(c, V, cfg) {
   if (!nuevas.length) return [];
   var titulo = nuevas.length + ' mensaje(s) nuevo(s)' + (cfg.notifNoLeidas !== false ? ' sin leer' : '') + ' en el Buzón SUNAT';
   var lista = nuevas.slice(0, 10).map(function (f) { return { empresa: String(f[jE] || ''), fecha: TG_fecha_(aFecha_(f[jF]) || f[jF]), asunto: String(f[jA]).slice(0, 140) }; });
+  TG_guardarVistos_(null, V);
   if (cfg.notifWA) {
     try { TGC_wa_({ tipo: 'texto', texto: '✉️ *' + titulo + '*\n' + lista.map(function (x) { return '• *' + x.empresa + '* · ' + x.fecha + ' — ' + x.asunto; }).join('\n') }); }
     catch (e) { console.warn('Mensajes del buzón por WhatsApp: ' + e.message); }
