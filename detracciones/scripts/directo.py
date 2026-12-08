@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 
 print = functools.partial(print, flush=True)
@@ -135,15 +136,22 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
     return idc, sol.ultima_url
 
 
+def _cabeceras(idc):
+    """Las cabeceras que la pantalla web manda a la API: el idCache va AQUÍ (no en la URL)."""
+    return {
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json; charset=utf-8",
+        "Referer": CARRITO, "X-Requested-With": "XMLHttpRequest",
+        "idCache": idc, "idFormulario": "*MENU*", "lang": "es",
+    }
+
+
 def consultar(sol, fini, ffin, tipo_consulta, idc="", tipo_cuenta="1"):
     """Pide el JSON de pagos de detracciones del rango. tipo_consulta: pagosIndividuales / pagosMasivos."""
-    params = {"fechaInicio": fini, "fechaFin": ffin, "tipoCuenta": tipo_cuenta, "tipoConsulta": tipo_consulta}
-    if idc:
-        params["idCache"] = idc
+    params = {"fechaInicio": fini, "fechaFin": ffin, "tipoCuenta": tipo_cuenta,
+              "tipoConsulta": tipo_consulta, "periodo": "", "_": str(int(time.time() * 1000))}
     url = f"{API}/consultar?" + urllib.parse.urlencode(params)
-    st, t = sol.pedir(url, headers={
-        "Accept": "application/json, text/plain, */*",
-        "Referer": CARRITO, "X-Requested-With": "XMLHttpRequest"}, intentos=2)
+    st, t = sol.pedir(url, headers=_cabeceras(idc), intentos=2)
     try:
         return st, url, json.loads(t)
     except Exception:
@@ -151,10 +159,8 @@ def consultar(sol, fini, ffin, tipo_consulta, idc="", tipo_cuenta="1"):
 
 
 def valores_iniciales(sol, idc=""):
-    url = f"{API}/obtenervaloresparametrosiniciales" + (f"?idCache={urllib.parse.quote(idc)}" if idc else "")
-    st, t = sol.pedir(url, headers={
-        "Accept": "application/json, text/plain, */*", "Referer": CARRITO,
-        "X-Requested-With": "XMLHttpRequest"}, intentos=2)
+    url = f"{API}/obtenervaloresparametrosiniciales?_=" + str(int(time.time() * 1000))
+    st, t = sol.pedir(url, headers=_cabeceras(idc), intentos=2)
     try:
         return st, json.loads(t)
     except Exception:
