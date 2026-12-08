@@ -296,6 +296,8 @@ function TGE_tecladoTG_(k, d) {
     if (fila.length === 2) { filas.push(fila); fila = []; }
   });
   if (fila.length) filas.push(fila);
+  // ✍️ para un nombre que no está en los botones: recuerda que se escribe en la casilla (ya se está esperando el texto)
+  filas.push([{ text: '✍️ Escribir nombre', callback_data: 'k:' + k + ':no' }]);
   filas.push([d.pestana === 'original' ? { text: '📸 Enviar como foto', callback_data: 'k:' + k + ':pfo' }
     : { text: '📄 Enviar como original', callback_data: 'k:' + k + ':por' }]);
   // 🗜 / ✂️ opcionales, dos botones siempre visibles (✅ = elegido). ✂️ incluye reducir el peso.
@@ -340,6 +342,9 @@ function TGE_alBotonTG_(ctx, datos, op, k) {
   }
   if (op === 'fo') {
     return TG_enviar_(ctx.chatId, '📅 Escriba la fecha (<i>15/10</i>) y luego toque el nombre, o escriba los dos juntos: <i>Edit 15/10</i>.');
+  }
+  if (op === 'no') {   // ✍️ Escribir nombre: ya se está esperando el texto (ses.esperando tipo 'entrega'), solo se recuerda cómo
+    return TG_enviar_(ctx.chatId, '✍️ Escriba el <b>nombre</b> (por ejemplo <i>Rosa</i>), o el nombre y la fecha juntos (<i>Rosa 15/10</i>). También puede dictarlo 🎤.');
   }
   if (op === 'pfo' || op === 'por') {   // 📸 / 📄: cambia la pestaña en el MISMO mensaje
     datos.pestana = op === 'pfo' ? 'foto' : 'original';
