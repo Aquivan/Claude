@@ -133,16 +133,10 @@ def main():
         it = lista[0]
         print(f"   campos: {sorted(it.keys())}")
         num = str(it.get("numOrd") or "")
-        # buscar el codigoEcm (de la constancia) para bajar el PDF oficial
-        ste, cj = constancia_json(sol, idc, num)
-        ecm = ""
-        for k in ("ecmFormulario", "codigoEcm", "ecmConstancia", "ecmCasillas"):
-            if isinstance(cj, dict) and cj.get(k):
-                ecm = str(cj[k]); break
-        if not ecm and isinstance(cj, dict):
-            m = re.search(r"\{[0-9A-Fa-f\-]{30,40}\}", json.dumps(cj))
-            ecm = m.group(0) if m else ""
-        print(f"4) factoriaConstanciaFormulario N° {_tapar(num)}: HTTP {ste} · codigoEcm {'hallado' if ecm else 'no hallado'}")
+        # el codigoEcm para el PDF viene en el propio item del listado (ecmFormulario)
+        ecm = str(it.get("ecmFormulario") or it.get("ecmCasillas") or "")
+        ste, _ = constancia_json(sol, idc, num)   # el navegador también la pide (datos de la constancia)
+        print(f"4) factoriaConstanciaFormulario N° {_tapar(num)}: HTTP {ste} · codigoEcm {'hallado ('+_tapar(ecm)+')' if ecm else 'no hallado'}")
         if ecm:
             stp, pdf = constancia_pdf(sol, idc, ecm, num)
             ok = isinstance(pdf, bytes) and pdf[:5] == b"%PDF-"
