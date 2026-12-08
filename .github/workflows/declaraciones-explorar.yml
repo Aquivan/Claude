@@ -59,5 +59,9 @@ jobs:
           PERIODO: ${{ inputs.periodo }}
         run: |
           if [ "$MODO" = "espiar" ]; then python -u declaraciones/scripts/espiar_decla.py; exit; fi
-          if [ "$MODO" = "directo2" ]; then P="${PERIODO:-202611}"; python -u declaraciones/scripts/directo.py --anio "${P:0:4}" --mes "${P:4:2}" --probar; exit; fi
+          if [ "$MODO" = "directo2" ]; then
+            if [ -n "$PERIODO" ]; then python -u declaraciones/scripts/directo.py --anio "${PERIODO:0:4}" --mes "${PERIODO:4:2}";
+            else python -u declaraciones/scripts/directo.py; fi
+            exit
+          fi
           python declaraciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO"

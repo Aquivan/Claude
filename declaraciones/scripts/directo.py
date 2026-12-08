@@ -100,23 +100,56 @@ def constancia_json(sol, idc, num):
         return st, {}
 
 
-def constancia_pdf(sol, idc, codigo_ecm, num):
-    url = f"{PDF}?codigoEcm={urllib.parse.quote(codigo_ecm)}&numeroOrden={num}"
+def constancia_json_detalle(sol, idc, num):
+    st, t = sol.pedir(f"{BASE}/factoriaDetalleFormulario/{num}", headers=_cab(idc), intentos=2)
+    try:
+        return st, json.loads(t)
+    except Exception:
+        return st, {}
+
+
+def reporte_pdf(sol, idc, endpoint, codigo_ecm, num):
+    url = f"{PLAT}/v1/recaudacion/tributaria/consulta/t/visorconstancia/{endpoint}?codigoEcm={urllib.parse.quote(codigo_ecm)}&numeroOrden={num}"
     st, b = sol.pedir(url, headers=dict(_cab(idc), Accept="application/pdf,*/*"), binario=True, intentos=2)
     return st, b
+
+
+def constancia_pdf(sol, idc, codigo_ecm, num):
+    return reporte_pdf(sol, idc, "factoriaGenerarReporteConstancia", codigo_ecm, num)
+
+
+def _ecms(*fuentes):
+    """Reúne posibles codigoEcm (GUID) de varios dicts, sin repetir, conservando el nombre del campo."""
+    vistos, out = set(), []
+    for d in fuentes:
+        if not isinstance(d, dict):
+            continue
+        for k, v in d.items():
+            if "ecm" in k.lower() and isinstance(v, str) and len(v) >= 8 and v not in vistos:
+                vistos.add(v)
+                out.append((k, v))
+    return out
 
 
 def _tapar(v):
     return re.sub(r"[0-9]", "#", str(v or ""))
 
 
+# nombres de endpoint candidatos para el PDF «Detalle de la declaración» (guardarDeclaracion)
+CANDIDATOS_DETALLE = ["factoriaGenerarReporteDetalle", "factoriaGenerarReporteConstancia",
+                      "factoriaGenerarReporteDetalleConstancia", "factoriaGenerarReporteDeclaracion",
+                      "factoriaGenerarReporteCasillas", "factoriaGenerarReporteFormulario"]
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--anio", required=True)
-    ap.add_argument("--mes", required=True, help="MM")
+    ap.add_argument("--anio", default="")
+    ap.add_argument("--mes", default="", help="MM (vacío = escanear el año entero)")
     ap.add_argument("--probar", action="store_true")
     a = ap.parse_args()
     ruc, usuario, clave = os.environ["SUNAT_RUC"], os.environ["SUNAT_USUARIO"], os.environ["SUNAT_CLAVE"]
+    hoy = time.localtime()
+    anio = a.anio or str(hoy.tm_year)
 
     sol = Sol()
     sol.login(ruc, usuario, clave)
@@ -125,25 +158,64 @@ def main():
     host = urllib.parse.urlparse(fin or "").netloc
     print(f"2) Entrar a la plataforma: host '{host}' · idCache={'sí' if idc else 'NO'}")
 
-    st, lista = consulta(sol, idc, a.anio, a.mes, a.anio, a.mes)
-    if not isinstance(lista, list):
-        print(f"3) factoriaConsulta: HTTP {st} · respuesta inesperada: {_tapar(lista)[:160]}")
-        return
-    print(f"3) factoriaConsulta {a.mes}/{a.anio}: HTTP {st} · {len(lista)} declaración(es)")
+    # Escanear: un mes si se dio, o el año entero (y el anterior) para hallar una 0621/0626.
+    lista = []
+    if a.mes:
+        st, lista = consulta(sol, idc, anio, a.mes, anio, a.mes)
+        print(f"3) factoriaConsulta {a.mes}/{anio}: HTTP {st} · {len(lista) if isinstance(lista, list) else '?'} declaración(es)")
+        lista = lista if isinstance(lista, list) else []
+    else:
+        for y in (anio, str(int(anio) - 1)):
+            st, parte = consulta(sol, idc, y, "01", y, "12")
+            n = len(parte) if isinstance(parte, list) else 0
+            print(f"3) factoriaConsulta año {y}: HTTP {st} · {n} declaración(es)")
+            if isinstance(parte, list):
+                lista += parte
+            if any(str(x.get("codFor") or "").zfill(4) in ("0621", "0626") for x in lista):
+                break
+
     if lista:
+        print(f"   campos de un item: {sorted(lista[0].keys())}")
+        print(f"   formularios: {sorted({str(x.get('codFor') or '').zfill(4) for x in lista})}")
+        # Constancia oficial de la primera declaración cualquiera (ya probado que funciona)
         it = lista[0]
-        print(f"   campos: {sorted(it.keys())}")
         num = str(it.get("numOrd") or "")
-        # el codigoEcm para el PDF viene en el propio item del listado (ecmFormulario)
-        ecm = str(it.get("ecmFormulario") or it.get("ecmCasillas") or "")
-        ste, _ = constancia_json(sol, idc, num)   # el navegador también la pide (datos de la constancia)
-        print(f"4) factoriaConstanciaFormulario N° {_tapar(num)}: HTTP {ste} · codigoEcm {'hallado ('+_tapar(ecm)+')' if ecm else 'no hallado'}")
+        ecm = str(it.get("ecmFormulario") or "")
+        ste, cj = constancia_json(sol, idc, num)
         if ecm:
             stp, pdf = constancia_pdf(sol, idc, ecm, num)
             ok = isinstance(pdf, bytes) and pdf[:5] == b"%PDF-"
-            print(f"5) PDF oficial de la constancia: HTTP {stp} · {len(pdf) if isinstance(pdf, bytes) else 0} bytes · {'✅ es PDF' if ok else '❌ no es PDF'}")
+            print(f"4) PDF constancia N° {_tapar(num)}: HTTP {stp} · {len(pdf) if isinstance(pdf, bytes) else 0} bytes · {'✅ es PDF' if ok else '❌'}")
 
-    print("\nFin. Si salió el listado y el PDF, declaraciones también funciona SIN navegador.")
+        # DETALLE: primera 0621/0626; reunir codigoEcm del item + de factoriaDetalleFormulario y probar endpoints
+        d = next((x for x in lista if str(x.get("codFor") or "").zfill(4) in ("0621", "0626")), None)
+        if not d:
+            print("5) No hay 0621/0626 en el rango; no se puede resolver el PDF de detalle aquí.")
+        else:
+            numd = str(d.get("numOrd") or "")
+            std, dj = constancia_json_detalle(sol, idc, numd)
+            print(f"5) factoriaDetalleFormulario N° {_tapar(numd)} (form {str(d.get('codFor')).zfill(4)}): HTTP {std} · claves {sorted(dj.keys())[:20] if isinstance(dj, dict) else '?'}")
+            candidatos_ecm = _ecms(d, cj if isinstance(cj, dict) else {}, dj if isinstance(dj, dict) else {})
+            # el ecmFormulario sirve para la constancia; para el detalle probamos primero los OTROS
+            candidatos_ecm = [p for p in candidatos_ecm if p[0] != "ecmFormulario"] + [p for p in candidatos_ecm if p[0] == "ecmFormulario"]
+            print(f"   codigoEcm candidatos: {[(k, _tapar(v)[:8]+'…') for k, v in candidatos_ecm]}")
+            hallado = False
+            for ep in CANDIDATOS_DETALLE:
+                for k, v in candidatos_ecm:
+                    ste2, pdf2 = reporte_pdf(sol, idc, ep, v, numd)
+                    es = isinstance(pdf2, bytes) and pdf2[:5] == b"%PDF-"
+                    marca = "✅ PDF" if es else (f"HTTP {ste2}" + ("" if isinstance(pdf2, bytes) and len(pdf2) < 400 else ""))
+                    print(f"   · {ep} + {k}: {marca}" + (f" · {len(pdf2)} bytes" if es else ""))
+                    if es:
+                        print(f"   >>> DETALLE RESUELTO: endpoint='{ep}', codigoEcm=campo '{k}'")
+                        hallado = True
+                        break
+                if hallado:
+                    break
+            if not hallado:
+                print("   (ningún candidato devolvió PDF; quizá SUNAT no da detalle para esta declaración)")
+
+    print("\nFin.")
 
 
 if __name__ == "__main__":
