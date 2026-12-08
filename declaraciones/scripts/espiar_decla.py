@@ -28,7 +28,7 @@ RUIDO = {"accept", "accept-encoding", "accept-language", "cache-control", "pragm
          "content-length", "upgrade-insecure-requests", "priority", "dnt", "origin",
          "x-dtpc", "traceparent", "tracestate", "x-dtreferer"}
 INTERES = ("factoriaConsulta", "factoriaConstanciaFormulario", "factoriaDetalleFormulario",
-           "exportar", "constancia", "/pdf", "generar", "imprimir", "descargar")
+           "exportar", "constancia", "/pdf", "generar", "imprimir", "descargar", "reporte", "detalle")
 
 
 def forma_token(v):
@@ -117,6 +117,14 @@ def main():
                     print(f"  constancia(): PDF {len(pdf)} bytes · empieza con {pdf[:5]!r}")
                 except Exception as e:
                     print(f"  (constancia no se pudo: {str(e)[:150]})")
+                cod = str(datos[0].get("codFor") or "").zfill(4)
+                if cod in ("0621", "0626"):
+                    print(f"\n========== Exportar DETALLE del N° {re.sub(r'[0-9]', '#', num)} (ver endpoint del PDF de detalle) ==========")
+                    try:
+                        pdfd = c.detalle(num)
+                        print(f"  detalle(): PDF {len(pdfd)} bytes · empieza con {pdfd[:5]!r}")
+                    except Exception as e:
+                        print(f"  (detalle no se pudo: {str(e)[:150]})")
         espiando["on"] = False
         ctx.close(); nav.close()
 
