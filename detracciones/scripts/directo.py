@@ -101,6 +101,20 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
     autenticar_menu_plataforma(sol, ruc, usuario, clave, verbose)
     _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
     _rastro("menu+exe(2)", t_menu, verbose)
+    if verbose:   # ¿cómo arma el menú la llamada 'execute' para ESTE código?
+        print(f"   menú: idCache×{len(re.findall(r'idCache', t_menu))} · execute×{len(re.findall(r'execute', t_menu, re.I))}")
+        for pat, etq in [(r".{0,25}execute.{0,95}", "execute"),
+                         (re.escape(OPCION) + r".{0,170}", "opción"),
+                         (r'idCache.{0,40}', "idCache")]:
+            vistos = []
+            for mm in re.finditer(pat, t_menu, re.I):
+                frag = re.sub(r"\s+", " ", mm.group(0))[:150]
+                if frag not in vistos:
+                    vistos.append(frag)
+                if len(vistos) >= 3:
+                    break
+            for fr_ in vistos:
+                print(f"   [{etq}] {re.sub(r'[0-9]', '#', fr_)}")
     _, t_act = sol.pedir(MENU2, {"action": "activo"})
     _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
     _rastro("prevApp(2)", t_prev, verbose)
