@@ -301,7 +301,7 @@ function CP_liqMes_(paq) {
   var libro = CP_liqLibro_(ruc, anio, true);
   var hd = libro.getSheetByName(CP_LIQ_H_.DAT), nc = 6 + CP_LIQ_CAMPOS_.length, nf = hd.getLastRow() - 1;
   var viejas = nf > 0 ? hd.getRange(2, 1, nf, nc).getValues().filter(function (f) { return !(String(f[1]) === periodo && f[2] === lb) && f[0] !== ''; }) : [];
-  var nuevas = (paq.comprobantes || []).map(function (r) {
+  var nuevas = (paq.comprobantes || []).filter(function (r) { return !/^🟡/.test(String(r.sire_estado || '')); }).map(function (r) {
     var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
     return [r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, venta));
   });

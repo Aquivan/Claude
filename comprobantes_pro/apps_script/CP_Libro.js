@@ -19,7 +19,7 @@ var CP_COLS_ = [
   ['📦 Productos', 340], ['Ítems', 46, '0'], ['Vence', 82, 'dd/mm/yyyy'], ['Forma de pago', 104], ['Detracción (bien)', 170],
   ['Det. %', 54, '0.0#'], ['Det. S/', 80, '#,##0.00'], ['Doc. modificado', 130], ['📄 PDF', 62], ['🧾 XML', 62], ['Archivos', 130],
   ['N/C aplicadas S/', 104, '#,##0.00;[Red]-#,##0.00'], ['Neto S/', 104, '#,##0.00;[Red]-#,##0.00'], ['Det. neta S/', 92, '#,##0.00'],
-  ['✔ Validez SUNAT', 200], ['⚠ SSCO', 150], ['Observaciones', 220], ['Período', 64, '@'],
+  ['📋 Registro SIRE', 190], ['✔ Validez SUNAT', 200], ['⚠ SSCO', 150], ['Observaciones', 220], ['Período', 64, '@'],
   ['Clave', 60, '@'], ['Clave modificado', 60, '@'], ['Detalle productos', 60], ['Motivo', 60], ['ID PDF', 60, '@'], ['ID XML', 60, '@']
 ];
 var CP_C_ = {};
@@ -165,7 +165,9 @@ function CP_menuDeshacerOrden() {
 function CP_libro_(ruc, anio, crear, lib) {
   var venta = CP_lib_(lib) === 'venta';
   var k = (venta ? 'CP_LIBROV_' : 'CP_LIBRO_') + ruc + '_' + anio, id = CP_prop_(k);
-  if (id) { try { var ss = SpreadsheetApp.openById(id); if (!DriveApp.getFileById(id).isTrashed()) return ss; } catch (e) {} }
+  if (id) {
+    try { var ss = SpreadsheetApp.openById(id); if (!DriveApp.getFileById(id).isTrashed()) { try { CP_compAlDia_(ss); } catch (e) { console.warn('columnas: ' + e.message); } return ss; } } catch (e) {}
+  }
   if (!crear) return null;
   var nombre = (venta ? '📊 Ventas ' : '📊 Compras ') + anio + ' · ' + (CP_empresa_(ruc).nombre || ruc);
   var carpeta = CP_carpetaLibro_(ruc, anio, lib, true);
@@ -181,6 +183,7 @@ function CP_libro_(ruc, anio, crear, lib) {
     }
   }
   CP_props_().setProperty(k, libro.getId());
+  try { CP_compAlDia_(libro); } catch (e) { console.warn('columnas: ' + e.message); }
   return libro;
 }
 
@@ -193,9 +196,20 @@ function CP_prepararLibro_(libro) {
     var h = i === 0 ? primera.setName(x[0]) : libro.insertSheet(x[0]);
     if (x[1]) CP_hojaDatos_(h, x[1]);
   });
-  var h = libro.getSheetByName('🧾 Comprobantes'), n = h.getMaxRows();
-  var col = function (nombre) { return h.getRange(2, CP_C_[nombre] + 1, n - 1, 1); };
+  CP_reglasComp_(libro.getSheetByName('🧾 Comprobantes'));
+}
+
+/** Colores de 🧾 Comprobantes (registro SIRE, validez, SSCO, archivos). */
+function CP_reglasComp_(h) {
+  var n = h.getMaxRows();
+  var col = function (nombre) { return h.getRange(2, CP_C_[nombre] + 1, Math.max(1, n - 1), 1); };
+  var R = col('📋 Registro SIRE');
   var reglas = [
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🟡').setBackground('#FEF9C3').setFontColor('#854D0E').setRanges([R]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🔵').setBackground('#DBEAFE').setFontColor('#1E40AF').setRanges([R]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('⚠').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([R]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextContains('·').setBackground('#EDE9FE').setFontColor('#5B21B6').setRanges([R]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground('#DCFCE7').setFontColor('#166534').setRanges([R]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextContains('❌').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([col('✔ Validez SUNAT')]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextContains('⚠').setBackground('#FEF3C7').setRanges([col('✔ Validez SUNAT')]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextContains('⛔').setBackground('#FEE2E2').setFontColor('#991B1B').setBold(true).setRanges([col('⚠ SSCO')]).build(),
@@ -203,6 +217,35 @@ function CP_prepararLibro_(libro) {
     SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('❌').setBackground('#FEE2E2').setRanges([col('Archivos')]).build()
   ];
   h.setConditionalFormatRules(reglas);
+}
+
+/**
+ * Si 🧾 Comprobantes tiene el orden de columnas anterior (p. ej. sin «📋 Registro SIRE»), lo pasa al nuevo leyendo por
+ * título de columna: no se pierde nada; la columna nueva queda vacía hasta la próxima descarga de ese mes.
+ */
+function CP_compAlDia_(libro) {
+  var h = libro.getSheetByName('🧾 Comprobantes');
+  if (!h) return;
+  var nc = h.getLastColumn(), tit = h.getRange(1, 1, 1, Math.max(1, nc)).getValues()[0].map(String);
+  var nuevos = CP_COLS_.map(function (c) { return c[0]; });
+  if (tit.length === nuevos.length && tit.every(function (t, i) { return t === nuevos[i] || (i === CP_C_['Proveedor'] && t === 'Cliente'); })) return;
+  var pos = {};
+  tit.forEach(function (t, i) { pos[t === 'Cliente' ? 'Proveedor' : t] = i; });
+  var cliente = tit.indexOf('Cliente') >= 0;
+  var n = h.getLastRow() - 1, datos = n > 0 ? h.getRange(2, 1, n, nc).getValues() : [];
+  var filas = datos.filter(function (f) { return f.some(function (x) { return x !== ''; }); }).map(function (f) {
+    return nuevos.map(function (t) { return pos[t] === undefined ? '' : f[pos[t]]; });
+  });
+  if (h.getFilter()) h.getFilter().remove();
+  h.showColumns(1, h.getMaxColumns());
+  CP_recortar_(h, filas.length + 1, nuevos.length);
+  CP_encabezado_(h, nuevos, CP_COLS_.map(function (c) { return c[1]; }));
+  if (cliente) h.getRange(1, CP_C_['Proveedor'] + 1).setValue('Cliente');
+  CP_COLS_.forEach(function (c, i) { if (CP_OCULTAS_.indexOf(c[0]) >= 0) h.hideColumns(i + 1); });
+  CP_reponerLinks_(filas);
+  CP_volcar_(h, filas, nuevos.length);
+  CP_productosCelda_(h, filas);
+  CP_reglasComp_(h);
 }
 
 /** Pestaña de datos: encabezado, anchos, formatos, columnas ocultas, filas parejas con color alterno. */
@@ -316,6 +359,7 @@ function CP_fila_(r, per, paq) {
   f[C['ID PDF']] = a.pdf || ''; f[C['ID XML']] = a.xml || '';
   f[C['Archivos']] = !elec ? '— no electrónico' : (r.obs || []).some(function (o) { return /^error/.test(o); }) ? '❌ reintentar' :
     a.xml && a.pdf ? '✅ completo' : !a.xml && a.pdf ? '📕 sin XML (SUNAT)' : a.xml && !a.pdf ? '⏳ falta PDF' : '❌ sin archivos';
+  f[C['📋 Registro SIRE']] = r.sire_estado || (paq.modo === 'registro' ? '✅ Aceptado' : paq.modo === 'propuesta' ? '🔵 Propuesta (mes sin presentar)' : '');
   f[C['✔ Validez SUNAT']] = CP_validezTxt_(r.validez);
   f[C['⚠ SSCO']] = r.ssco ? '⛔ SSCO · publicado ' + String(r.ssco.publicada || '').split('-').reverse().join('/') : (paq.ssco_revisado ? '✅ No' : '—');
   f[C['Observaciones']] = (r.obs || []).filter(function (o) { return !/no electrónico/.test(o); }).join('; ');
@@ -528,6 +572,7 @@ function CP_detracciones_(libro, filas) {
 function CP_resumen_(libro, filas, anio) {
   var C = CP_C_, M = '#,##0.00;[Red]-#,##0.00', mes = {};
   filas.forEach(function (f) {
+    if (/^🟡/.test(String(f[C['📋 Registro SIRE']]))) return;   // no anotado en el registro aceptado: no suma
     var p = String(f[C['Período']]).replace('-', ''), x = mes[p] || (mes[p] = { n: 0, fac: 0, nc: 0, nd: 0, base: 0, igv: 0, total: 0, ncs: 0, neto: 0, det: 0, detn: 0, obs: 0, ssco: 0, sinxml: 0, completos: 0, falta: 0 });
     var t = String(f[C['Tipo']]).slice(0, 2), tc = Number(f[C['T.C.']]) || 1;
     x.n++; if (t === '07') x.nc++; else if (t === '08') x.nd++; else x.fac++;

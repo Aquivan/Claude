@@ -205,6 +205,33 @@ def guardar_sire(c_mes, nom, periodo, versiones, ruc):
     return out
 
 
+def marcar_sire(regs, versiones, modo, periodo, libro):
+    """📋 Registro SIRE de cada comprobante: aceptado, agregado, con otro importe, o solo propuesta. Si el mes ya se presentó,
+    los de la propuesta que NO quedaron en el aceptado se agregan al libro como «🟡 No anotado» (no suman en los totales)."""
+    v = versiones or {}
+    reg, pro = v.get("registro"), v.get("propuesta")
+    if v.get("presentado") and reg and reg["filas"] and pro and pro["filas"]:
+        rp = {}
+        for f in pro["filas"]:
+            x = M.de_sire(f, periodo, libro, E["RUC"])
+            rp[x["clave"]] = x
+        claves = set()
+        for r in regs:
+            claves.add(r["clave"])
+            p = rp.get(r["clave"])
+            r["sire_estado"] = ("✅ Aceptado · no estaba en la propuesta" if p is None else
+                                "✅ Aceptado · con otro importe que la propuesta" if abs(p["total"] - r["total"]) > 0.01 else "✅ Aceptado")
+        for k, x in rp.items():
+            if k not in claves:
+                x["sire_estado"] = "🟡 No anotado (está en la propuesta, no en el aceptado)"
+                regs.append(x)
+        return
+    t = {"registro": "✅ Aceptado",
+         "propuesta": "⚠️ Solo propuesta (el registro presentado vino vacío)" if v.get("presentado") else "🔵 Propuesta (mes sin presentar)"}.get(modo, "")
+    for r in regs:
+        r["sire_estado"] = t
+
+
 # ============================================================================================ un mes
 def un_mes(sun, ini, periodo, ssco, libro="compra"):
     """libro: compra | venta. En ventas el emisor es la propia empresa: XML, datos y validez se piden con su RUC."""
@@ -222,6 +249,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     if versiones is None:
         filas, modo = sun.sire(periodo, libro)
     regs = [M.de_sire(f, periodo, libro, E["RUC"]) for f in filas]
+    marcar_sire(regs, versiones, modo, periodo, libro)
     for r in regs:
         r["emisor_nombre"] = ini.get("empresa") or ""
     st = {"total": len(regs), "modo": modo, "xml": 0, "json": 0, "pdf": 0, "ya": 0, "sin_xml": 0, "sin_json": 0, "no_electronico": 0,

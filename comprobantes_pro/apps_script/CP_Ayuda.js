@@ -25,6 +25,10 @@ var CP_AYUDA_ = [
     '(se escriben a mano, celdas amarillas); IGV a pagar; renta a cuenta (ingresos × coeficiente) y TOTAL A PAGAR. Todo es fórmula. El detalle (exportación, exonerado, ' +
     'inafecto, del mes / de meses anteriores, DGNG, DNG, otros cargos, cantidad) se abre con los botones [+] de arriba. ⚙️ Parámetros: saldo a favor inicial, prorrata, ' +
     'percepciones iniciales y coeficiente.'],
+  ['📋 Registro SIRE (columna)', 'En 🧾 Comprobantes de cada libro dice si cada comprobante quedó en el registro que la empresa aceptó/presentó en el SIRE: ' +
+    '✅ Aceptado · ✅ Aceptado · no estaba en la propuesta (se agregó) · ✅ Aceptado · con otro importe que la propuesta · 🟡 No anotado (estaba en la propuesta y quedó fuera ' +
+    'del aceptado: en compras es crédito fiscal no tomado) · 🔵 Propuesta (el mes aún no se presenta). Los 🟡 se muestran pero no suman en el resumen ni en la liquidación. ' +
+    'Los libros que ya existían reciben la columna solos (no se pierde nada); se llena al volver a descargar cada mes.'],
   ['✏️ Editar la liquidación', 'Puede escribir encima de cualquier cifra: la celda se pone naranja, la fila dice «✏️ editado» y la nota guarda la fórmula original. ' +
     'Lo escrito se respeta aunque se vuelva a descargar. Para deshacer: 🧮 Liquidación IGV → ↩️ Volver a la fórmula (muestra la lista y pide confirmación).'],
   ['🧮 Consolidado IGV', 'Pestaña con todas las empresas: ventas, compras, débito, crédito, IGV del mes, saldo a favor, IGV a pagar, renta, total y el estado del SIRE, para el mes elegido ' +
