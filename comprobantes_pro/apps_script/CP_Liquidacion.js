@@ -301,7 +301,7 @@ function CP_liqMes_(paq) {
   var libro = CP_liqLibro_(ruc, anio, true);
   var hd = libro.getSheetByName(CP_LIQ_H_.DAT), nc = 6 + CP_LIQ_CAMPOS_.length, nf = hd.getLastRow() - 1;
   var viejas = nf > 0 ? hd.getRange(2, 1, nf, nc).getValues().filter(function (f) { return !(String(f[1]) === periodo && f[2] === lb) && f[0] !== ''; }) : [];
-  var nuevas = (paq.comprobantes || []).filter(function (r) { return !/^🟡/.test(String(r.sire_estado || '')); }).map(function (r) {
+  var nuevas = (paq.comprobantes || []).filter(function (r) { return !/^🟡/.test(String(r.est_sire || r.sire_estado || '')); }).map(function (r) {
     var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
     return [r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, venta));
   });
@@ -428,17 +428,36 @@ function CP_menuLiqVolver() {
  * 🧮 Arma (o rehace) las liquidaciones del año con lo ya descargado: lee el _paquete.json de cada mes en Drive.
  * Por tramos: si se acaba el tiempo, sigue en 1 minuto solo.
  */
+/** Arma la cola recorriendo Drive (no la tabla _Estado, que podía quedar sin la carpeta): por cada empresa,
+ *  el año del panel → «Compras» y «Ventas» → cada carpeta de mes «MM · …». Toma lo que haya descargado. */
+function CP_liqColaDrive_(anio) {
+  var cola = [];
+  CP_empresas_(false).forEach(function (e) {
+    ['compra', 'venta'].forEach(function (lib) {
+      var cl;
+      try { cl = CP_carpetaLibro_(e.ruc, anio, lib, false); } catch (x) { cl = null; }
+      if (!cl) return;
+      var it = cl.getFolders();
+      while (it.hasNext()) {
+        var mf = it.next(), m = mf.getName().match(/^(\d\d) · /);
+        if (m) cola.push({ ruc: e.ruc, periodo: String(anio) + m[1], lib: lib, carpeta: mf.getId() });
+      }
+    });
+  });
+  return cola;
+}
+
 function CP_menuLiqArmar() {
   var ui = SpreadsheetApp.getUi(), anio = CP_anioPanel_();
   if (ui.alert('🧮 Armar liquidaciones ' + anio, 'Se arma la liquidación de IGV ' + anio + ' de cada empresa con los meses ya descargados (sin volver a SUNAT). ' +
     'Lo escrito a mano en las liquidaciones se respeta.\n\nLos meses bajados antes de esta versión no traen el detalle DG/DGNG/DNG: se toma todo como «gravado DG». ' +
     'Para el detalle exacto, vuelva a descargar esos meses.\n\n¿Continuar?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
-  var est = CP_estados_(), cola = [];
-  Object.keys(est).forEach(function (k) { var x = est[k]; if (String(x[2]).slice(0, 4) === anio && x[18]) cola.push({ ruc: String(x[1]), periodo: String(x[2]), lib: CP_estEsVenta_(k) ? 'venta' : 'compra', carpeta: String(x[18]) }); });
+  var cola = CP_liqColaDrive_(anio);
   CP_guardarJson_('CP_LIQ_COLA', cola);
   CP_liqTrabajar();
   var q = CP_json_('CP_LIQ_COLA', []);
-  ui.alert('🧮 ' + (q.length ? 'Va avanzando: faltan ' + q.length + ' mes(es); sigue solo en segundo plano.' : '✅ Liquidaciones ' + anio + ' listas (' + cola.length + ' mes(es)).'));
+  ui.alert('🧮 ' + (q.length ? 'Va avanzando: se armaron ' + (cola.length - q.length) + ' de ' + cola.length + ' mes(es); el resto sigue solo en segundo plano.'
+    : '✅ Liquidaciones ' + anio + ' listas (' + cola.length + ' mes(es)).'));
 }
 
 function CP_liqTrabajar() {
@@ -455,6 +474,7 @@ function CP_liqTrabajar() {
         var it = DriveApp.getFolderById(x.carpeta).getFoldersByName('_datos'), paq = null;
         if (it.hasNext()) { var f = it.next().getFilesByName('_paquete.json'); if (f.hasNext()) paq = JSON.parse(f.next().getBlob().getDataAsString('UTF-8')); }
         if (paq) { paq.libro = paq.libro || x.lib; CP_liqMes_(paq); hechos++; }
+        else CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, x.periodo + ' ' + x.lib + ': no se halló _datos/_paquete.json (vuelva a descargar ese mes)');
       } catch (e) { CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, x.periodo + ': ' + e.message); }
       cola = CP_json_('CP_LIQ_COLA', []);
       cola = cola.filter(function (c) { return !(c.ruc === x.ruc && c.periodo === x.periodo && c.lib === x.lib); });
