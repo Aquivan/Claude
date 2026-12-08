@@ -1,0 +1,52 @@
+/**
+ * 🔗 Cruce Facturas y Guías — CG_Ayuda.js: pestaña 📖 Ayuda (en palabras simples).
+ */
+
+var CG_AYUDA_ = [
+  ['Qué hace', 'Revisa, empresa por empresa, que cada factura de COMPRA y de VENTA tenga su guía de remisión cuando corresponde, y que todo cuadre ' +
+    '(cantidades, motivo, transportista, placa y conductor, fechas). También encuentra guías que no tienen factura. Arma un libro por empresa y año ' +
+    '«🔗 Cruce Facturas-Guías AAAA · Empresa» en la carpeta «🔗 Cruce Facturas y Guías» de Drive.'],
+  ['De dónde saca los datos', '• Compras y ventas: los libros de 📒 Comprobantes Pro («📊 Compras AAAA», «📊 Ventas AAAA») y el XML de cada factura.\n' +
+    '• Guías: el libro «📊 Guías Empresa AAAA» que arma la descarga de guías de la hoja SIRE (remitente y transportista, emitidas y recibidas) y el XML de cada guía.\n' +
+    'Solo LEE: no cambia nada de esos libros ni de sus archivos.'],
+  ['Antes de empezar', '1) Que estén bajadas las compras y ventas del año en Comprobantes Pro (con XML).\n' +
+    '2) Que estén bajadas las guías del año (hoja SIRE → 🚚 Guías de remisión).\n3) Aquí: 🔗 Cruce → 🔍 Buscar empresas y libros.'],
+  ['Cómo se usa', '• ▶️ Cruzar todas las empresas: hace el año actual de las empresas «Activa» de 🏢 Empresas.\n' +
+    '• 🏢 Cruzar una empresa y año: para otro año o una sola empresa.\n' +
+    '• La primera vez lee todos los XML (puede tardar; sigue sola por turnos). Después solo lee los nuevos.\n' +
+    '• ⚡ Solo rehacer los reportes: después de cambiar ⚙️ Configuración o 📌 Reglas (no vuelve a leer XML).\n' +
+    '• ⏰ Automático: cada noche cruza todo (se apaga con ⏸).'],
+  ['El reporte de cada empresa', '📋 Resumen (semáforo, por mes y dónde empezar) · 🛒 Compras · 💰 Ventas (una fila por comprobante) · ' +
+    '🚚 Sin factura (guías de proveedores sin compra y guías emitidas sin venta) · 📦 Otros traslados · 📖 Leyenda.\n' +
+    'Las columnas «✔ Revisado» y «✍️ Nota» son suyas y no se borran al rehacer. Las guías tienen enlace a su PDF.'],
+  ['Estados', '✅ Conforme · 🔎 Aproximada (unida por fecha y productos: revisar) · ⚠️ Revisar (algo no cuadra: lea Observaciones) · ' +
+    '❌ Falta guía · ➖ No requiere (servicio, anticipo, nota, consumo) · 🚫 Anulado.'],
+  ['Cómo une factura y guía', '1) 🎯 La factura cita la guía en su XML.  2) 🎯 La guía cita la factura («Documento relacionado»).  ' +
+    '3) 🔎 Si no hay referencia: mismo proveedor o cliente, fecha cercana y productos parecidos; cada guía va a UNA sola factura (la más parecida) ' +
+    'y una factura puede tener varias guías si fue entregada por partes.'],
+  ['Qué revisa', '• Bienes sin guía (compras y ventas).\n• Motivo de traslado (venta 01, compra 02, entrega a terceros 03, devolución 06).\n' +
+    '• Destinatario: en compras, la empresa; en ventas, el cliente.\n• Transporte PÚBLICO: que exista la GRE Transportista; PRIVADO: placa y conductor.\n' +
+    '• Cantidades y peso (con tolerancia) y parecido de productos.\n• Ventas: factura emitida muchos días después del traslado.\n' +
+    '• Fletes: su GRE Transportista, la factura de flete de cada compra y la detracción de fletes mayores a S/ 400.\n' +
+    '• Notas de crédito por DEVOLUCIÓN: su guía de retorno.\n• Guías de baja en SUNAT.'],
+  ['⚙️ Configuración', 'Días de tolerancia, % de cantidades y parecido, palabras que deciden si es servicio, flete, anticipo o consumo al paso, ' +
+    'y SÍ/NO para unir por aproximación. Cambie el valor de la columna «Valor» y use ⚡ Solo rehacer los reportes.'],
+  ['📌 Reglas', 'Para un proveedor o cliente que el sistema clasifica mal: escriba su RUC y elija «Servicio», «Flete», «Requiere guía» o «No requiere». Gana a lo automático.'],
+  ['Si algo falla', 'Se anota en 🧾 Registro y sigue con la siguiente empresa. ⏹ Detener vacía la cola. 🧹 Borrar lo leído manda el índice a la papelera (se puede recuperar) ' +
+    'y la próxima vez vuelve a leer los XML. Apagar el cruce no cambia nada en otros proyectos.'],
+  ['Palabras', 'GRE Remitente (09): la guía de quien envía los bienes. GRE Transportista (31): la del transportista contratado (transporte público). ' +
+    'Transporte privado: con vehículo y chofer propios. XML: el archivo oficial del comprobante o la guía. Detracción: pago a la cuenta del Banco de la Nación.']
+];
+
+function CG_hojaAyuda_() {
+  var ss = CG_ss_(), h = ss.getSheetByName(CG_.H_AYUDA) || ss.insertSheet(CG_.H_AYUDA);
+  h.clear();
+  h.setColumnWidth(1, 200); h.setColumnWidth(2, 820);
+  h.getRange('A1:B1').merge().setValue('📖 Ayuda · ' + CG_.TITULO).setFontSize(14).setFontWeight('bold').setFontColor(CG_.ACENTO);
+  h.getRange(3, 1, CG_AYUDA_.length, 2).setValues(CG_AYUDA_).setWrap(true).setVerticalAlignment('top').setFontFamily('Arial');
+  h.getRange(3, 1, CG_AYUDA_.length, 1).setFontWeight('bold').setBackground(CG_.SUAVE);
+  h.setHiddenGridlines(true);
+  return h;
+}
+
+function CG_menuAyuda() { var h = CG_hojaAyuda_(); CG_ss_().setActiveSheet(h); }
