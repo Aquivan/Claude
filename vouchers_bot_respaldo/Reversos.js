@@ -65,6 +65,42 @@ function REV_prompt_(n, empresas) {
     'Responde SOLO el arreglo JSON, un objeto por pagina, por ejemplo: [{"pagina":1,"tipo":"frente","manuscrito":"","dudoso":false},{"pagina":2,"tipo":"reverso","manuscrito":"EMPRESA E","dudoso":false}]';
 }
 
+/**
+ * 🔁 Vuelve a leer, una por una y en paralelo, las páginas a las que la lectura por tandas les puso etiqueta o escrito
+ * a mano. Si la página sola no lo tiene, se quita; si la lectura sola falla, queda lo de antes pero marcado (revisar).
+ */
+async function REV_confirmar_(pdfDoc, info) {
+  const idx = [];
+  info.forEach(function (o, i) { if (o && (o.et || o.m)) idx.push(i); });
+  if (!idx.length) return;
+  const modelo = modelosGemini_(['gemini-3.5-flash-lite'], false, false)[0];
+  const pedidos = [];
+  for (let q = 0; q < idx.length; q++) {
+    const d = await PDFLib.PDFDocument.create();
+    const [pg] = await d.copyPages(pdfDoc, [idx[q]]);
+    d.addPage(pg);
+    const b64 = Utilities.base64Encode(Utilities.newBlob([...new Int8Array(await d.save())], MimeType.PDF, 'p.pdf').getBytes());
+    pedidos.push({ url: 'https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent?key=' + CFG.API_KEY,
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ contents: [{ parts: [{ text: REV_prompt_(1, REV_empresas_()) }, { inline_data: { mime_type: 'application/pdf', data: b64 } }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 2048, responseMimeType: 'application/json' } }) });
+  }
+  let quitadas = 0;
+  for (let g = 0; g < pedidos.length; g += 10) {   // de 10 en 10 (cupo de la IA)
+    const resps = UrlFetchApp.fetchAll(pedidos.slice(g, g + 10));
+    resps.forEach(function (r, j) {
+      const o = info[idx[g + j]];
+      let x = null;
+      try { if (r.getResponseCode() === 200) { const arr = parsearRespuestaGemini_(r); x = Array.isArray(arr) ? arr[0] : null; } } catch (e) {}
+      if (!x) { if (o.m) o.dud = true; if (o.et) o.etDud = true; return; }   // no se pudo confirmar: queda, con (revisar)
+      const et = String(x.etiqueta || '').trim(), m = String(x.manuscrito || '').trim();
+      if (o.et && !et) { o.et = ''; quitadas++; }
+      if (o.m && !m) { o.m = ''; quitadas++; }
+    });
+  }
+  if (quitadas) Logger.log('✍️ Confirmar anotaciones: ' + quitadas + ' quitada(s) (no estaban en la página sola)');
+}
+
 /** Clasifica las páginas de un PDF (base64) con Gemini. Devuelve [{pagina,tipo,manuscrito,dudoso}]. */
 function REV_clasificar_(base64, n, empresas, mime) {
   const payload = {
@@ -147,6 +183,10 @@ async function REV_separar_(archivo, pdfDoc, nombre, carpetas) {
     });
   }
   for (let i = 0; i < total; i++) if (!info[i]) info[i] = { tipo: 'frente', m: '', dud: false };   // sin dato: como siempre
+  // 🔁 Lo leído en tandas de 15 páginas a veces se «contagia» a las páginas vecinas (03/12/2026: la etiqueta «empresa d» de
+  // las págs. 32–39 apareció también en las 40 y 41, que no la tenían, y se llenó Empresa = EMPRESA D). Cada página con
+  // etiqueta o algo escrito se vuelve a mirar SOLA: lo que no se confirma, se quita.
+  try { await REV_confirmar_(pdfDoc, info); } catch (eCf) { Logger.log('✍️ Confirmar anotaciones: ' + eCf.message); }
   const hayRev = info.some(function (x) { return x.tipo === 'reverso'; });
   const hayMano = info.some(function (x) { return x.m || x.et; });
   const nRev = info.filter(function (x) { return x.tipo === 'reverso'; }).length;
@@ -160,7 +200,7 @@ async function REV_separar_(archivo, pdfDoc, nombre, carpetas) {
   const fmt = function (o, lado) {
     const p = [];
     if (o.m) p.push(lado + ': ' + o.m + (o.dud ? ' (revisar)' : ''));
-    if (o.et) p.push('Etiqueta: ' + o.et);
+    if (o.et) p.push('Etiqueta: ' + o.et + (o.etDud ? ' (revisar)' : ''));
     return p.join(' · ');
   };
   for (let i = 0; i < total; i++) {
@@ -233,6 +273,7 @@ async function REV_separar_(archivo, pdfDoc, nombre, carpetas) {
     const bytes = await limpio.save();
     const entrada = DriveApp.getFolderById(carpetas.entrada);
     const nuevo = entrada.createFile(Utilities.newBlob([...new Int8Array(bytes)], MimeType.PDF, nombre));
+    try { const dsc = archivo.getDescription(); if (dsc) nuevo.setDescription(dsc); } catch (eD) {}   // 💬 el comentario de WhatsApp sigue con el PDF limpio
     // el original ya quedó copiado en «✍️ Reversos»: se saca de Entrada (si no se puede, se deshace y se lee como antes)
     let fuera = false;
     try { archivo.setTrashed(true); fuera = true; } catch (eT) {
@@ -355,7 +396,8 @@ function REV_anotarFila_(hoja, fila, base64, mime) {
   const celda = hoja.getRange(fila, col), rt = celda.getRichTextValue(), antes = String(celda.getDisplayValue() || '');
   const link = rt ? rt.getLinkUrl() : null;
   const rev = antes.split(' · ').filter(function (x) { return /^Reverso/.test(x.trim()); });
-  const texto = nuevo.concat(rev).join(' · ');
+  const com = antes.split(' · ').filter(function (x) { return /^💬/.test(x.trim()); });   // 💬 comentario de quien lo mandó: se conserva
+  const texto = com.concat(nuevo, rev).join(' · ');
   if (texto === antes) return texto;
   if (!texto) { if (!rev.length && antes && /^(Frente|Etiqueta)/.test(antes)) celda.setValue(''); return ''; }
   if (link) celda.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl(link).build());
@@ -390,4 +432,32 @@ async function REV_menuAnotarSeleccion() {
   ui.alert('✍️ Leer anotaciones', '✅ Revisadas ' + hechas + ' fila(s): ' + con + ' con algo escrito o etiqueta (en «✍️ Anotación»).' +
     (errores ? '\n⚠️ ' + errores + ' no se pudieron leer (archivo no encontrado).' : '') +
     (hechas + errores < filas.length ? '\n⏱ Quedaron ' + (filas.length - hechas - errores) + ' sin revisar (después de la fila ' + hasta + '): selecciónelas y vuelva a usar esta opción.' : ''), ui.ButtonSet.OK);
+}
+
+/**
+ * 💬 Comentario con que llegó el archivo (WhatsApp: el texto que escribió quien lo mandó; queda en la descripción del
+ * archivo en Drive como «💬 …»). Va al inicio de «✍️ Anotación» de TODAS las filas de ese archivo (sin repetirlo y sin
+ * borrar lo que ya hay ni su enlace). Decisión del usuario, 01/12/2026: el nombre del archivo lo decide la persona; el
+ * comentario es un dato del voucher. La Empresa automática también lo lee.
+ */
+function VCH_comentario_(hoja, nombre, archivo) {
+  let dsc = '';
+  try { dsc = String(archivo.getDescription() || ''); } catch (e) { return 0; }
+  const com = dsc.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf('💬') === 0; })
+    .map(function (l) { return l.replace(/^💬\s*/, '').trim(); }).filter(String).join(' / ');
+  if (!com) return 0;
+  const col = REV_columna_(hoja), n = hoja.getLastRow();
+  if (col < 0 || n < 2) return 0;
+  const nombres = hoja.getRange(2, 11, n - 1, 1).getValues(), seg = '💬 ' + com;
+  let hechas = 0;
+  nombres.forEach(function (r, i) {
+    if (String(r[0]).trim() !== nombre) return;
+    const celda = hoja.getRange(i + 2, col), antes = String(celda.getDisplayValue() || '');
+    if (antes.indexOf(seg) >= 0) return;
+    const texto = antes ? seg + ' · ' + antes : seg, rt = celda.getRichTextValue(), link = rt ? rt.getLinkUrl() : null;
+    if (link) celda.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl(link).build());
+    else celda.setValue(texto);
+    hechas++;
+  });
+  return hechas;
 }

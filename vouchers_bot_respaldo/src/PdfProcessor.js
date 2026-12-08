@@ -83,7 +83,9 @@ async function procesarArchivoPDF(archivo, ctx, inicioEjecucion, LIMITE, remiten
   // 📦 Páginas por lote: 10 (antes 5): la mitad de consultas a Gemini y de esperas por «saturado». Se puede cambiar sin
   // tocar código con la propiedad del script PAGINAS_POR_LOTE.
   const TAM_LOTE = Math.max(1, Number(PropertiesService.getScriptProperties().getProperty('PAGINAS_POR_LOTE')) || 10);
-  if (totalPags - startIdx > TAM_LOTE && typeof LEC_sondeoGemini_ === 'function') {
+  // ⏱ Solo si la ejecución está empezando: el sondeo espera al Gemini más lento (el 03/12 tardó 79 s después de 85 s de
+  // reversos, y quedó tiempo para un solo lote en esa vuelta).
+  if (totalPags - startIdx > TAM_LOTE && typeof LEC_sondeoGemini_ === 'function' && Date.now() - inicioEjecucion < 45000) {
     const tSondeo = Date.now();
     try { LEC_sondeoGemini_(); } catch (eS) { Logger.log('Sondeo: ' + eS.message); }
     if (typeof TIEMPOS_ !== 'undefined') { TIEMPOS_.ia += Date.now() - tSondeo; TIEMPOS_.sondeo = (TIEMPOS_.sondeo || 0) + Date.now() - tSondeo; }

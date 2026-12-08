@@ -219,6 +219,7 @@ function VIA_rucFilas(filas) {
   } catch (e) { return { error: e.message }; }
 }
 
+function VIA_rucVerVoucher(fuente) { try { return VIA_llamar_('rucvervoucher', { fuente: fuente }); } catch (e) { return { error: e.message }; } }   // 🖼 foto + enlace al archivo (Cobranzas → RucVentana.js)
 function VIA_rucUltimas() { try { return VIA_llamar_('rucultimas', {}); } catch (e) { return { error: e.message }; } }
 function VIA_rucEstado(id) { try { return VIA_llamar_('rucestado', { id: id }); } catch (e) { return { error: e.message }; } }
 function VIA_rucOtro(nombre, filas) { try { return VIA_llamar_('rucotro', { nombre: nombre, filas: filas }); } catch (e) { return { error: e.message }; } }

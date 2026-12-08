@@ -117,10 +117,12 @@ async function procesarVouchers() {
           if (TIPOS_IMAGEN.has(mime)) {
             AV_(nombre, { etapa: 'inicio', pag: 0, total: 1 });   // ⏳ avance en vivo (Avance.js)
             const rsI = procesarArchivoImagen(archivo, ctx, '', carpetas) || [];
+            try { VCH_comentario_(hoja, nombre, archivo); } catch (eC) { Logger.log('💬 Comentario: ' + eC.message); }
             AV_(nombre, { etapa: 'fin', pag: 1, total: 1, nuevos: rsI.filter(function (r) { return !r.duplicado; }).length, repetidos: rsI.filter(function (r) { return r.duplicado; }).length });
             procesados++;
           } else if (TIPOS_PDF.has(mime)) {
             const resultado = await procesarArchivoPDF(archivo, ctx, inicioEjecucion, LIMITE, '', carpetas);
+            try { VCH_comentario_(hoja, nombre, archivo); } catch (eC) { Logger.log('💬 Comentario: ' + eC.message); }   // también en las vueltas de un PDF largo
             if (resultado.seDetuvo) { tiempoExcedido = true; break; }
             procesados++;
           }
