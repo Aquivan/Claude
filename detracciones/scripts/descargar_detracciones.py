@@ -15,12 +15,10 @@ llega vacío y la hoja ya tenía depósitos de ese mes, se vuelve a consultar; s
 sigue vacío, NO se manda (se conservan los de la hoja) y la empresa queda «con
 error» para que la hoja la reintente más tarde.
 
-Cómo lo hace (vía DIRECTA, por defecto): entra con la clave SOL y pide el JSON de la
-Plataforma Única igual que lo hace la pantalla, pero SIN abrir un navegador (reutiliza
-la sesión y sus cookies); lee la ruta .../declapago/detracciones/t/consultar. Es la vía
-rápida y no necesita Chrome. El método ANTERIOR por navegador (clase Consulta) queda
-como RESERVA: no se usa solo; solo con METODO=navegador (a mano) o METODO=auto (respaldo
-automático si la directa se rompe). Solo LEE; no paga ni modifica nada.
+Cómo lo hace: entra con la clave SOL y pide el JSON de la Plataforma Única igual que lo
+hace la pantalla, pero SIN abrir un navegador (reutiliza la sesión y sus cookies); lee la
+ruta .../declapago/detracciones/t/consultar. Es rápida y no necesita Chrome. Solo LEE; no
+paga ni modifica nada.
 
 Las claves SOL llegan por variables de entorno (SUNAT_RUC, SUNAT_USUARIO,
 SUNAT_CLAVE) y nunca se imprimen.
@@ -36,20 +34,14 @@ import json
 import os
 import re
 import sys
-import subprocess
 import time
 import urllib.parse
 import urllib.request
-
-# Playwright (el navegador) ya NO se importa al inicio: solo se usa como RESPALDO y se carga
-# (e instala) bajo demanda, para que la vía directa no necesite navegador instalado.
 
 PLATAFORMA = "https://e-menu.sunat.gob.pe/cl-ti-itmenu2/MenuInternetPlataforma.htm?pestana=*&agrupacion=*"
 OPCION = "55.2.1.1.4"   # Consulta de Pago de Detracciones
 API = "/detracciones/t/consultar"
 DIAS = 30   # descarga automática y «lo nuevo»: los últimos 30 días por fecha de pago
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36")
 CUENTAS = {"1": "Convencional", "2": "Especial IVAP", "3": "Ley 30737"}
 TIPOS = {"pagosIndividuales": "Individual", "pagosMasivos": "Masivo"}
 COLS = ["empresa_ruc", "rol", "consulta", "tipo_cuenta", "num_cuenta", "fecha_pago", "periodo",
@@ -93,131 +85,26 @@ def fila(r, ruc, consulta, cuenta):
     }
 
 
-class Consulta:
-    """RESERVA (vía navegador): el método anterior, más lento y con instalación de Chrome. Ya NO se
-    usa por defecto —ahora manda ConsultaDirecta—; se conserva por si SUNAT cambiara la vía directa.
-    Se activa solo a mano con METODO=navegador (o METODO=auto como respaldo automático)."""
-
-    def __init__(self, pag, ruc, usuario, clave):
-        self.pag = pag
-        pag.goto(PLATAFORMA, wait_until="networkidle", timeout=90000)
-        pag.wait_for_timeout(1500)
-        if pag.locator("#txtRuc").count():
-            pag.fill("#txtRuc", ruc)
-            pag.fill("#txtUsuario", usuario)
-            pag.fill("#txtContrasena", clave)
-            pag.click("#btnAceptar")
-            pag.wait_for_load_state("networkidle", timeout=90000)
-        pag.wait_for_timeout(3000)
-        if "MenuInternetPlataforma" not in pag.url:
-            raise RuntimeError("No se pudo ingresar a SOL (¿clave o usuario?): " + pag.url.split("?")[0])
-        # Cuando SUNAT está lenta el menú carga a medias: se espera un poco más (y se recarga una vez) antes de rendirse.
-        opcion = r'"name":"55\.2\.1\.1\.4"'
-        for paso in range(12):
-            if re.search(opcion, pag.content()):
-                break
-            if paso == 6:
-                try:
-                    pag.reload(wait_until="networkidle", timeout=90000)
-                except Exception:
-                    pass
-            pag.wait_for_timeout(5000)
-        if not re.search(opcion, pag.content()):
-            raise RuntimeError("El menú de SUNAT SOL no mostró 'Consulta de Pago de Detracciones' (55.2.1.1.4). "
-                               "Casi siempre es SUNAT lenta o en mantenimiento (se reintenta más tarde); "
-                               "si se repite varios días, revise que el usuario SOL tenga esa opción.")
-        self.reabrir()
-        self.url_vista = False
-
-    def reabrir(self):
-        """Abre (o vuelve a abrir) el formulario de la consulta: después de ver una constancia la
-        página queda en la constancia y el botón Consultar ya no responde."""
-        pag = self.pag
-        pag.goto(f"{PLATAFORMA}&exe={OPCION}", wait_until="networkidle", timeout=90000)
-        self.fr = None
-        for _ in range(40):
-            self.fr = next((f for f in pag.frames if "plataformaunica" in f.url and f.locator("#btnConsultar").count()), None)
-            if self.fr:
-                return
-            pag.wait_for_timeout(1000)
-        raise RuntimeError("No abrió el formulario de Consulta de Pago de Detracciones")
-
-    def consultar(self, ini, fin, cuenta, tipo):
-        fr = self.fr
-        for intento in range(3):
-            try:
-                with self.pag.expect_response(lambda r: API in r.url, timeout=90000) as info:
-                    for sel, val in [("#fechaInicio", ini), ("#fechaFin", fin)]:
-                        fr.evaluate("([s, v]) => { const e = document.querySelector(s); e.removeAttribute('readonly');"
-                                    " e.value = v; e.dispatchEvent(new Event('change', {bubbles: true})); }", [sel, val])
-                    fr.select_option("#tipoCuenta", cuenta)
-                    fr.select_option("#tipoConsulta", tipo)
-                    fr.evaluate("() => { const e = document.querySelector('#periodo'); if (e && !e.disabled) e.value = ''; }")
-                    fr.click("#btnConsultar")
-                r = info.value
-                d = r.json()
-                if str(d.get("cod")) != "200":
-                    msg = str(d.get("msg") or d)[:200]
-                    if re.search(r"no se encontr", msg, re.I):
-                        return []
-                    raise RuntimeError(f"SUNAT respondió: {msg}")
-                return d.get("resultado") or []
-            except Exception as e:
-                print(f"   (reintento {intento + 1}: {str(e)[:150]})")
-                time.sleep(3 * (intento + 1))
-                try:
-                    self.reabrir()
-                    fr = self.fr
-                except Exception as e2:
-                    print(f"   (no se pudo reabrir: {str(e2)[:100]})")
-        raise RuntimeError(f"No se pudo consultar {ini}–{fin} cuenta {cuenta} {tipo}")
-
-    def constancia(self, numero, indice):
-        """Constancia de Depósito oficial (HTML de ~5 KB), igual que una persona: clic en el número
-        de constancia (la página pide obtenerconstancia) y luego el botón "Guardar" (descargarconstancia).
-        Debe llamarse justo después de consultar "Pagos individuales" (indice = posición en esa lista)."""
-        fr, pag = self.fr, self.pag
-        for intento in range(2):
-            try:
-                with pag.expect_response(lambda r: "obtenerconstancia" in r.url, timeout=30000) as inf:
-                    fr.evaluate("([n, i]) => constancia(n, i)", [str(numero), indice])
-                d = inf.value.json()
-                datos = (d.get("resultado") or {}).get("constancia") or {}
-                if str(d.get("cod")) != "200" or str(datos.get("numeroConstancia")) != str(numero):
-                    raise RuntimeError(f"SUNAT no abrió la constancia ({str(d.get('msg') or '')[:80]})")
-                with pag.expect_download(timeout=30000) as dl:
-                    fr.evaluate("() => guardarConstancia()")
-                with open(dl.value.path(), encoding="utf-8", errors="replace") as fh:
-                    html = fh.read()
-                if str(numero) in html:
-                    return html
-                raise RuntimeError("el archivo no trae el número de constancia")
-            except Exception as e:
-                print(f"     una constancia no se pudo bajar: {re.sub(chr(92) + 'd{6,}', '#', str(e))[:150]}")
-                pag.wait_for_timeout(2000 * (intento + 1))
-        return None
-
 class ConsultaDirecta:
-    """Mismo trabajo que Consulta, pero SIN navegador: reutiliza la sesión SOL (cookies) y pide el
-    JSON de la plataforma. Es la vía RÁPIDA; si algo falla al crearla, main() usa Consulta (navegador).
-    Misma interfaz: consultar(), reabrir(), constancia()."""
+    """Descarga SIN navegador: reutiliza la sesión SOL (cookies) y pide el JSON de la
+    Plataforma Única (ruta .../declapago/detracciones). Métodos: consultar(), reabrir(), constancia()."""
 
     def __init__(self, ruc, usuario, clave):
-        # Import perezoso de la sesión SOL compartida: si retenciones/scripts no está, cae al navegador.
+        # Import perezoso de la sesión SOL compartida (vive en retenciones/scripts).
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "retenciones", "scripts"))
         from descargar_cre import Sol  # noqa: E402
         self.sol = Sol()
         self.sol.login(ruc, usuario, clave)
         self.sol.entrar_plataforma(OPCION, ruc, usuario, clave)
         self.base = f"{self.sol.PLAT}/v1/recaudacion/tributaria/declapago/detracciones"
-        # Prueba corta: si la plataforma no responde bien, que main use el navegador.
+        # Prueba corta: si la plataforma no responde bien, se corta con error.
         st, _ = self.sol.pedir(f"{self.base}/t/obtenervaloresparametrosiniciales?_={int(time.time()*1000)}",
                                headers=self.sol.cab_plataforma(), intentos=2)
         if st != 200:
             raise RuntimeError(f"la plataforma no respondió la prueba (HTTP {st})")
 
     def reabrir(self):
-        return   # sin navegador no hace falta reabrir el formulario
+        return   # no hace falta reabrir ningún formulario
 
     def consultar(self, ini, fin, cuenta, tipo):
         q = urllib.parse.urlencode({"fechaInicio": ini, "fechaFin": fin, "tipoCuenta": cuenta,
@@ -249,19 +136,6 @@ class ConsultaDirecta:
         except Exception as e:   # noqa: BLE001
             print(f"     una constancia no se pudo bajar (directo): {re.sub(chr(92) + 'd{6,}', '#', str(e))[:150]}")
         return None
-
-
-def cargar_navegador():
-    """Carga Playwright (lo instala si falta) solo cuando hace falta el RESPALDO por navegador."""
-    try:
-        from playwright.sync_api import sync_playwright
-        return sync_playwright
-    except Exception:
-        print("  (instalando el navegador de respaldo, una sola vez…)")
-        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "playwright==1.47.0"], check=True)
-        subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], check=True)
-        from playwright.sync_api import sync_playwright
-        return sync_playwright
 
 
 def enviar(destino, llave, datos, intentos=3):
@@ -296,7 +170,7 @@ def nombre_empresa(ruc):
 
 
 def procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados):
-    """Recorre los meses con el motor 'c' (directo o navegador, misma interfaz) y manda a la hoja."""
+    """Recorre los meses con el motor directo 'c' y manda a la hoja."""
     total, fallidas = 0, 0
     for anio, mes in meses(desde, hasta):
         ult = calendar.monthrange(anio, mes)[1]
@@ -384,9 +258,6 @@ def main():
     ap.add_argument("--ivap", action="store_true", help="consultar también la cuenta especial IVAP")
     ap.add_argument("--constancias", action="store_true",
                     help="bajar también la Constancia de Depósito de cada detracción (solo las que la hoja aún no tiene)")
-    ap.add_argument("--metodo", default="", choices=["", "auto", "directo", "navegador"],
-                    help="directo (por defecto; sin navegador) · navegador (RESERVA, solo a mano) · "
-                         "auto (directo con respaldo automático al navegador si la directa se rompe)")
     a = ap.parse_args()
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     if not (ruc and usuario and clave):
@@ -412,46 +283,14 @@ def main():
           + f" · cuentas: {', '.join(CUENTAS[c] for c in cuentas)}")
 
     fallidos, conservados = [], []
-    # Por defecto SOLO la vía directa. El navegador es RESERVA: no se activa solo; solo con
-    # METODO=navegador (a mano) o, si alguien lo pide, METODO=auto (directo con respaldo automático).
-    metodo = (os.environ.get("METODO") or a.metodo or "directo").lower()
     t0 = time.time()
-    metodo_real = ""
     try:
         hoja = enviar(destino, llave, {"accion": "estado", "ruc": ruc, "desde": inicio.isoformat() if inicio else ""})
         en_hoja, ya = hoja.get("meses") or {}, set(str(x) for x in hoja.get("constancias") or [])
-        # 1) Vía DIRECTA (sin navegador). Si no se puede crear, cae al navegador (salvo --metodo directo).
-        c = None
-        if metodo in ("auto", "directo"):
-            try:
-                c = ConsultaDirecta(ruc, usuario, clave)
-                metodo_real = "directo"
-            except Exception as e:   # noqa: BLE001
-                if metodo == "directo":
-                    raise
-                print("aviso: la vía directa no está disponible, uso el navegador de respaldo "
-                      f"({re.sub(chr(92) + 'd{6,}', '#', re.sub(r'https?://\\S+', '<sunat>', str(e)))[:160]})")
-                c = None
-        if c is not None:
-            print("Método: vía DIRECTA (sin navegador, más rápida)")
-            procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados)
-        else:
-            # 2) NAVEGADOR (RESERVA): el método anterior, guardado por si SUNAT cambia la vía directa.
-            #    No se usa solo; llega aquí solo con METODO=navegador (a mano) o METODO=auto si la directa falló.
-            metodo_real = "navegador"
-            print("Método: NAVEGADOR (reserva)")
-            sync_playwright = cargar_navegador()
-            with sync_playwright() as p:
-                nav = p.chromium.launch()
-                ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA)
-                pag = ctx.new_page()
-                try:
-                    c = Consulta(pag, ruc, usuario, clave)
-                    procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados)
-                finally:
-                    ctx.close()
-                    nav.close()
-        print(f"⏱️ Vía {metodo_real} · {time.time() - t0:.0f} s en total")
+        # Vía DIRECTA (sin navegador): reutiliza la sesión SOL y pide el JSON de la plataforma.
+        c = ConsultaDirecta(ruc, usuario, clave)
+        procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados)
+        print(f"⏱️ {time.time() - t0:.0f} s en total")
     except Exception as e:   # noqa: BLE001
         msg = re.sub(r"https?://\S+", "<hoja>", str(e))[:200]
         print(f"ERROR: {msg}")

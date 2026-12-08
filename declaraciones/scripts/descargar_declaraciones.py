@@ -11,12 +11,10 @@ NADA se guarda en GitHub (el repositorio es público): cada constancia se manda 
 «Declaraciones · Grupo» (su aplicación web), con una llave de un solo uso que la hoja crea al pedir la
 descarga. El registro solo dice cuántas hay; nunca muestra montos, números de orden ni claves.
 
-Cómo lo hace (vía DIRECTA, por defecto): entra con la clave SOL y pide el JSON de la Plataforma Única
-igual que la pantalla, pero SIN navegador (reutiliza la sesión y sus cookies): la lista en
-/factoriaConsulta, los datos en /factoriaConstanciaFormulario y /factoriaDetalleFormulario, y los PDF
-(constancia y detalle) en .../visorconstancia/factoriaGenerarReporteConstancia. Es la vía rápida y no
-necesita Chrome. El método ANTERIOR por navegador (clase Consulta) queda como RESERVA: no se usa solo;
-solo con METODO=navegador (a mano) o METODO=auto (respaldo automático si la directa se rompe). Solo LEE.
+Cómo lo hace: entra con la clave SOL y pide el JSON de la Plataforma Única igual que la pantalla, pero
+SIN navegador (reutiliza la sesión y sus cookies): la lista en /factoriaConsulta, los datos en
+/factoriaConstanciaFormulario y /factoriaDetalleFormulario, y los PDF (constancia y detalle) en
+.../visorconstancia/factoriaGenerarReporteConstancia. Es rápida y no necesita Chrome. Solo LEE.
 
 Variables: SUNAT_RUC, SUNAT_USUARIO, SUNAT_CLAVE (nunca se imprimen), DESTINO (URL de la hoja) y
 LLAVE (llave de un solo uso).
@@ -31,21 +29,15 @@ import datetime as dt
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 import urllib.parse
 import urllib.request
 
-# Playwright (el navegador) ya NO se importa al inicio: solo se usa como RESPALDO y se carga
-# (e instala) bajo demanda, para que la vía directa no necesite navegador instalado.
-
 PLATAFORMA = "https://e-menu.sunat.gob.pe/cl-ti-itmenu2/MenuInternetPlataforma.htm?pestana=*&agrupacion=*"
 OPCION = "55.2.1.1.1"   # Consulta de Declaraciones y Pagos
 # Formularios que se piden en la consulta directa (la pantalla manda "Todos"); luego main() filtra.
 FORMULARIOS = "0601,0621,0626,0648,1662,detr"
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36")
 CAMPOS_LISTA = ["codFor", "desFor", "numOrd", "perTri", "strPerTri", "strFecPres", "mtoPag", "nomEntFin",
                 "numOpebco", "descMedpag", "descTipoDecla", "medioPres", "tipoForm", "numOrdOri", "semFor"]
 
@@ -101,197 +93,12 @@ def enviar(destino, llave, datos, intentos=3):
     raise RuntimeError(f"No se pudo mandar a la hoja: {str(ultimo)[:200]}")
 
 
-class Consulta:
-    """RESERVA (vía navegador): el método anterior, más lento y con instalación de Chrome. Ya NO se
-    usa por defecto —ahora manda ConsultaDirecta—; se conserva por si SUNAT cambiara la vía directa.
-    Se activa solo a mano con METODO=navegador (o METODO=auto como respaldo automático)."""
-
-    def __init__(self, pag, ruc, usuario, clave):
-        self.pag = pag
-        self.json = {}
-        pag.context.on("response", self._respuesta)
-        try:
-            pag.goto(PLATAFORMA, wait_until="networkidle", timeout=90000)
-        except Exception as e:
-            raise SunatLenta(f"SUNAT SOL no cargó ({str(e)[:80]})")
-        pag.wait_for_timeout(1500)
-        if pag.locator("#txtRuc").count():
-            pag.fill("#txtRuc", ruc)
-            pag.fill("#txtUsuario", usuario)
-            pag.fill("#txtContrasena", clave)
-            pag.click("#btnAceptar")
-            pag.wait_for_load_state("networkidle", timeout=90000)
-        pag.wait_for_timeout(3000)
-        if "MenuInternetPlataforma" not in pag.url:
-            raise RuntimeError("No se pudo ingresar a SOL (¿clave o usuario?): " + pag.url.split("?")[0])
-        for paso in range(12):
-            if re.search(r'"name":"55\.2\.1\.1\.1"', pag.content()):
-                break
-            if paso == 6:
-                try:
-                    pag.reload(wait_until="networkidle", timeout=90000)
-                except Exception:
-                    pass
-            pag.wait_for_timeout(5000)
-        else:
-            raise SunatLenta("El menú de SUNAT SOL no mostró 'Consulta de Declaraciones y Pagos' (55.2.1.1.1).")
-        pag.goto(f"{PLATAFORMA}&exe={OPCION}", wait_until="networkidle", timeout=90000)
-        self.fr = None
-        for _ in range(40):
-            self.fr = next((f for f in pag.frames if "consultaDeclaracionInternet" in f.url
-                            and f.locator("select#periodo_tributario_1").count()), None)
-            if self.fr:
-                break
-            pag.wait_for_timeout(1000)
-        if not self.fr:
-            raise SunatLenta("No abrió el formulario de Consulta de Declaraciones y Pagos")
-        pag.wait_for_timeout(2000)
-
-    def _respuesta(self, r):
-        for clave in ("factoriaConstanciaFormulario", "factoriaDetalleFormulario"):
-            if f"/{clave}/" in r.url:
-                try:
-                    self.json[(clave, r.url.rstrip("/").split("/")[-1])] = r.json()
-                except Exception:
-                    pass
-
-    def buscar(self, anio, mes_ini, mes_fin):
-        fr = self.fr
-        # La página carga la lista de años después: sin ella, «Buscar» no hace nada (pasó el 06/11/2026).
-        for _ in range(60):
-            if fr.evaluate("(a) => [...document.querySelectorAll('select option')].some(o => o.value === 'number:' + a)", anio):
-                break
-            self.pag.wait_for_timeout(1000)
-        else:
-            raise SunatLenta("La consulta de SUNAT no cargó la lista de años")
-        self.pag.wait_for_timeout(1500)
-        for intento in range(2):
-            try:
-                return self._buscar(anio, mes_ini, mes_fin)
-            except SunatLenta:
-                raise
-            except Exception as e:   # noqa: BLE001
-                if intento:
-                    msg = fr.evaluate("() => [...document.querySelectorAll('.alert,.modal-body,.text-danger,.help-block')].filter(e => e.offsetParent !== null).map(e => e.innerText).join(' / ')")
-                    raise SunatLenta("SUNAT no respondió la búsqueda" + (": " + re.sub(r"\d{5,}", "…", msg)[:150] if msg else ""))
-                self.pag.wait_for_timeout(5000)
-
-    def _buscar(self, anio, mes_ini, mes_fin):
-        fr = self.fr
-        fr.select_option("#numFormulario", ["Todos"])
-        fr.evaluate("""([mi, mf, anio]) => {
-            const sel = [...document.querySelectorAll('select')];
-            const fija = (s, v) => { s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); };
-            for (const [id, m] of [['periodo_tributario_1', mi], ['periodo_tributario_2', mf]]) {
-              const e = document.getElementById(id); fija(e, m);
-              const y = sel[sel.indexOf(e) + 1]; if (y) fija(y, 'number:' + anio);
-            } }""", [mes_ini, mes_fin, anio])
-        with self.pag.expect_response(lambda r: "/factoriaConsulta/" in r.url, timeout=60000) as info:
-            fr.evaluate("() => { const b = [...document.querySelectorAll('button')].find(b => /Buscar/.test(b.innerText) && b.offsetParent !== null); b.click(); }")
-        r = info.value
-        if r.status >= 500:
-            raise SunatLenta(f"SUNAT respondió HTTP {r.status} a la consulta")
-        datos = r.json() if r.status == 200 else []
-        self.pag.wait_for_timeout(2500)
-        return datos if isinstance(datos, list) else []
-
-    def detalle(self, num):
-        """PDF oficial «Detalle de la declaración» (todas las casillas). SUNAT lo da para el 621 y el 626
-        presentados por Declara Fácil / formulario virtual; si no lo tiene, devuelve b'' (no es error)."""
-        fr, pag = self.fr, self.pag
-        abierto = fr.evaluate("""(num) => {
-            if (!window.angular) return '';
-            const links = [...document.querySelectorAll("a[ng-click^='mostrarConstancia']")];
-            let s = null, c = null;
-            for (const a of links) { const x = angular.element(a).scope(); if (x && x.constancia && String(x.constancia.numOrd) === num) { s = x; c = x.constancia; break; } }
-            if (!s && links[0]) {
-              s = angular.element(links[0]).scope();
-              for (let y = s; y && !c; y = y.$parent) for (const k of Object.keys(y)) {
-                const v = y[k]; if (Array.isArray(v) && v.length && v[0] && v[0].numOrd !== undefined) { c = v.find(z => String(z.numOrd) === num) || null; if (c) break; }
-              }
-            }
-            if (!s || !c || !s.mostrarDetalle) return '';
-            s.$apply(() => s.mostrarDetalle(c));
-            return 'ok';
-        }""", num)
-        if not abierto:
-            return b""
-        boton = fr.locator("[ng-click='guardarDeclaracion()']:visible").first
-        try:
-            boton.wait_for(timeout=30000)
-        except Exception:
-            return b""
-        pag.wait_for_timeout(3000)   # que termine de cargar las casillas (ecmCasillas)
-        pdf = b""
-        try:
-            with pag.expect_download(timeout=60000) as d:
-                boton.click(timeout=15000)
-            pdf = open(d.value.path(), "rb").read()
-        except Exception:
-            pdf = b""
-        try:
-            fr.evaluate("() => { document.querySelectorAll(\"[ng-click='closeModal()']\").forEach(b => { if (b.offsetParent !== null) b.click(); }); }")
-        except Exception:
-            pass
-        pag.wait_for_timeout(1200)
-        return pdf if pdf.startswith(b"%PDF") else b""
-
-    def constancia(self, num):
-        """Abre la constancia de un N° de orden (en la tabla, o por la página si no está a la vista) y baja su PDF."""
-        fr, pag = self.fr, self.pag
-        for k in list(self.json):
-            if k[1] == num:
-                self.json.pop(k)
-        hecho = fr.evaluate("""(num) => {
-            const links = [...document.querySelectorAll("a[ng-click^='mostrarConstancia']")];
-            for (const a of links) {
-              const s = window.angular && angular.element(a).scope();
-              if (s && s.constancia && String(s.constancia.numOrd) === num) { a.click(); return 'fila'; }
-            }
-            // No está en la página visible de la tabla: se abre con la misma función de la página.
-            const a = links[0]; if (!a || !window.angular) return '';
-            const s = angular.element(a).scope();
-            let lista = null;
-            for (let x = s; x && !lista; x = x.$parent) {
-              for (const k of Object.keys(x)) {
-                const v = x[k];
-                if (Array.isArray(v) && v.length && v[0] && v[0].numOrd !== undefined && v.some(c => String(c.numOrd) === num)) { lista = v; break; }
-              }
-            }
-            const c = lista && lista.find(c => String(c.numOrd) === num);
-            if (!c) return '';
-            s.$apply(() => s.mostrarConstancia(c));
-            return 'pagina';
-        }""", num)
-        if not hecho:
-            raise RuntimeError("no se encontró la fila en la tabla")
-        for _ in range(60):
-            if ("factoriaConstanciaFormulario", num) in self.json and ("factoriaDetalleFormulario", num) in self.json:
-                break
-            pag.wait_for_timeout(500)
-        pag.wait_for_timeout(1500)
-        with pag.expect_download(timeout=90000) as d:
-            fr.locator("[ng-click='exportarConstancia()']:visible").first.click(timeout=15000)
-        ruta = d.value.path()
-        pdf = open(ruta, "rb").read()
-        try:
-            fr.evaluate("() => { const b = [...document.querySelectorAll(\"[ng-click='closeModal()']\")].find(e => e.offsetParent !== null); if (b) b.click(); }")
-        except Exception:
-            pass
-        pag.wait_for_timeout(1200)
-        if not pdf.startswith(b"%PDF"):
-            raise RuntimeError("SUNAT no devolvió un PDF")
-        return (pdf, self.json.get(("factoriaConstanciaFormulario", num)) or {},
-                self.json.get(("factoriaDetalleFormulario", num)) or {})
-
-
 class ConsultaDirecta:
-    """Mismo trabajo que Consulta, pero SIN navegador: reutiliza la sesión SOL (cookies) y pide el
-    JSON de la Plataforma Única. Es la vía RÁPIDA; si algo falla al crearla, main() usa Consulta
-    (navegador). Misma interfaz: buscar(), constancia(), detalle()."""
+    """Descarga SIN navegador: reutiliza la sesión SOL (cookies) y pide el JSON de la
+    Plataforma Única. Métodos: buscar(), constancia(), detalle()."""
 
     def __init__(self, ruc, usuario, clave):
-        # Import perezoso de la sesión SOL compartida: si retenciones/scripts no está, cae al navegador.
+        # Import perezoso de la sesión SOL compartida (vive en retenciones/scripts).
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "retenciones", "scripts"))
         from descargar_cre import Sol  # noqa: E402
         self.sol = Sol()
@@ -300,7 +107,7 @@ class ConsultaDirecta:
         self.base = f"{self.sol.PLAT}/v1/recaudacion/tributaria/consultadeclaracion/t/internet/declaracion"
         self.pdf = f"{self.sol.PLAT}/v1/recaudacion/tributaria/consulta/t/visorconstancia/factoriaGenerarReporteConstancia"
         self._it = {}   # numOrd -> item del listado (para sacar ecmFormulario / ecmCasillas)
-        # Prueba corta: pedir la consulta del mes actual. Si la plataforma no responde bien, main usa navegador.
+        # Prueba corta: pedir la consulta del mes actual. Si la plataforma no responde bien, se corta con error.
         hoy = dt.date.today()
         st, _ = self.sol.pedir(self._url_consulta(str(hoy.year), f"{hoy.month:02d}", str(hoy.year), f"{hoy.month:02d}"),
                                headers=self.sol.cab_plataforma(), intentos=2)
@@ -353,7 +160,7 @@ class ConsultaDirecta:
 
     def detalle(self, num):
         """PDF «Detalle de la declaración» (todas las casillas): mismo endpoint, con ecmCasillas.
-        Si SUNAT no lo tiene, devuelve b'' (no es error), igual que en el navegador."""
+        Si SUNAT no lo tiene, devuelve b'' (no es error)."""
         it = self._it.get(str(num)) or {}
         ecm = str(it.get("ecmCasillas") or "")
         if not ecm:
@@ -365,21 +172,8 @@ class ConsultaDirecta:
         return pdf if pdf.startswith(b"%PDF") else b""
 
 
-def cargar_navegador():
-    """Carga Playwright (lo instala si falta) solo cuando hace falta el RESPALDO por navegador."""
-    try:
-        from playwright.sync_api import sync_playwright
-        return sync_playwright
-    except Exception:
-        print("  (instalando el navegador de respaldo, una sola vez…)")
-        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "playwright==1.47.0"], check=True)
-        subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], check=True)
-        from playwright.sync_api import sync_playwright
-        return sync_playwright
-
-
 def procesar(c, a, ruc, destino, llave, desde, hasta, forms):
-    """Recorre los periodos con el motor 'c' (directo o navegador, misma interfaz) y manda a la hoja.
+    """Recorre los periodos con el motor directo 'c' y manda a la hoja.
     Devuelve (bien, mal, total). Puede lanzar SunatLenta."""
     lista = []
     for anio, mi, mf in tramos(desde, hasta):
@@ -435,9 +229,6 @@ def main():
     ap.add_argument("--hasta", default="")
     ap.add_argument("--formularios", default="0621,0601,0626")
     ap.add_argument("--rehacer", action="store_true", help="volver a bajar también las que la hoja ya tiene")
-    ap.add_argument("--metodo", default="", choices=["", "auto", "directo", "navegador"],
-                    help="directo (por defecto; sin navegador) · navegador (RESERVA, solo a mano) · "
-                         "auto (directo con respaldo automático al navegador si la directa se rompe)")
     a = ap.parse_args()
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     destino, llave = os.environ.get("DESTINO", ""), os.environ.get("LLAVE", "")
@@ -453,46 +244,14 @@ def main():
     forms = {f.strip().zfill(4) for f in a.formularios.split(",") if f.strip()}
     print(f"Empresa {ruc[:2]}…{ruc[-3:]} · periodos {desde}–{hasta} · formularios {', '.join(sorted(forms))}")
 
-    # Por defecto SOLO la vía directa. El navegador es RESERVA: no se activa solo; solo con
-    # METODO=navegador (a mano) o, si alguien lo pide, METODO=auto (directo con respaldo automático).
-    metodo = (os.environ.get("METODO") or a.metodo or "directo").lower()
     t0 = time.time()
-    metodo_real = ""
     try:
-        # 1) Vía DIRECTA (sin navegador). Si no se puede crear, cae al navegador (salvo --metodo directo).
-        c = None
-        if metodo in ("auto", "directo"):
-            try:
-                c = ConsultaDirecta(ruc, usuario, clave)
-                metodo_real = "directo"
-            except Exception as e:   # noqa: BLE001
-                if metodo == "directo":
-                    raise
-                print("aviso: la vía directa no está disponible, uso el navegador de respaldo "
-                      f"({re.sub(chr(92) + 'd{5,}', '…', re.sub(r'https?://\\S+', '<sunat>', str(e)))[:160]})")
-                c = None
-        if c is not None:
-            print("Método: vía DIRECTA (sin navegador, más rápida)")
-            bien, mal, total = procesar(c, a, ruc, destino, llave, desde, hasta, forms)
-        else:
-            # 2) NAVEGADOR (RESERVA): el método anterior, guardado por si SUNAT cambia la vía directa.
-            #    No se usa solo; llega aquí solo con METODO=navegador (a mano) o METODO=auto si la directa falló.
-            metodo_real = "navegador"
-            print("Método: NAVEGADOR (reserva)")
-            sync_playwright = cargar_navegador()
-            with sync_playwright() as p:
-                nav = p.chromium.launch()
-                ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA, accept_downloads=True)
-                pag = ctx.new_page()
-                try:
-                    c = Consulta(pag, ruc, usuario, clave)
-                    bien, mal, total = procesar(c, a, ruc, destino, llave, desde, hasta, forms)
-                finally:
-                    ctx.close()
-                    nav.close()
+        # Vía DIRECTA (sin navegador): reutiliza la sesión SOL y pide el JSON de la plataforma.
+        c = ConsultaDirecta(ruc, usuario, clave)
+        bien, mal, total = procesar(c, a, ruc, destino, llave, desde, hasta, forms)
         enviar(destino, llave, {"accion": "fin", "ruc": ruc, "bien": bien, "mal": mal, "total": total})
         print(f"Listo: {bien} constancia(s) nuevas en la hoja" + (f", {mal} con error" if mal else "") + ".")
-        print(f"⏱️ Vía {metodo_real} · {time.time() - t0:.0f} s en total")
+        print(f"⏱️ {time.time() - t0:.0f} s en total")
         if mal:
             sys.exit(1)
     except SunatLenta as e:
