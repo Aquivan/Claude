@@ -226,14 +226,18 @@ function TG_avisoNotificaciones_(c, V, cfg) {
   var lineas = nuevas.slice(0, 10).map(function (f, i) {
     var pdf = jP >= 0 ? TG_idDrive_(String(f[jP]).split(' ')[0]) : '';
     var txt = TG_asunto_(f[jA], f[jT], f[jN]);
-    items.push({ n: i + 1, empresa: String(f[jE] || ''), asunto: String(txt || ''), doc: f[jN] && String(f[jA]).indexOf(String(f[jN])) === -1 ? String(f[jN]) : '',
-      pub: TG_fecha_(aFecha_(f[jF]) || f[jF]), efecto: jS >= 0 && f[jS] ? TG_fecha_(aFecha_(f[jS]) || f[jS]) : '', pdf: pdf });
+    var tipo = jT >= 0 ? String(f[jT] || '').trim() : '';   // 🏷️ Orden de Pago, Resolución Coactiva, Embargo…
+    if (tipo === 'Otro') tipo = '';
+    // ⚠️ Importante que SÍ trae adjunto pero cuyo PDF no se pudo bajar: el descargador deja el motivo en «Rutas» con un ⚠️.
+    var pdfFallo = !pdf && jRu >= 0 && /^\s*⚠️/.test(String(f[jRu] || ''));
+    items.push({ n: i + 1, empresa: String(f[jE] || ''), tipo: tipo, asunto: String(txt || ''), doc: f[jN] && String(f[jA]).indexOf(String(f[jN])) === -1 ? String(f[jN]) : '',
+      pub: TG_fecha_(aFecha_(f[jF]) || f[jF]), efecto: jS >= 0 && f[jS] ? TG_fecha_(aFecha_(f[jS]) || f[jS]) : '', pdf: pdf, pdfFallo: pdfFallo });
     if (pdf) {
       fila.push({ text: '👁 ' + (i + 1), url: TG_urlVer_(pdf) }, { text: '📥 ' + (i + 1), callback_data: 'f:' + pdf });
       if (fila.length === 4) { botones.push(fila); fila = []; }
     }
-    return (i + 1) + '. <b>' + TG_esc_(f[jE]) + '</b> · ' + TG_esc_(txt) + (items[i].doc ? ' <i>(N° ' + TG_esc_(f[jN]) + ')</i>' : '') +
-      '\n   publicada ' + items[i].pub + (items[i].efecto ? ' · surte efecto ' + items[i].efecto : '');
+    return (i + 1) + '. <b>' + TG_esc_(f[jE]) + '</b> · ' + (tipo ? '🏷️ <b>' + TG_esc_(tipo) + '</b> · ' : '') + TG_esc_(txt) + (items[i].doc ? ' <i>(N° ' + TG_esc_(f[jN]) + ')</i>' : '') +
+      '\n   publicada ' + items[i].pub + (items[i].efecto ? ' · surte efecto ' + items[i].efecto : '') + (pdfFallo ? '\n   ⚠️ <i>no pude bajar el PDF; ábrala en SUNAT</i>' : '');
   });
   if (fila.length) botones.push(fila);
   botones.push([{ text: '💬 ¿Qué debo hacer con esto?', callback_data: 'k:' + TG_guardarBoton_({ t: 'sug', texto: 'Explícame las notificaciones SUNAT nuevas de hoy: qué son, qué plazo tienen y qué debo hacer con cada una.' }, 86400) }]);
@@ -253,8 +257,8 @@ function TG_avisoNotificaciones_(c, V, cfg) {
 function TG_notifWhatsApp_(titulo, items, total) {
   var conPdf = items.filter(function (x) { return x.pdf; });
   var texto = '📬 *' + titulo + '*\n\n' + items.map(function (x) {
-    return x.n + '. *' + x.empresa + '* · ' + x.asunto + (x.doc ? ' _(N° ' + x.doc + ')_' : '') + '\n   publicada ' + x.pub + (x.efecto ? ' · surte efecto ' + x.efecto : '') +
-      (x.pdf ? '\n   👁 Ver: ' + TG_urlVer_(x.pdf) : '');
+    return x.n + '. *' + x.empresa + '* · ' + (x.tipo ? '🏷️ *' + x.tipo + '* · ' : '') + x.asunto + (x.doc ? ' _(N° ' + x.doc + ')_' : '') + '\n   publicada ' + x.pub + (x.efecto ? ' · surte efecto ' + x.efecto : '') +
+      (x.pdf ? '\n   👁 Ver: ' + TG_urlVer_(x.pdf) : (x.pdfFallo ? '\n   ⚠️ no pude bajar el PDF; ábrala en SUNAT' : ''));
   }).join('\n') + (total > items.length ? '\n_… y ' + (total - items.length) + ' más (pregúnteme «notificaciones»)_' : '');
   if (!conPdf.length) { TGC_wa_({ tipo: 'texto', texto: texto }); return; }
   // Se guarda 7 días en las propiedades (la caché de los botones dura solo 6 horas y el aviso puede tocarse al día siguiente).

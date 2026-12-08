@@ -26,6 +26,10 @@ on:
         description: "Probar la vía directa del Buzón hallada en la app Emprender (solo la lista, no abre notificaciones)"
         type: boolean
         default: false
+      tipos:
+        description: "Confirmar por clase cómo vienen los adjuntos (constancia vs documento). Solo abre notificaciones YA leídas"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +59,9 @@ jobs:
           API: ${{ inputs.api }}
           AMPLIO: ${{ inputs.amplio }}
           BUZONAPI: ${{ inputs.buzonapi }}
+          TIPOS: ${{ inputs.tipos }}
         run: |
+          if [ "$TIPOS" = "true" ]; then python -u notificaciones/scripts/sondeo_tipos.py; exit; fi
           if [ "$BUZONAPI" = "true" ]; then python -u notificaciones/scripts/sondeo_buzon_api.py; exit; fi
           if [ "$API" = "true" ] && [ "$AMPLIO" = "true" ]; then python -u notificaciones/scripts/sondeo_api2.py; exit; fi
           if [ "$API" = "true" ]; then python notificaciones/scripts/sondeo_api.py; exit; fi
