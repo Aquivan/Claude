@@ -47,8 +47,12 @@ def rango_mes(periodo):
 
 
 def _buscar_idcache(texto):
-    """Encuentra el idCache (JWT eyJ...) en una respuesta del menú, si viene."""
-    m = re.search(r'idCache["\']?\s*[:=]\s*["\']?(eyJ[A-Za-z0-9_.\-]+)', texto)
+    """Encuentra el idCache (JWT eyJ...) que el menú guarda en su variable global
+    (idCache = "eyJ...") — el mismo que logoutAndLoad añade al execute."""
+    m = re.search(r'\bidCache\s*=\s*["\'](eyJ[A-Za-z0-9_.\-]+)["\']', texto)   # asignación JS (global)
+    if m:
+        return m.group(1)
+    m = re.search(r'idCache["\']?\s*[:=]\s*["\']?(eyJ[A-Za-z0-9_.\-]+)', texto)   # por si viene como campo
     if m:
         return m.group(1)
     m = re.search(r'(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,})', texto)
@@ -115,7 +119,8 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
     idc = _buscar_idcache(t_menu) or _buscar_idcache(t_prev) or _buscar_idcache(t_act)
     if verbose:
         print(f"   cookies en sesión: {sorted({c.name for c in sol.jar})[:24]}")
-    url_exe = f"{MENU2}?action=execute&code={OPCION}" + (f"&idCache={idc}" if idc else "")
+    # El execute que redirige a servletAcceso lleva idCache Y el selector de servidor &s=ww1
+    url_exe = f"{MENU2}?action=execute&code={OPCION}" + (f"&idCache={idc}" if idc else "") + "&s=ww1"
     loc = sol.ubicacion(url_exe)
     if verbose:
         print(f"   execute(idCache={'sí' if idc else 'no'}) → Location: {re.sub(r'idCache=[^&]+', 'idCache=<JWT>', (loc or '(ninguna)'))[:160]}")
