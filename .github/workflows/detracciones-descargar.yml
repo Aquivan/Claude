@@ -130,6 +130,7 @@ jobs:
         with:
           sparse-checkout: |
             detracciones/scripts
+            retenciones/scripts
             scripts/por_empresa.py
             empresas.json
           sparse-checkout-cone-mode: false
@@ -180,6 +181,7 @@ jobs:
         with:
           sparse-checkout: |
             detracciones/scripts
+            retenciones/scripts
             scripts/por_empresa.py
             empresas.json
           sparse-checkout-cone-mode: false

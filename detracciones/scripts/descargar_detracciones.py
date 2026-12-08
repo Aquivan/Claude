@@ -36,6 +36,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -189,6 +190,60 @@ class Consulta:
                 pag.wait_for_timeout(2000 * (intento + 1))
         return None
 
+class ConsultaDirecta:
+    """Mismo trabajo que Consulta, pero SIN navegador: reutiliza la sesión SOL (cookies) y pide el
+    JSON de la plataforma. Es la vía RÁPIDA; si algo falla al crearla, main() usa Consulta (navegador).
+    Misma interfaz: consultar(), reabrir(), constancia()."""
+
+    def __init__(self, ruc, usuario, clave):
+        # Import perezoso de la sesión SOL compartida: si retenciones/scripts no está, cae al navegador.
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "retenciones", "scripts"))
+        from descargar_cre import Sol  # noqa: E402
+        self.sol = Sol()
+        self.sol.login(ruc, usuario, clave)
+        self.sol.entrar_plataforma(OPCION, ruc, usuario, clave)
+        self.base = f"{self.sol.PLAT}/v1/recaudacion/tributaria/declapago/detracciones"
+        # Prueba corta: si la plataforma no responde bien, que main use el navegador.
+        st, _ = self.sol.pedir(f"{self.base}/t/obtenervaloresparametrosiniciales?_={int(time.time()*1000)}",
+                               headers=self.sol.cab_plataforma(), intentos=2)
+        if st != 200:
+            raise RuntimeError(f"la plataforma no respondió la prueba (HTTP {st})")
+
+    def reabrir(self):
+        return   # sin navegador no hace falta reabrir el formulario
+
+    def consultar(self, ini, fin, cuenta, tipo):
+        q = urllib.parse.urlencode({"fechaInicio": ini, "fechaFin": fin, "tipoCuenta": cuenta,
+                                    "tipoConsulta": tipo, "periodo": "", "_": str(int(time.time() * 1000))})
+        st, t = self.sol.pedir(f"{self.base}/t/consultar?{q}", headers=self.sol.cab_plataforma(), intentos=3)
+        d = json.loads(t)
+        if str(d.get("cod")) != "200":
+            msg = str(d.get("msg") or d)[:200]
+            if re.search(r"no se encontr", msg, re.I):
+                return []
+            raise RuntimeError(f"SUNAT respondió: {msg}")
+        return d.get("resultado") or []
+
+    def constancia(self, numero, indice):
+        """Constancia de Depósito oficial (HTML), por la vía directa:
+        GET .../e/obtenerconstancia (valida) y POST .../t/descargarconstancia (baja el HTML)."""
+        try:
+            st, t = self.sol.pedir(f"{self.base}/e/obtenerconstancia?indice={indice}&numeroConstancia={numero}"
+                                   f"&_={int(time.time()*1000)}", headers=self.sol.cab_plataforma(), intentos=2)
+            d = json.loads(t)
+            datos = (d.get("resultado") or {}).get("constancia") or {}
+            if str(d.get("cod")) != "200" or str(datos.get("numeroConstancia")) != str(numero):
+                return None
+            cuerpo = json.dumps(datos, ensure_ascii=False).encode("utf-8")
+            _, html = self.sol.pedir(f"{self.base}/t/descargarconstancia?numeroConstancia={numero}",
+                                     datos=cuerpo, headers=self.sol.cab_plataforma(), intentos=2)
+            if str(numero) in (html or ""):
+                return html
+        except Exception as e:   # noqa: BLE001
+            print(f"     una constancia no se pudo bajar (directo): {re.sub(chr(92) + 'd{6,}', '#', str(e))[:150]}")
+        return None
+
+
 def enviar(destino, llave, datos, intentos=3):
     """Manda a la hoja (aplicación web de Apps Script) y devuelve su respuesta JSON. DESTINO=prueba: no manda nada."""
     if destino == "prueba":
@@ -220,6 +275,88 @@ def nombre_empresa(ruc):
     return ruc
 
 
+def procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados):
+    """Recorre los meses con el motor 'c' (directo o navegador, misma interfaz) y manda a la hoja."""
+    total, fallidas = 0, 0
+    for anio, mes in meses(desde, hasta):
+        ult = calendar.monthrange(anio, mes)[1]
+        fin_d = min(dt.date(anio, mes, ult), hoy)
+        if fin_d < dt.date(anio, mes, 1):
+            continue
+        ini_d = max(dt.date(anio, mes, 1), inicio) if inicio else dt.date(anio, mes, 1)
+        parcial = ini_d.day > 1   # mes empezado a la mitad: en la hoja solo se reemplaza desde ese día
+        ini, fin = ini_d.strftime("%d/%m/%Y"), fin_d.strftime("%d/%m/%Y")
+        clave_mes = f"{anio}{mes:02d}"
+        antes = int(en_hoja.get(clave_mes) or 0)
+
+        def consultar_mes():
+            filas, crudos = {}, []
+            for cuenta in cuentas:
+                for tipo, nombre in TIPOS.items():
+                    res = c.consultar(ini, fin, cuenta, tipo)
+                    if tipo == "pagosIndividuales":
+                        crudos = res
+                    for r in res:
+                        if r.get("num_constancia"):
+                            f = fila(r, ruc, nombre, cuenta)
+                            filas[(f["constancia"], f["num_presentacion"])] = f
+                    time.sleep(1)
+            return filas, crudos
+
+        try:
+            filas, individuales = consultar_mes()
+            if not filas and antes:
+                # SUNAT a veces responde vacío: se vuelve a abrir la consulta y se pregunta otra vez
+                print(f"  {anio}-{mes:02d}: SUNAT respondió vacío y la hoja tiene {antes}; se vuelve a consultar…")
+                time.sleep(10)
+                c.reabrir()
+                filas, individuales = consultar_mes()
+        except Exception as e:   # noqa: BLE001
+            # No se pisa lo que ya estaba en la hoja de ese mes; se sigue con los demás.
+            print(f"  {anio}-{mes:02d}: NO se pudo consultar ({re.sub(chr(92) + 'd{6,}', '#', str(e))[:200]})")
+            fallidos.append(clave_mes)
+            continue
+        if not filas and antes:
+            print(f"  {anio}-{mes:02d}: SUNAT volvió a responder vacío; se CONSERVAN los {antes} depósitos de la hoja")
+            conservados.append(clave_mes)
+            continue
+        r = enviar(destino, llave, {"accion": "mes", "ruc": ruc, "periodo": clave_mes, "filas": list(filas.values()),
+                                    "desde": ini_d.isoformat() if parcial else ""})
+        if r.get("conservado"):
+            conservados.append(clave_mes)
+        nuevas = 0
+        if a.constancias:
+            abierta = False
+            porc = {f["constancia"]: f for f in filas.values()}
+            # hay que volver a consultar «Pagos individuales» para abrir cada constancia desde su lista
+            pendientes = [(k, str(x.get("num_constancia") or "").strip()) for k, x in enumerate(individuales)]
+            pendientes = [(k, n) for k, n in pendientes if n and n not in ya]
+            if pendientes:
+                individuales = c.consultar(ini, fin, "1", "pagosIndividuales")
+                for k, x in enumerate(individuales):
+                    num = str(x.get("num_constancia") or "").strip()
+                    if not num or num in ya:
+                        continue
+                    html = c.constancia(num, k)
+                    abierta = True
+                    if html:
+                        enviar(destino, llave, {"accion": "constancia", "ruc": ruc, "empresa": empresa, "periodo": clave_mes,
+                                                "num": num, "fila": porc.get(num) or {}, "html": html})
+                        ya.add(num)
+                        nuevas += 1
+                    else:
+                        fallidas += 1
+            if abierta:
+                c.reabrir()
+        compras = sum(1 for f in filas.values() if f["rol"] == "COMPRA")
+        print(f"  {anio}-{mes:02d}: {len(filas)} depósitos (como adquiriente {compras}, como proveedor {len(filas) - compras})"
+              + (f" · constancias nuevas {nuevas}" if a.constancias else ""))
+        total += len(filas)
+    print(f"Listo: {total} depósitos." + (f" Meses que fallaron: {', '.join(fallidos)}" if fallidos else "")
+          + (f" Meses conservados: {', '.join(conservados)}" if conservados else "")
+          + (f" Constancias que no se pudieron bajar: {fallidas} (se reintentan la próxima vez)" if fallidas else ""))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--desde", default="", help="AAAAMM (fecha de pago); vacío = los últimos 30 días")
@@ -227,6 +364,8 @@ def main():
     ap.add_argument("--ivap", action="store_true", help="consultar también la cuenta especial IVAP")
     ap.add_argument("--constancias", action="store_true",
                     help="bajar también la Constancia de Depósito de cada detracción (solo las que la hoja aún no tiene)")
+    ap.add_argument("--metodo", default="", choices=["", "auto", "directo", "navegador"],
+                    help="auto (vía directa con respaldo al navegador; por defecto) · directo · navegador")
     a = ap.parse_args()
     ruc, usuario, clave = (os.environ.get(k, "") for k in ["SUNAT_RUC", "SUNAT_USUARIO", "SUNAT_CLAVE"])
     if not (ruc and usuario and clave):
@@ -252,96 +391,42 @@ def main():
           + f" · cuentas: {', '.join(CUENTAS[c] for c in cuentas)}")
 
     fallidos, conservados = [], []
+    metodo = (os.environ.get("METODO") or a.metodo or "auto").lower()
+    t0 = time.time()
+    metodo_real = ""
     try:
         hoja = enviar(destino, llave, {"accion": "estado", "ruc": ruc, "desde": inicio.isoformat() if inicio else ""})
         en_hoja, ya = hoja.get("meses") or {}, set(str(x) for x in hoja.get("constancias") or [])
-        with sync_playwright() as p:
-            nav = p.chromium.launch()
-            ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA)
-            pag = ctx.new_page()
+        # 1) Vía DIRECTA (sin navegador). Si no se puede crear, cae al navegador (salvo --metodo directo).
+        c = None
+        if metodo in ("auto", "directo"):
             try:
-                c = Consulta(pag, ruc, usuario, clave)
-                total, fallidas = 0, 0
-                for anio, mes in meses(desde, hasta):
-                    ult = calendar.monthrange(anio, mes)[1]
-                    fin_d = min(dt.date(anio, mes, ult), hoy)
-                    if fin_d < dt.date(anio, mes, 1):
-                        continue
-                    ini_d = max(dt.date(anio, mes, 1), inicio) if inicio else dt.date(anio, mes, 1)
-                    parcial = ini_d.day > 1   # mes empezado a la mitad: en la hoja solo se reemplaza desde ese día
-                    ini, fin = ini_d.strftime("%d/%m/%Y"), fin_d.strftime("%d/%m/%Y")
-                    clave_mes = f"{anio}{mes:02d}"
-                    antes = int(en_hoja.get(clave_mes) or 0)
-
-                    def consultar_mes():
-                        filas, crudos = {}, []
-                        for cuenta in cuentas:
-                            for tipo, nombre in TIPOS.items():
-                                res = c.consultar(ini, fin, cuenta, tipo)
-                                if tipo == "pagosIndividuales":
-                                    crudos = res
-                                for r in res:
-                                    if r.get("num_constancia"):
-                                        f = fila(r, ruc, nombre, cuenta)
-                                        filas[(f["constancia"], f["num_presentacion"])] = f
-                                time.sleep(1)
-                        return filas, crudos
-
-                    try:
-                        filas, individuales = consultar_mes()
-                        if not filas and antes:
-                            # SUNAT a veces responde vacío: se vuelve a abrir la consulta y se pregunta otra vez
-                            print(f"  {anio}-{mes:02d}: SUNAT respondió vacío y la hoja tiene {antes}; se vuelve a consultar…")
-                            time.sleep(10)
-                            c.reabrir()
-                            filas, individuales = consultar_mes()
-                    except Exception as e:   # noqa: BLE001
-                        # No se pisa lo que ya estaba en la hoja de ese mes; se sigue con los demás.
-                        print(f"  {anio}-{mes:02d}: NO se pudo consultar ({re.sub(chr(92) + 'd{6,}', '#', str(e))[:200]})")
-                        fallidos.append(clave_mes)
-                        continue
-                    if not filas and antes:
-                        print(f"  {anio}-{mes:02d}: SUNAT volvió a responder vacío; se CONSERVAN los {antes} depósitos de la hoja")
-                        conservados.append(clave_mes)
-                        continue
-                    r = enviar(destino, llave, {"accion": "mes", "ruc": ruc, "periodo": clave_mes, "filas": list(filas.values()),
-                                                "desde": ini_d.isoformat() if parcial else ""})
-                    if r.get("conservado"):
-                        conservados.append(clave_mes)
-                    nuevas = 0
-                    if a.constancias:
-                        abierta = False
-                        porc = {f["constancia"]: f for f in filas.values()}
-                        # hay que volver a consultar «Pagos individuales» para abrir cada constancia desde su lista
-                        pendientes = [(k, str(x.get("num_constancia") or "").strip()) for k, x in enumerate(individuales)]
-                        pendientes = [(k, n) for k, n in pendientes if n and n not in ya]
-                        if pendientes:
-                            individuales = c.consultar(ini, fin, "1", "pagosIndividuales")
-                            for k, x in enumerate(individuales):
-                                num = str(x.get("num_constancia") or "").strip()
-                                if not num or num in ya:
-                                    continue
-                                html = c.constancia(num, k)
-                                abierta = True
-                                if html:
-                                    enviar(destino, llave, {"accion": "constancia", "ruc": ruc, "empresa": empresa, "periodo": clave_mes,
-                                                            "num": num, "fila": porc.get(num) or {}, "html": html})
-                                    ya.add(num)
-                                    nuevas += 1
-                                else:
-                                    fallidas += 1
-                        if abierta:
-                            c.reabrir()
-                    compras = sum(1 for f in filas.values() if f["rol"] == "COMPRA")
-                    print(f"  {anio}-{mes:02d}: {len(filas)} depósitos (como adquiriente {compras}, como proveedor {len(filas) - compras})"
-                          + (f" · constancias nuevas {nuevas}" if a.constancias else ""))
-                    total += len(filas)
-                print(f"Listo: {total} depósitos." + (f" Meses que fallaron: {', '.join(fallidos)}" if fallidos else "")
-                      + (f" Meses conservados: {', '.join(conservados)}" if conservados else "")
-                      + (f" Constancias que no se pudieron bajar: {fallidas} (se reintentan la próxima vez)" if fallidas else ""))
-            finally:
-                ctx.close()
-                nav.close()
+                c = ConsultaDirecta(ruc, usuario, clave)
+                metodo_real = "directo"
+            except Exception as e:   # noqa: BLE001
+                if metodo == "directo":
+                    raise
+                print("aviso: la vía directa no está disponible, uso el navegador de respaldo "
+                      f"({re.sub(chr(92) + 'd{6,}', '#', re.sub(r'https?://\\S+', '<sunat>', str(e)))[:160]})")
+                c = None
+        if c is not None:
+            print("Método: vía DIRECTA (sin navegador, más rápida)")
+            procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados)
+        else:
+            # 2) NAVEGADOR (respaldo): el método de siempre, por si SUNAT cambia la vía directa.
+            metodo_real = "navegador"
+            print("Método: NAVEGADOR (respaldo)")
+            with sync_playwright() as p:
+                nav = p.chromium.launch()
+                ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA)
+                pag = ctx.new_page()
+                try:
+                    c = Consulta(pag, ruc, usuario, clave)
+                    procesar(c, a, ruc, empresa, destino, llave, desde, hasta, inicio, hoy, cuentas, en_hoja, ya, fallidos, conservados)
+                finally:
+                    ctx.close()
+                    nav.close()
+        print(f"⏱️ Vía {metodo_real} · {time.time() - t0:.0f} s en total")
     except Exception as e:   # noqa: BLE001
         msg = re.sub(r"https?://\S+", "<hoja>", str(e))[:200]
         print(f"ERROR: {msg}")

@@ -18,7 +18,7 @@ on:
         required: true
         default: "menu"
         type: choice
-        options: [menu, opcion, portal, plataforma, directo, espiar, directo2]
+        options: [menu, opcion, portal, plataforma, directo, espiar, directo2, comparativa]
       codigos:
         description: "Códigos de opción separados por coma (modo opcion)"
         required: false
@@ -64,6 +64,14 @@ jobs:
           if [ "$MODO" = "directo" ]; then python -u detracciones/scripts/sondeo_directo.py; exit; fi
           if [ "$MODO" = "espiar" ]; then python -u detracciones/scripts/espiar_token.py --codigo "${CODIGOS:-55.2.1.1.4}" --periodo "$PERIODO" --salida pantallas; exit; fi
           if [ "$MODO" = "directo2" ]; then python -u detracciones/scripts/directo.py --periodo "${PERIODO:-202611}" --probar; exit; fi
+          if [ "$MODO" = "comparativa" ]; then
+            export DESTINO=prueba; P="${PERIODO:-202611}"
+            echo "===== VÍA DIRECTA (sin navegador) ====="
+            METODO=directo python -u detracciones/scripts/descargar_detracciones.py --desde "$P" --hasta "$P" --constancias || true
+            echo; echo "===== VÍA NAVEGADOR (respaldo) ====="
+            METODO=navegador python -u detracciones/scripts/descargar_detracciones.py --desde "$P" --hasta "$P" --constancias || true
+            exit
+          fi
           python detracciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO" --salida pantallas
 
       - name: Subir fotos

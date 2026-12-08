@@ -137,6 +137,53 @@ class Sol:
         m = re.search(r"token=([^&]+)", loc or "")
         return urllib.parse.unquote(m.group(1)) if m else ""
 
+    # --- Plataforma Única (menú nuevo cl-ti-itmenu2: detracciones, declaraciones) -------------
+    # Deja la sesión lista para pedir el JSON de esas opciones SIN navegador. El permiso (idCache)
+    # que devuelve se manda luego como CABECERA 'idCache' (con 'idFormulario: *MENU*' y 'lang').
+    PLAT = "https://e-plataformaunica.sunat.gob.pe"
+    _MENU2 = "https://e-menu.sunat.gob.pe/cl-ti-itmenu2/MenuInternetPlataforma.htm"
+
+    def entrar_plataforma(self, opcion, ruc, usuario, clave):
+        """Enciende la sesión del menú nuevo y entra a una opción (p. ej. 55.2.1.1.4 detracciones,
+        55.2.1.1.1 declaraciones). Devuelve el idCache. Lanza error si no lo consigue."""
+        _, arm = self.pedir(f"{self._MENU2}?pestana=*&agrupacion=*&exe={opcion}")
+        # El menú nuevo tiene su PROPIO cliente OAuth: la armadura dice a cuál autenticar.
+        m = re.search(r'redirect\("([^"]+authen[^"]+)"\)', arm) or re.search(r'(https://api-seguridad[^"\']+authen[^"\']+)', arm)
+        if m:
+            authen = m.group(1).replace("&amp;", "&")
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(authen).query)
+            cid, redir, state = q.get("client_id", [""])[0], q.get("redirect_uri", [""])[0], q.get("state", [""])[0]
+            sec = f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2"
+            self.pedir(f"{sec}/loginMenuSol?lang=es-PE&showDni=true&showLanguages=false"
+                       f"&originalUrl={urllib.parse.quote(redir, safe='')}&state={urllib.parse.quote(state, safe='')}")
+            self.pedir(f"{sec}/j_security_check", {
+                "tipo": "2", "dni": "", "custom_ruc": ruc, "j_username": usuario, "j_password": clave,
+                "captcha": "", "originalUrl": redir, "state": state})
+        _, t_menu = self.pedir(f"{self._MENU2}?pestana=*&agrupacion=*&exe={opcion}")
+        self.pedir(self._MENU2, {"action": "activo"})
+        self.pedir(self._MENU2, {"action": "prevApp"})
+        mm = (re.search(r'\bidCache\s*=\s*["\'](eyJ[A-Za-z0-9_.\-]+)["\']', t_menu)
+              or re.search(r'(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,})', t_menu))
+        idc = mm.group(1) if mm else ""
+        # El execute que redirige a servletAcceso lleva idCache Y el selector de servidor &s=ww1.
+        loc = self.ubicacion(f"{self._MENU2}?action=execute&code={opcion}" + (f"&idCache={idc}" if idc else "") + "&s=ww1")
+        if loc:
+            self.pedir(loc if loc.startswith("http") else self.PLAT + loc)   # servletAcceso: deja la cookie
+            self.pedir(f"{self.PLAT}/app/recaudacion/tributaria/internet/html/carrito.html", headers={"Referer": loc})
+        if not idc or "plataformaunica" not in (self.ultima_url or ""):
+            raise RuntimeError("no se pudo entrar a la plataforma nueva (idCache/servletAcceso)")
+        self.idcache = idc
+        return idc
+
+    def cab_plataforma(self, extra=None):
+        """Cabeceras que la pantalla de la plataforma manda a su API (el idCache va aquí)."""
+        h = {"Accept": "application/json, text/plain, */*", "Content-Type": "application/json; charset=utf-8",
+             "Referer": f"{self.PLAT}/app/recaudacion/tributaria/internet/html/carrito.html",
+             "X-Requested-With": "XMLHttpRequest",
+             "idCache": getattr(self, "idcache", ""), "idFormulario": "*MENU*", "lang": "es-PE"}
+        h.update(extra or {})
+        return h
+
 
 # ---------------------------------------------------------------- utilidades
 
