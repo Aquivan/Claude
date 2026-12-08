@@ -22,6 +22,10 @@ on:
         description: "Con «api»: prueba AMPLIADA (nombres de los menús de SOL, muchos más servidores y rutas al estilo SIRE/CPE)"
         type: boolean
         default: false
+      buzonapi:
+        description: "Probar la vía directa del Buzón hallada en la app Emprender (solo la lista, no abre notificaciones)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +42,7 @@ jobs:
             notificaciones/scripts
             retenciones/scripts
             comprobantes_pro/scripts
-      - if: ${{ inputs.api }}
+      - if: ${{ inputs.api || inputs.buzonapi }}
         run: pip install --quiet requests==2.32.3
       - name: Sondeo con navegador (no abre mensajes)
         env:
@@ -50,6 +54,7 @@ jobs:
           CODIGOS: ${{ inputs.codigos }}
           API: ${{ inputs.api }}
           AMPLIO: ${{ inputs.amplio }}
+          BUZONAPI: ${{ inputs.buzonapi }}
         run: |
           if [ "$API" = "true" ] && [ "$AMPLIO" = "true" ]; then python -u notificaciones/scripts/sondeo_api2.py; exit; fi
           if [ "$API" = "true" ]; then python notificaciones/scripts/sondeo_api.py; exit; fi
