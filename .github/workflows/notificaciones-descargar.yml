@@ -77,7 +77,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          desde=$(date -u -d "5 hours ago" +%Y-%m-%dT%H:%M:%SZ)  # ultimas 5 horas
+          desde=$(date -u -d "3 hours ago" +%Y-%m-%dT%H:%M:%SZ)  # ultimas 3 horas (descarga 3 veces/dia: 8, 13, 17 h)
           # Solo cuenta una corrida que DE VERDAD descargó (sus trabajos "descargar" no se saltaron).
           # Antes contaba también las corridas que se habían saltado, y así se saltaban unas a otras en cadena.
           ids=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow notificaciones-descargar.yml --limit 30 \

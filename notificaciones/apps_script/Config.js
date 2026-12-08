@@ -128,9 +128,10 @@ function NOT_probarConexion() {
 
 function NOT_activarDiario() {
   NOT_desactivarDiario(true);
-  ScriptApp.newTrigger('NOT_actualizacionAutomatica').timeBased().everyDays(1).atHour(8).create();
-  ScriptApp.newTrigger('NOT_actualizacionAutomatica').timeBased().everyDays(1).atHour(17).create();
-  SpreadsheetApp.getUi().alert('⏰ Listo: la hoja se actualizará sola todos los días cerca de las 8 a. m. y 5 p. m. (después de que GitHub revisa el buzón).');
+  [8, 13, 17].forEach(function (h) {
+    ScriptApp.newTrigger('NOT_actualizacionAutomatica').timeBased().everyDays(1).atHour(h).create();
+  });
+  SpreadsheetApp.getUi().alert('⏰ Listo: la hoja se actualizará sola todos los días cerca de las 8 a. m., 1 p. m. y 5 p. m. (después de que GitHub revisa el buzón).');
 }
 
 function NOT_desactivarDiario(silencioso) {

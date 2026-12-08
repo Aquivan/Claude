@@ -24,7 +24,7 @@ notificación (opcional), en una hoja de Google Sheets.
    empresa; si SUNAT responde vacío se conserva lo que había) y `fin` (en 3 min se rehacen las
    pestañas). Los datos quedan en la pestaña oculta `_Datos`. Lo descargado antes del cambio se
    migra una sola vez desde la última versión del repositorio que lo tenía (`NOT_REF_LEGADO_`).
-   La pide la hoja (8 a. m. y 5 p. m., últimos 3 meses) o el bot de Cobranzas a través de la hoja
+   La pide la hoja (8 a. m., 1 p. m. y 5 p. m., últimos 3 meses) o el bot de Cobranzas a través de la hoja
    (`TG_notPedir_`, metadatos `NOT_WEB` / `NOT_PUENTE`); ya no hay corrida programada de GitHub.
    A mano: **desde qué mes o fecha** (AAAAMM o dd/mm/aaaa, vacío = todo), empresa (o todas),
    PDF sí/no, adjuntos de mensajes sí/no.

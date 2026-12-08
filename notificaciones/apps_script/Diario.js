@@ -99,8 +99,9 @@ function NOT_descargoDeVerdad_(cfg, runId) {
 
 /** Desde cuando una corrida diaria cuenta como "la de ahora". */
 function NOT_inicioVentana_() {
-  // Las ultimas 5 horas (esta hoja descarga dos veces al dia).
-  return Date.now() - 5 * 3600 * 1000;
+  // Las ultimas 3 horas (esta hoja descarga tres veces al dia: 8, 13 y 17 h; la ventana es menor que el
+  // espacio entre horarios para que una corrida no haga saltar a la siguiente, pero sí frena una repetida).
+  return Date.now() - 3 * 3600 * 1000;
 }
 
 function NOT_pedirDiario_(cfg) {
