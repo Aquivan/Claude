@@ -56,6 +56,7 @@ jobs:
           AMPLIO: ${{ inputs.amplio }}
           BUZONAPI: ${{ inputs.buzonapi }}
         run: |
+          if [ "$BUZONAPI" = "true" ]; then python -u notificaciones/scripts/sondeo_buzon_api.py; exit; fi
           if [ "$API" = "true" ] && [ "$AMPLIO" = "true" ]; then python -u notificaciones/scripts/sondeo_api2.py; exit; fi
           if [ "$API" = "true" ]; then python notificaciones/scripts/sondeo_api.py; exit; fi
           if [ -n "$CODIGOS" ]; then python notificaciones/scripts/sondeo_adjunto.py $CODIGOS; else python notificaciones/scripts/sondeo.py; fi
