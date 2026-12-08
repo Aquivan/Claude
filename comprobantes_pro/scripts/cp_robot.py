@@ -366,7 +366,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
                 return sun.validar(r["emisor"], r["tipo"], r["serie"], r["numero"], M.dmy(r["fecha"]), abs(r["total"]))
             except Exception:  # noqa: BLE001
                 return None
-        with ThreadPoolExecutor(8) as ex:
+        with ThreadPoolExecutor(20) as ex:   # validez: 20 a la vez (más rápido; si SUNAT frena, se regula)
             vals = list(ex.map(val, regs))
         for r, v in zip(regs, vals):
             if v and "estadoCp" in v:
