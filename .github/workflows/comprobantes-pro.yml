@@ -1,8 +1,8 @@
-# 📒 Comprobantes SUNAT · Pro — robot rápido. Lo lanza la hoja con una LLAVE de un solo uso (vence en 8 h).
+# ⚡ Kontaflux — robot rápido. Lo lanza la hoja con una LLAVE de un solo uso (vence en 8 h).
 # Baja la lista del SIRE, el XML y los datos (JSON) de cada comprobante, arma el PDF y guarda todo en el Drive de la hoja.
 # En este registro solo aparecen cantidades y tiempos: nada de RUC de proveedores, series, nombres ni montos.
-name: Comprobantes Pro
-run-name: Comprobantes Pro (${{ inputs.modo }})
+name: Kontaflux
+run-name: Kontaflux (${{ inputs.modo }})
 on:
   workflow_dispatch:
     inputs:

@@ -1,6 +1,6 @@
-# 📒 Comprobantes SUNAT · Pro — sondeo: prueba qué ofrece SUNAT (liquidación de compra, validez, campos del JSON, velocidad).
+# ⚡ Kontaflux — sondeo: prueba qué ofrece SUNAT (liquidación de compra, validez, campos del JSON, velocidad).
 # Solo imprime cantidades, nombres de campos y tiempos (nada de RUC, series, nombres ni montos).
-name: Comprobantes Pro - sondeo
+name: Kontaflux - sondeo
 on:
   workflow_dispatch:
     inputs:

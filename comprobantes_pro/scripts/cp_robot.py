@@ -1,4 +1,4 @@
-"""📒 Comprobantes SUNAT · Pro — robot de GitHub (motor rápido). Lo pide la hoja con una LLAVE de un solo uso.
+"""⚡ Kontaflux — robot de GitHub (motor rápido). Lo pide la hoja con una LLAVE de un solo uso.
 
 Por empresa y mes:
   1. Lista del SIRE (compras y/o ventas, según lo pedido).

@@ -1,13 +1,13 @@
 /**
  * 🔗 Cruce Facturas y Guías — CG_Fuentes.js: de dónde salen los datos. SOLO LEE (nunca cambia esos libros ni archivos):
- *   • 📒 Comprobantes Pro: «📊 Compras AAAA · Empresa» y «📊 Ventas AAAA · Empresa» (🧾 Comprobantes y 📦 Productos) y
+ *   • ⚡ Kontaflux: «📊 Compras AAAA · Empresa» y «📊 Ventas AAAA · Empresa» (🧾 Comprobantes y 📦 Productos) y
  *     el XML de cada factura (para ver qué guías cita).
  *   • 🚚 Guías de remisión SUNAT (hoja SIRE): «📊 Guías Empresa AAAA» (✔ Control) y el XML de cada guía.
  * Lo leído de los XML se guarda en un índice por empresa («_indice_cruce.json» en su carpeta del cruce), así cada vuelta
  * solo lee los XML nuevos.
  */
 
-var CG_RAIZ_CP_ = '📒 Comprobantes SUNAT · Pro';
+var CG_RAIZ_CP_ = '⚡ Kontaflux';
 var CG_RAIZ_GRE_ = '🚚 Guías de remisión SUNAT';
 
 /* ================================================================ buscar los libros */
@@ -16,13 +16,14 @@ function CG_carpetaRaiz_(nombre, prop) {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty(prop);
   if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
   var it = DriveApp.getFoldersByName(nombre);
+  if (!it.hasNext() && nombre === CG_RAIZ_CP_) it = DriveApp.getFoldersByName('📒 Comprobantes SUNAT · Pro');   // nombre anterior de Kontaflux
   if (!it.hasNext()) return null;
   var r = it.next();
   p.setProperty(prop, r.getId());
   return r;
 }
 
-/** Empresas que ya tienen datos: carpetas «Nombre (RUC)» de Comprobantes Pro y «RUC · Nombre» de guías. → {ruc: nombre} */
+/** Empresas que ya tienen datos: carpetas «Nombre (RUC)» de Kontaflux y «RUC · Nombre» de guías. → {ruc: nombre} */
 function CG_empresasEnDrive_() {
   var out = {};
   var cp = CG_carpetaRaiz_(CG_RAIZ_CP_, 'CG_RAIZ_CP');
@@ -89,7 +90,7 @@ function CG_iso_(v) {
   return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
 }
 
-/** Facturas de un libro de Comprobantes Pro. lib = 'compra' | 'venta'. */
+/** Facturas de un libro de Kontaflux. lib = 'compra' | 'venta'. */
 function CG_leerFacturas_(idLibro, lib, ruc) {
   if (!idLibro) return [];
   var ss = SpreadsheetApp.openById(idLibro);

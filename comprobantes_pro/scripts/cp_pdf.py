@@ -1,4 +1,4 @@
-"""📒 Comprobantes Pro — PDF del comprobante armado con los datos de SUNAT (JSON + XML). Diseño sobrio: A4, una sola tipografía,
+"""⚡ Kontaflux — PDF del comprobante armado con los datos de SUNAT (JSON + XML). Diseño sobrio: A4, una sola tipografía,
 un color de acento, tabla de productos con filas alternas, totales a la derecha, QR de SUNAT, detracción y cuotas si las hay.
 Sin leyendas al pie (a pedido). Representa lo que SUNAT tiene registrado; el documento legal es el XML."""
 import io

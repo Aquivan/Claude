@@ -1,5 +1,5 @@
 /**
- * 📒 Comprobantes SUNAT · Pro — CP_Config.js: menú, configuración, GitHub y utilidades comunes.
+ * ⚡ Kontaflux — CP_Config.js: menú, configuración, GitHub y utilidades comunes.
  *
  * Proyecto APARTE (no depende de ninguna otra hoja). Baja las COMPRAS del SIRE con su XML, sus datos (JSON) y un PDF armado
  * con esos datos, los guarda en Drive y arma un libro por empresa y año (comprobantes, productos, notas, detracciones).
@@ -8,8 +8,8 @@
  */
 
 var CP_ = {
-  TITULO: '📒 Comprobantes SUNAT · Pro',
-  RAIZ: '📒 Comprobantes SUNAT · Pro',
+  TITULO: '⚡ Kontaflux',
+  RAIZ: '⚡ Kontaflux', RAIZ_ANTES: '📒 Comprobantes SUNAT · Pro',   // nombre anterior (hasta el 08/12/2026)
   OWNER: 'Aquivan', REPO: 'Claude', RAMA: 'claude/python-codes-izve18', WORKFLOW: 'comprobantes-pro.yml',
   ZONA: 'America/Lima',
   H_PANEL: '📊 Panel', H_EMP: '🏢 Empresas', H_REG: '🩺 Registro', H_AYUDA: '📖 Ayuda', H_EST: '_Estado',
@@ -25,7 +25,8 @@ var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: t
 
 function onOpen() {
   var ui = SpreadsheetApp.getUi();
-  ui.createMenu('📒 Comprobantes Pro')
+  try { var ss = SpreadsheetApp.getActiveSpreadsheet(); if (/Comprobantes SUNAT/.test(ss.getName())) ss.rename(CP_.TITULO); } catch (e) {}   // nombre nuevo
+  ui.createMenu('⚡ Kontaflux')
     .addItem('⬇️ Descargar…', 'CP_menuDescargar')
     .addItem('⚡ Mes anterior (todas las empresas)', 'CP_menuMesAnterior')
     .addItem('🔁 Completar lo que falta (año en el panel)', 'CP_menuCompletar')
@@ -155,7 +156,7 @@ function CP_esc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').r
 
 function CP_gh_(ruta, metodo, cuerpo) {
   var tk = CP_prop_('CP_GITHUB_TOKEN');
-  if (!tk) throw new Error('Falta el token de GitHub (menú 📒 Comprobantes Pro → ⚙️ Configuración → 🔑 Guardar token de GitHub).');
+  if (!tk) throw new Error('Falta el token de GitHub (menú ⚡ Kontaflux → ⚙️ Configuración → 🔑 Guardar token de GitHub).');
   var op = { method: metodo || 'get', muteHttpExceptions: true, contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + tk, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
   if (cuerpo) op.payload = JSON.stringify(cuerpo);
@@ -180,7 +181,7 @@ function CP_menuToken() {
 function CP_menuProbar() {
   var ui = SpreadsheetApp.getUi(), L = [];
   try { var w = CP_gh_('/actions/workflows/' + CP_.WORKFLOW); L.push('✅ GitHub: robot «' + w.name + '» (' + w.state + ')'); } catch (e) { L.push('❌ GitHub: ' + e.message); }
-  L.push(CP_DEPLOYMENT_ID_ ? '✅ Aplicación web publicada' : '❌ Falta publicar la aplicación web (workflow «Desplegar Comprobantes Pro»)');
+  L.push(CP_DEPLOYMENT_ID_ ? '✅ Aplicación web publicada' : '❌ Falta publicar la aplicación web (workflow «Desplegar Kontaflux»)');
   var emp = CP_empresas_(true);
   L.push('🏢 Empresas activas: ' + emp.length + ' · con claves para el motor Apps Script: ' + emp.filter(function (e) { return CP_cred_(e.ruc); }).length);
   try { var c = CP_raiz_(); L.push('✅ Carpeta en Drive: ' + c.getName()); } catch (e) { L.push('❌ Drive: ' + e.message); }

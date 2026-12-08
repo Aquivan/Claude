@@ -8,7 +8,7 @@
  *   🧾 Registro       qué se hizo y cuándo.  ·  📖 Ayuda.
  *
  * El reporte de cada empresa y año es un libro aparte en Drive: «🔗 Cruce Facturas-Guías AAAA · Empresa», dentro de la
- * carpeta «🔗 Cruce Facturas y Guías». Este proyecto SOLO LEE los libros de Comprobantes Pro y de Guías: no cambia nada.
+ * carpeta «🔗 Cruce Facturas y Guías». Este proyecto SOLO LEE los libros de Kontaflux y de Guías: no cambia nada.
  */
 
 var CG_ = {

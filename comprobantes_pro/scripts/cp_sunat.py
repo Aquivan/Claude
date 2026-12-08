@@ -1,4 +1,4 @@
-"""📒 Comprobantes SUNAT · Pro — conexión con SUNAT (módulo base del robot de GitHub).
+"""⚡ Kontaflux — conexión con SUNAT (módulo base del robot de GitHub).
 
 Todo lo que se habla con SUNAT está aquí, en un solo lugar:
   · SIRE (Registro de Compras / Ventas): lista de comprobantes del mes (propuesta o registro presentado).

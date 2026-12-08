@@ -1,4 +1,4 @@
-"""📒 Comprobantes Pro — modelo de datos: SIRE + JSON + XML → un «registro» por comprobante (lo que va a la hoja) y los datos
+"""⚡ Kontaflux — modelo de datos: SIRE + JSON + XML → un «registro» por comprobante (lo que va a la hoja) y los datos
 del PDF. Es el MISMO formato que arma el motor de Apps Script (CP_Modelo.js): la hoja no sabe quién lo bajó.
 
 Fuente de cada dato (la mejor disponible):

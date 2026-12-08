@@ -1,5 +1,5 @@
 /**
- * 📒 Comprobantes Pro — CP_Menu.js: lo que hace cada opción del menú (descargar, completar, abrir, exportar, validar,
+ * ⚡ Kontaflux — CP_Menu.js: lo que hace cada opción del menú (descargar, completar, abrir, exportar, validar,
  * opciones, automático, estado, deshacer).
  */
 

@@ -1,5 +1,5 @@
 /**
- * 📒 Comprobantes Pro — CP_Sunat.js: permisos (tokens) de SUNAT desde la hoja, con las claves guardadas en Propiedades.
+ * ⚡ Kontaflux — CP_Sunat.js: permisos (tokens) de SUNAT desde la hoja, con las claves guardadas en Propiedades.
  * Lo usan la prueba de claves y el motor ⚙️ Apps Script. Los tokens se guardan en caché unos minutos.
  */
 

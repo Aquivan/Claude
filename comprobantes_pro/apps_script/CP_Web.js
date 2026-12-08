@@ -1,5 +1,5 @@
 /**
- * 📒 Comprobantes Pro — CP_Web.js: pedidos al robot de GitHub (llave de un solo uso) y la aplicación web que lo atiende.
+ * ⚡ Kontaflux — CP_Web.js: pedidos al robot de GitHub (llave de un solo uso) y la aplicación web que lo atiende.
  *   pedido → qué empresas · inicio → permiso de Drive, carpeta y meses · token → permiso nuevo
  *   mes    → el robot dejó el «paquete» del mes en Drive: la hoja arma el libro · error / fin · claves (motor Apps Script)
  * Nada de lo que llega se escribe en GitHub: el robot solo ve cantidades.
@@ -8,7 +8,7 @@
 var CP_HORAS_LLAVE_ = 8;
 
 function CP_urlWeb_() {
-  if (!CP_DEPLOYMENT_ID_) throw new Error('La aplicación web de esta hoja aún no está publicada (workflow «Desplegar Comprobantes Pro (hoja)»).');
+  if (!CP_DEPLOYMENT_ID_) throw new Error('La aplicación web de esta hoja aún no está publicada (workflow «Desplegar Kontaflux (hoja)»).');
   return 'https://script.google.com/macros/s/' + CP_DEPLOYMENT_ID_ + '/exec';
 }
 
@@ -43,7 +43,7 @@ function CP_marcarEmp_(ruc, texto) {
 
 /* ============================================================ aplicación web */
 
-function doGet() { return ContentService.createTextOutput('📒 Comprobantes SUNAT · Pro: aplicación web activa.'); }
+function doGet() { return ContentService.createTextOutput('⚡ Kontaflux: aplicación web activa.'); }
 
 function doPost(e) {
   var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };

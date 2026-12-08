@@ -6,10 +6,10 @@ var CG_AYUDA_ = [
   ['Qué hace', 'Revisa, empresa por empresa, que cada factura de COMPRA y de VENTA tenga su guía de remisión cuando corresponde, y que todo cuadre ' +
     '(cantidades, motivo, transportista, placa y conductor, fechas). También encuentra guías que no tienen factura. Arma un libro por empresa y año ' +
     '«🔗 Cruce Facturas-Guías AAAA · Empresa» en la carpeta «🔗 Cruce Facturas y Guías» de Drive.'],
-  ['De dónde saca los datos', '• Compras y ventas: los libros de 📒 Comprobantes Pro («📊 Compras AAAA», «📊 Ventas AAAA») y el XML de cada factura.\n' +
+  ['De dónde saca los datos', '• Compras y ventas: los libros de ⚡ Kontaflux («📊 Compras AAAA», «📊 Ventas AAAA») y el XML de cada factura.\n' +
     '• Guías: el libro «📊 Guías Empresa AAAA» que arma la descarga de guías de la hoja SIRE (remitente y transportista, emitidas y recibidas) y el XML de cada guía.\n' +
     'Solo LEE: no cambia nada de esos libros ni de sus archivos.'],
-  ['Antes de empezar', '1) Que estén bajadas las compras y ventas del año en Comprobantes Pro (con XML).\n' +
+  ['Antes de empezar', '1) Que estén bajadas las compras y ventas del año en Kontaflux (con XML).\n' +
     '2) Que estén bajadas las guías del año (hoja SIRE → 🚚 Guías de remisión).\n3) Aquí: 🔗 Cruce → 🔍 Buscar empresas y libros.'],
   ['Cómo se usa', '• ▶️ Cruzar todas las empresas: hace el año actual de las empresas «Activa» de 🏢 Empresas.\n' +
     '• 🏢 Cruzar una empresa y año: para otro año o una sola empresa.\n' +

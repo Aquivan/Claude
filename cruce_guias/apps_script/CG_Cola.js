@@ -55,7 +55,7 @@ function CG_hacer_(t, hasta) {
     if (e.fijo.guias) L.guias = [{ id: e.fijo.guias, anio: t.anio }].concat(L.guias.filter(function (x) { return x.anio !== t.anio; }));
   }
   if (!L.compra && !L.venta) {
-    CG_marcarEmpresa_(e, '⚪ ' + t.anio + ': no hay libros de Comprobantes Pro (compras ni ventas) para cruzar.');
+    CG_marcarEmpresa_(e, '⚪ ' + t.anio + ': no hay libros de Kontaflux (compras ni ventas) para cruzar.');
     return { listo: true };
   }
   var facturas = CG_leerFacturas_(L.compra, 'compra', e.ruc).concat(CG_leerFacturas_(L.venta, 'venta', e.ruc));

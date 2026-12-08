@@ -1,6 +1,6 @@
 /**
- * 📒 Comprobantes Pro — CP_Empresas.js: pestaña 🏢 Empresas, claves SUNAT (para el motor Apps Script) y carpetas de Drive.
- * Drive:  📒 Comprobantes SUNAT · Pro / «Empresa (RUC)» / AAAA / «MM · Mes» / (PDF + XML juntos, mismo nombre) + _datos/ (JSON)
+ * ⚡ Kontaflux — CP_Empresas.js: pestaña 🏢 Empresas, claves SUNAT (para el motor Apps Script) y carpetas de Drive.
+ * Drive:  ⚡ Kontaflux / «Empresa (RUC)» / AAAA / «MM · Mes» / (PDF + XML juntos, mismo nombre) + _datos/ (JSON)
  *         y en cada año el libro «📊 Compras AAAA · Empresa».
  */
 
@@ -101,8 +101,10 @@ function CP_sub_(padre, nombre) { var it = padre.getFoldersByName(nombre); retur
 
 function CP_raiz_() {
   var id = CP_prop_('CP_RAIZ');
-  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
-  var it = DriveApp.getFoldersByName(CP_.RAIZ), c = it.hasNext() ? it.next() : DriveApp.createFolder(CP_.RAIZ);
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) { if (f.getName() !== CP_.RAIZ) f.setName(CP_.RAIZ); return f; } } catch (e) {} }
+  // nombre nuevo (08/12/2026): si existe la carpeta con el nombre anterior, se le cambia el nombre (no se crea otra)
+  var it = DriveApp.getFoldersByName(CP_.RAIZ), viejo = DriveApp.getFoldersByName(CP_.RAIZ_ANTES);
+  var c = it.hasNext() ? it.next() : viejo.hasNext() ? viejo.next().setName(CP_.RAIZ) : DriveApp.createFolder(CP_.RAIZ);
   CP_props_().setProperty('CP_RAIZ', c.getId());
   return c;
 }

@@ -1,5 +1,5 @@
 /**
- * 📒 Comprobantes Pro — CP_Libro.js: el libro de cada empresa y año: «📊 Compras AAAA · Empresa» (en la carpeta del año) y
+ * ⚡ Kontaflux — CP_Libro.js: el libro de cada empresa y año: «📊 Compras AAAA · Empresa» (en la carpeta del año) y
  * «📊 Ventas AAAA · Empresa» (en la subcarpeta «Ventas» del año). Mismas pestañas; en ventas la columna es «Cliente».
  *
  *   📋 Resumen        un renglón por mes: cantidades, base, IGV, total, notas, detracciones, observados, SSCO.

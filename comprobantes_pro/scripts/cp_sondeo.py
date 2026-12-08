@@ -1,4 +1,4 @@
-"""📒 Comprobantes Pro — sondeo (solo para probar qué ofrece SUNAT). Imprime SOLO cantidades, nombres de campos y tiempos:
+"""⚡ Kontaflux — sondeo (solo para probar qué ofrece SUNAT). Imprime SOLO cantidades, nombres de campos y tiempos:
 nunca RUC, series, números, nombres ni montos (el registro de GitHub es público)."""
 import collections
 import os

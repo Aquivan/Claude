@@ -1,5 +1,5 @@
 /**
- * 📒 Comprobantes Pro — CP_Panel.js: 📊 Panel (empresas × meses del año elegido) y la pestaña oculta _Estado (un renglón por
+ * ⚡ Kontaflux — CP_Panel.js: 📊 Panel (empresas × meses del año elegido) y la pestaña oculta _Estado (un renglón por
  * empresa y mes, lo que dejó la última descarga). El año se cambia en la celda de arriba (lista) y el panel se rehace solo.
  */
 
@@ -135,7 +135,7 @@ function CP_panelMatriz_(h, f0, emp, est, anio, lib, titulo) {
     h.getRange(f0, 1, filas.length + 1, 16).setBorder(true, true, true, true, true, true, CP_.LINEA, SpreadsheetApp.BorderStyle.SOLID);
     try { h.setRowHeightsForced(f0 + 1, filas.length, 26); } catch (e) {}
   } else {
-    h.getRange(f0 + 1, 1).setValue('Aún no hay empresas: menú 📒 Comprobantes Pro → ⚙️ Configuración → 🏢 Empresas: cargar las del grupo.').setFontColor(CP_.GRIS);
+    h.getRange(f0 + 1, 1).setValue('Aún no hay empresas: menú ⚡ Kontaflux → ⚙️ Configuración → 🏢 Empresas: cargar las del grupo.').setFontColor(CP_.GRIS);
   }
   return { tot: tot, siguiente: f0 + Math.max(1, filas.length) + 1 };
 }

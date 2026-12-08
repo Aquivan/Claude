@@ -7,7 +7,7 @@ remisión** cuando corresponde, y que todo cuadre. **Solo lee** lo que ya bajan 
 
 | Fuente | Qué usa |
 |---|---|
-| 📒 Comprobantes Pro (`comprobantes_pro/`) | Libros «📊 Compras AAAA · Empresa» y «📊 Ventas AAAA · Empresa» (🧾 Comprobantes y 📦 Productos) y el XML de cada factura (las guías que cita) |
+| ⚡ Kontaflux (`comprobantes_pro/`) | Libros «📊 Compras AAAA · Empresa» y «📊 Ventas AAAA · Empresa» (🧾 Comprobantes y 📦 Productos) y el XML de cada factura (las guías que cita) |
 | 🚚 Guías SUNAT (hoja SIRE, `apps_script/GuiasSunat.js`) | Libro «📊 Guías Empresa AAAA» (✔ Control: estado y enlaces) y el XML de cada guía remitente (09) y transportista (31), emitidas y recibidas |
 
 Lo leído de los XML queda en `_indice_cruce.json` (carpeta de la empresa en «🔗 Cruce Facturas y Guías»): cada vuelta solo
