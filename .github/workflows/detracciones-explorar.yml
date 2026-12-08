@@ -34,7 +34,7 @@ permissions:
 jobs:
   explorar:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: ${{ inputs.ruc }}
     steps:
       - uses: actions/checkout@v4
