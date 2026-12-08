@@ -135,9 +135,21 @@ def main():
             pedidos.append({"metodo": req.method, "url": req.url.split("?")[0],
                             "token_en_pedido": lleva_token, "tipo": req.resource_type})
 
+        def enmascara_url(u):
+            return re.sub(r"(idCache|code|token|state)=[^&]+", r"\1=<oculto>", u)
+
         def al_responder(r):
             if not activo["on"] or not interesa(r.url):
                 return
+            # ENGANCHE CRUDO: execute y servletAcceso completos, con su Location (idCache tapado)
+            if "action=execute" in r.url or "servletAcceso" in r.url or "AutenticaMenuInternetPlataforma" in r.url:
+                try:
+                    loc = r.headers.get("location", "")
+                except Exception:
+                    loc = ""
+                print(f"  ## {r.request.method} HTTP {r.status}  {enmascara_url(r.url)}")
+                if loc:
+                    print(f"       Location: {enmascara_url(loc)}")
             if r.request.resource_type not in ("xhr", "fetch", "document"):
                 return
             ct = ""
