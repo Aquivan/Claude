@@ -103,28 +103,42 @@ def main():
         ctx.on("response", al_responder)
 
         c = Consulta(pag, ruc, usuario, clave)
-        print(f"Dentro. Consultando {mes}/{anio} …")
         espiando["on"] = True
-        datos = c.buscar(anio, mes, mes)
-        print(f"\nfactoriaConsulta devolvió {len(datos)} declaración(es).")
+        # Buscar en un rango AMPLIO (este año y el anterior) para hallar una 0621/0626
+        an = int(anio)
+        datos = []
+        for y in (an, an - 1):
+            try:
+                datos += c.buscar(str(y), "01", "12")
+            except Exception as e:
+                print(f"  (buscar {y} no se pudo: {str(e)[:100]})")
+            if any(str(x.get("codFor") or "").zfill(4) in ("0621", "0626") for x in datos):
+                break
+        print(f"\nfactoriaConsulta devolvió {len(datos)} declaración(es) en el rango amplio.")
         if datos:
-            num = str(datos[0].get("numOrd") or datos[0].get("numOrden") or "")
             print(f"  campos de un item: {sorted(datos[0].keys())}")
+            print(f"  formularios vistos: {sorted({str(x.get('codFor') or '').zfill(4) for x in datos})}")
+            # constancia: la primera declaración cualquiera
+            num = str(datos[0].get("numOrd") or "")
             if num:
-                print(f"\n========== Exportar constancia del N° {re.sub(r'[0-9]', '#', num)} (ver si el PDF es del servidor) ==========")
+                print(f"\n========== Exportar constancia del N° {re.sub(r'[0-9]', '#', num)} ==========")
                 try:
                     pdf, cf, det = c.constancia(num)
                     print(f"  constancia(): PDF {len(pdf)} bytes · empieza con {pdf[:5]!r}")
                 except Exception as e:
                     print(f"  (constancia no se pudo: {str(e)[:150]})")
-                cod = str(datos[0].get("codFor") or "").zfill(4)
-                if cod in ("0621", "0626"):
-                    print(f"\n========== Exportar DETALLE del N° {re.sub(r'[0-9]', '#', num)} (ver endpoint del PDF de detalle) ==========")
-                    try:
-                        pdfd = c.detalle(num)
-                        print(f"  detalle(): PDF {len(pdfd)} bytes · empieza con {pdfd[:5]!r}")
-                    except Exception as e:
-                        print(f"  (detalle no se pudo: {str(e)[:150]})")
+            # detalle: la primera 0621/0626
+            d26 = next((x for x in datos if str(x.get("codFor") or "").zfill(4) in ("0621", "0626")), None)
+            if d26:
+                numd = str(d26.get("numOrd") or "")
+                print(f"\n========== Exportar DETALLE del N° {re.sub(r'[0-9]', '#', numd)} (form {str(d26.get('codFor')).zfill(4)}) ==========")
+                try:
+                    pdfd = c.detalle(numd)
+                    print(f"  detalle(): PDF {len(pdfd)} bytes · empieza con {pdfd[:5]!r}")
+                except Exception as e:
+                    print(f"  (detalle no se pudo: {str(e)[:150]})")
+            else:
+                print("  (no se halló ninguna 0621/0626 en el rango; no se pudo espiar el detalle)")
         espiando["on"] = False
         ctx.close(); nav.close()
 
