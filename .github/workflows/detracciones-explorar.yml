@@ -47,7 +47,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar navegador
-        if: ${{ inputs.modo != 'directo' && inputs.modo != 'directo2' }}   # directo/directo2 son sin navegador
+        if: ${{ inputs.modo != 'directo' && inputs.modo != 'directo2' && inputs.modo != 'comparativa' }}   # estos no preinstalan navegador (directo, o respaldo perezoso)
         run: |
           pip install playwright==1.47.0
           python -m playwright install --with-deps chromium

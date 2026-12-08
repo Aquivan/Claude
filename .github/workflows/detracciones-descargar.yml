@@ -138,10 +138,8 @@ jobs:
       - uses: actions/setup-python@v5   # Python fijo: el servidor ya trae 3.14 y playwright 1.47 no instala ahí
         with:
           python-version: "3.12"
-      - name: Instalar navegador
-        run: |
-          pip install playwright==1.47.0
-          python -m playwright install --with-deps chromium
+      # El navegador ya NO se instala aquí: la vía directa (sin navegador) no lo necesita.
+      # Si hiciera falta el respaldo, el propio script instala Chromium bajo demanda.
 
       - name: Descargar depósitos de detracciones
         env:
@@ -189,10 +187,8 @@ jobs:
       - uses: actions/setup-python@v5   # Python fijo: el servidor ya trae 3.14 y playwright 1.47 no instala ahí
         with:
           python-version: "3.12"
-      - name: Instalar navegador
-        run: |
-          pip install playwright==1.47.0
-          python -m playwright install --with-deps chromium
+      # El navegador ya NO se instala aquí: la vía directa (sin navegador) no lo necesita.
+      # Si hiciera falta el respaldo, el propio script instala Chromium bajo demanda.
 
       - name: Descargar depósitos de detracciones de todas las empresas
         env:

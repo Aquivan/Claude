@@ -35,11 +35,13 @@ import json
 import os
 import re
 import sys
+import subprocess
 import time
 import urllib.parse
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+# Playwright (el navegador) ya NO se importa al inicio: solo se usa como RESPALDO y se carga
+# (e instala) bajo demanda, para que la vía directa no necesite navegador instalado.
 
 PLATAFORMA = "https://e-menu.sunat.gob.pe/cl-ti-itmenu2/MenuInternetPlataforma.htm?pestana=*&agrupacion=*"
 OPCION = "55.2.1.1.4"   # Consulta de Pago de Detracciones
@@ -244,6 +246,19 @@ class ConsultaDirecta:
         return None
 
 
+def cargar_navegador():
+    """Carga Playwright (lo instala si falta) solo cuando hace falta el RESPALDO por navegador."""
+    try:
+        from playwright.sync_api import sync_playwright
+        return sync_playwright
+    except Exception:
+        print("  (instalando el navegador de respaldo, una sola vez…)")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "playwright==1.47.0"], check=True)
+        subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], check=True)
+        from playwright.sync_api import sync_playwright
+        return sync_playwright
+
+
 def enviar(destino, llave, datos, intentos=3):
     """Manda a la hoja (aplicación web de Apps Script) y devuelve su respuesta JSON. DESTINO=prueba: no manda nada."""
     if destino == "prueba":
@@ -416,6 +431,7 @@ def main():
             # 2) NAVEGADOR (respaldo): el método de siempre, por si SUNAT cambia la vía directa.
             metodo_real = "navegador"
             print("Método: NAVEGADOR (respaldo)")
+            sync_playwright = cargar_navegador()
             with sync_playwright() as p:
                 nav = p.chromium.launch()
                 ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="es-PE", user_agent=UA)
