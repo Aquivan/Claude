@@ -135,9 +135,11 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
     return idc, sol.ultima_url
 
 
-def consultar(sol, fini, ffin, tipo_consulta, tipo_cuenta="1"):
+def consultar(sol, fini, ffin, tipo_consulta, idc="", tipo_cuenta="1"):
     """Pide el JSON de pagos de detracciones del rango. tipo_consulta: pagosIndividuales / pagosMasivos."""
     params = {"fechaInicio": fini, "fechaFin": ffin, "tipoCuenta": tipo_cuenta, "tipoConsulta": tipo_consulta}
+    if idc:
+        params["idCache"] = idc
     url = f"{API}/consultar?" + urllib.parse.urlencode(params)
     st, t = sol.pedir(url, headers={
         "Accept": "application/json, text/plain, */*",
@@ -148,8 +150,9 @@ def consultar(sol, fini, ffin, tipo_consulta, tipo_cuenta="1"):
         return st, url, {"_texto": re.sub(r"<[^>]+>", " ", t)[:200]}
 
 
-def valores_iniciales(sol):
-    st, t = sol.pedir(f"{API}/obtenervaloresparametrosiniciales", headers={
+def valores_iniciales(sol, idc=""):
+    url = f"{API}/obtenervaloresparametrosiniciales" + (f"?idCache={urllib.parse.quote(idc)}" if idc else "")
+    st, t = sol.pedir(url, headers={
         "Accept": "application/json, text/plain, */*", "Referer": CARRITO,
         "X-Requested-With": "XMLHttpRequest"}, intentos=2)
     try:
@@ -189,13 +192,13 @@ def main():
     if "plataformaunica" not in (fin or ""):
         print("   ⚠️ No llegó a la plataforma; el execute no redirigió como se esperaba.")
 
-    st, vi = valores_iniciales(sol)
+    st, vi = valores_iniciales(sol, idc)
     print(f"3) Valores iniciales: HTTP {st} · cod={vi.get('cod')} · msg={str(vi.get('msg'))[:60]!r}")
 
     fini, ffin = rango_mes(a.periodo)
     for tipo in ["pagosIndividuales", "pagosMasivos"]:
-        st, url, d = consultar(sol, fini, ffin, tipo)
-        corta = url.replace(PLAT, "<plataforma>")
+        st, url, d = consultar(sol, fini, ffin, tipo, idc)
+        corta = re.sub(r"idCache=[^&]+", "idCache=<JWT>", url.replace(PLAT, "<plataforma>"))
         print(f"4) Consultar {tipo} {a.periodo}: HTTP {st}")
         print(f"   URL enviada: {corta}")
         if isinstance(d, dict) and "cod" in d:
