@@ -17,7 +17,12 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+import functools
+
 import requests
+
+print = functools.partial(print, flush=True)   # que el registro se vea al momento
+T0 = time.time()
 
 AQUI = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(AQUI, "..", "..", "retenciones", "scripts"))
@@ -65,14 +70,14 @@ servidores, rutas, opciones = set(), set(), set()
 
 def leer(url, nombre):
     try:
-        st, t = sol.pedir(url, intentos=2)
+        st, t = sol.pedir(url, intentos=1)
     except Exception as x:
         print(f"  {nombre}: no se pudo leer ({str(x)[:60]})")
         return ""
     base = sol.ultima_url.split("?")[0]
     print(f"  {nombre}: HTTP {st} · {len(t)} caracteres · terminó en {limpio(base)}")
     textos = [t]
-    for s in sorted(set(re.findall(r'<script[^>]+src="([^"]+)"', t))):
+    for s in sorted(set(re.findall(r'<script[^>]+src="([^"]+)"', t)))[:12]:
         if re.search(r"jquery|bootstrap|moment|respond|html5shiv|select2|datatable|polyfill", s, re.I):
             continue
         u = urllib.parse.urljoin(base, s)
@@ -191,7 +196,9 @@ def pedir(host, ruta, t):
         h = {"Accept": "application/json"}
         if t:
             h["Authorization"] = "Bearer " + t
-        r = s.get(f"https://{host}" + ruta.replace("{ruc}", RUC), headers=h, timeout=15, allow_redirects=False)
+        if time.time() > LIMITE:
+            return -2, 0, "sin tiempo"
+        r = s.get(f"https://{host}" + ruta.replace("{ruc}", RUC), headers=h, timeout=8, allow_redirects=False)
         return r.status_code, len(r.content), r.text[:3000]
     except Exception as x:
         return -1, 0, type(x).__name__
@@ -199,6 +206,8 @@ def pedir(host, ruta, t):
 
 marcadas = []
 for host in hosts:
+    LIMITE = time.time() + 300   # como mucho 5 min por servidor
+    print(f"\n… probando {host} (van {int(time.time() - T0)} s)")
     t = tk.get(host) or tk.get("api.sunat.gob.pe") or tk.get("menú", "")
     # cómo responde una ruta inventada (para comparar) y una ruta que SÍ existe
     base = pedir(host, "/v1/contribuyente/zzqqinventado123", t)
@@ -207,7 +216,7 @@ for host in hosts:
                "/v1/contribuyente/gem/comprobantes", "/v1/contribuyente/contribuyentes"):
         r = pedir(host, ok, t)
         print(f"   ruta conocida {ok:45} → HTTP {r[0]} ({r[1]} bytes)")
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(10) as ex:
         res = list(ex.map(lambda ru: (ru, pedir(host, ru, t)), RUTAS))
     cuenta = {}
     for ru, (st, n, txt) in res:

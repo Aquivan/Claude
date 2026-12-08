@@ -29,7 +29,7 @@ permissions:
 jobs:
   sondeo:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     environment: ${{ inputs.ruc }}
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +51,6 @@ jobs:
           API: ${{ inputs.api }}
           AMPLIO: ${{ inputs.amplio }}
         run: |
-          if [ "$API" = "true" ] && [ "$AMPLIO" = "true" ]; then python notificaciones/scripts/sondeo_api2.py; exit; fi
+          if [ "$API" = "true" ] && [ "$AMPLIO" = "true" ]; then python -u notificaciones/scripts/sondeo_api2.py; exit; fi
           if [ "$API" = "true" ]; then python notificaciones/scripts/sondeo_api.py; exit; fi
           if [ -n "$CODIGOS" ]; then python notificaciones/scripts/sondeo_adjunto.py $CODIGOS; else python notificaciones/scripts/sondeo.py; fi
