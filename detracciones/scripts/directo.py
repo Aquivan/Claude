@@ -63,19 +63,37 @@ def _rastro(nombre, texto, verbose):
     print(f"   [{nombre}] {len(texto)} bytes · idCache={'SÍ' if idc else 'no'} · campos-pista: {campos[:8]}")
 
 
+def autenticar_menu_plataforma(sol, verbose=False):
+    """El menú de la Plataforma Única (cl-ti-itmenu2) tiene su PROPIA sesión, distinta del
+    menú clásico. Al pedir la opción, SUNAT devuelve una armadura que redirige a
+    api-seguridad .../oauth2/authen?response_type=code&redirect_uri=...AutenticaMenuInternetPlataforma.
+    Como ya hay sesión en api-seguridad (del login), seguir esa URL devuelve el 'code' y
+    deja lista la sesión del menú nuevo."""
+    _, arm = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
+    m = re.search(r'redirect\("([^"]+authen[^"]+)"\)', arm) or re.search(r'(https://api-seguridad[^"\']+authen[^"\']+)', arm)
+    if not m:
+        if verbose:
+            print(f"   (sin armadura OAuth; la sesión del menú nuevo quizá ya existe · {len(arm)} bytes)")
+        return False
+    authen = m.group(1).replace("&amp;", "&")
+    st, _ = sol.pedir(authen)
+    if verbose:
+        print(f"   OAuth menú-plataforma: seguí authen → HTTP {st} · terminó en {sol.ultima_url.split('?')[0]}")
+    return True
+
+
 def entrar_plataforma(sol, verbose=False):
-    """Copia el enganche del navegador: menú con &exe=CÓDIGO, activo, prevApp (de donde
-    nace el idCache), execute con ese idCache (redirige a servletAcceso y deja la cookie)."""
+    """Enganche completo: 1) autenticar el menú nuevo (OAuth code), 2) activo + prevApp,
+    3) execute → servletAcceso (deja la cookie de la plataforma)."""
+    autenticar_menu_plataforma(sol, verbose)
     _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
-    _rastro("menu+exe", t_menu, verbose)
+    _rastro("menu+exe(2)", t_menu, verbose)
     _, t_act = sol.pedir(MENU2, {"action": "activo"})
-    _rastro("activo", t_act, verbose)
     _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
-    _rastro("prevApp", t_prev, verbose)
+    _rastro("prevApp(2)", t_prev, verbose)
     idc = _buscar_idcache(t_menu) or _buscar_idcache(t_prev) or _buscar_idcache(t_act)
     if verbose:
-        print(f"   cookies en sesión: {sorted({c.name for c in sol.jar})[:20]}")
-    # execute con el idCache (si lo hallamos): ver a dónde redirige, luego seguirlo
+        print(f"   cookies en sesión: {sorted({c.name for c in sol.jar})[:24]}")
     url_exe = f"{MENU2}?action=execute&code={OPCION}" + (f"&idCache={idc}" if idc else "")
     loc = sol.ubicacion(url_exe)
     if verbose:
@@ -134,15 +152,6 @@ def main():
     sol = Sol()
     sol.login(os.environ["SUNAT_RUC"], os.environ["SUNAT_USUARIO"], os.environ["SUNAT_CLAVE"])
     print("1) Login SOL: OK")
-
-    if a.probar:   # DIAGNÓSTICO extra: ver la armadura y el campo 'cache'
-        _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
-        print("   --- armadura menu+exe (completa, cifras tapadas) ---")
-        print("   " + tapar(re.sub(r"\s+", " ", t_menu))[:1400])
-        _, t_prev = sol.pedir(MENU2, {"action": "prevApp"})
-        for m in re.finditer(r".{40}cache.{80}", t_prev, re.I):
-            print("   [ctx cache]", tapar(re.sub(r"\s+", " ", m.group(0))))
-        print("   --- fin diagnóstico extra ---")
 
     idc, fin = entrar_plataforma(sol, verbose=True)
     host = re.sub(r"https://([^/]+)/.*", r"\1", fin or "")
