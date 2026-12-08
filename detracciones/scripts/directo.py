@@ -126,8 +126,12 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
         print(f"   execute(idCache={'sí' if idc else 'no'}) → Location: {re.sub(r'idCache=[^&]+', 'idCache=<JWT>', (loc or '(ninguna)'))[:160]}")
     if loc:
         sol.pedir(loc if loc.startswith("http") else PLAT + loc)   # servletAcceso: deja la cookie
+        sol.pedir(CARRITO, headers={"Referer": loc})               # como el navegador: carga el carrito
     else:
         sol.pedir(url_exe)
+    if verbose:
+        plat = [f"{c.name}@{c.domain}" for c in sol.jar if "plataforma" in c.domain]
+        print(f"   cookies de plataforma: {plat or '(ninguna)'}")
     return idc, sol.ultima_url
 
 
