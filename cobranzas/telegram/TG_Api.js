@@ -104,6 +104,11 @@ function TG_enviar_(chatId, html, teclado, opciones) {
       carga.reply_markup = JSON.parse(JSON.stringify(carga.reply_markup, function (k, v) { return v && v.web_app ? { text: v.text, url: v.web_app.url } : v; }));
       r = TG_llamar_('sendMessage', carga);
     }
+    if (!r.ok && carga.reply_markup && /markup|button|keyboard|url/i.test(r.description || '')) {   // un botón no válido no debe tapar el mensaje: va sin botones
+      console.warn('Botones rechazados por Telegram: ' + r.description);
+      delete carga.reply_markup;
+      r = TG_llamar_('sendMessage', carga);
+    }
     if (r.ok) id = r.result.message_id;
   });
   return id;

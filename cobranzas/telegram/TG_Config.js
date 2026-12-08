@@ -33,7 +33,8 @@ var TG_PARAMETROS_ = [
   ['carpetaFotos', 'Carpeta de vouchers fotos (entrada)', '12si83gUAbe5kqbFopbMrFkdD3EvBsA72', 'Carpeta "Nuevos" del Sistema de Vouchers para fotos.'],
   ['avisos', 'Avisos automáticos', 'SI', 'SI = revisa cada hora y avisa lo nuevo (cada persona elige sus avisos con /avisos). NO = no avisa.'],
   ['notifNoLeidas', 'Buzón SUNAT: avisar solo no leídas', 'SI', 'SI = las notificaciones y mensajes nuevos del Buzón se avisan solo si aún NO se leyeron en SUNAT. NO = se avisan todas las nuevas.'],
-  ['notifWhatsApp', 'Buzón SUNAT: avisar también por WhatsApp', 'SI', 'SI = los avisos del Buzón (con 👁 ver y 📥 descargar) llegan también a los números autorizados de WhatsApp. NO = solo Telegram.'],
+  ['notifCanal', 'Buzón SUNAT: por dónde avisar', 'Telegram', 'Telegram / WhatsApp / Ambos / Ninguno. Por dónde llegan los avisos del Buzón (con 👁 ver sin descargar y 📥 descargar). También se cambia en Telegram con /avisos.'],
+  ['notifNivel', 'Buzón SUNAT: qué notificaciones avisar', 'Importantes', 'Importantes = cobranza coactiva, embargos, órdenes de pago, resoluciones de determinación y multa, requerimientos, esquelas, cartas, fraccionamiento y otras resoluciones (no avisa constancias, devoluciones ni mensajes informativos). Todas = todo lo nuevo. O escriba sus propias palabras separadas por comas (ej.: coactiva, orden de pago, multa).'],
   ['horaResumen', 'Hora del resumen diario', '8', 'Hora de Lima (0–23) del ☀️ resumen de la mañana (llega a esa hora, ±15 min). Vacío = sin resumen.'],
   ['noche', 'Descargas de madrugada', 'SIRE 1, Notificaciones 2, Retenciones 2, Detracciones 3, Honorarios 3',
     'Hora de Lima en que el bot PIDE cada descarga diaria de SUNAT (arranca en segundos; el reloj de GitHub se atrasa horas). Solo si ese día aún no corrió. Vacío = no pedir.'],
@@ -99,6 +100,14 @@ function TG_hoja_(ss) {
 /** Agrega los parámetros nuevos (versiones futuras) antes de la tabla de personas. */
 function TG_completarParametros_(sh) {
   var v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 4), 1).getValues().map(function (r) { return String(r[0]); });
+  // 📬 08/12/2026: «Buzón SUNAT: avisar también por WhatsApp» (SI/NO) pasa a «Buzón SUNAT: por dónde avisar» (Telegram / WhatsApp / Ambos).
+  var vieja = v.indexOf('Buzón SUNAT: avisar también por WhatsApp');
+  if (vieja >= 0 && v.indexOf('Buzón SUNAT: por dónde avisar') === -1) {
+    var pc = TG_PARAMETROS_.filter(function (p) { return p[0] === 'notifCanal'; })[0];
+    sh.getRange(vieja + 1, 1, 1, 3).setValues([[pc[1], pc[2], pc[3]]]);
+    v[vieja] = pc[1];
+  }
+  TG_listasParametros_(sh, v);
   var faltan = TG_PARAMETROS_.filter(function (p) { return v.indexOf(p[1]) === -1; });
   if (!faltan.length) return;
   var ultimo = 3;
@@ -106,6 +115,29 @@ function TG_completarParametros_(sh) {
   sh.insertRowsAfter(ultimo, faltan.length);
   sh.getRange(ultimo + 1, 1, faltan.length, 3).setValues(faltan.map(function (p) { return [p[1], p[2], p[3]]; }));
   sh.getRange(ultimo + 1, 2, faltan.length, 1).setNumberFormat('@').setBackground('#FFF8E1');
+}
+
+/** Listas para elegir en la hoja (canal y nivel del Buzón). En «qué notificaciones» también se aceptan palabras propias. */
+function TG_listasParametros_(sh, v) {
+  [['Buzón SUNAT: por dónde avisar', ['Telegram', 'WhatsApp', 'Ambos', 'Ninguno'], false],
+   ['Buzón SUNAT: qué notificaciones avisar', ['Importantes', 'Todas'], true]].forEach(function (x) {
+    var i = v.indexOf(x[0]);
+    if (i < 0) return;
+    try {
+      var c = sh.getRange(i + 1, 2);
+      if (!c.getDataValidation()) c.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(x[1], true).setAllowInvalid(x[2]).build());
+    } catch (e) { /* sin lista: igual se puede escribir */ }
+  });
+}
+
+/** Cambia un parámetro de la pestaña 🤖 Telegram (por su clave). */
+function TG_guardarParametro_(ss, clave, valor) {
+  var p = TG_PARAMETROS_.filter(function (x) { return x[0] === clave; })[0];
+  if (!p) return false;
+  var sh = TG_hoja_(ss);
+  var v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 4), 1).getValues();
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]).trim() === p[1]) { sh.getRange(i + 1, 2).setValue(valor); return true; }
+  return false;
 }
 
 /** {repo, owner, nombreRepo, rama, idNotificaciones, …} + lo de ⚙️ Config (vouchers, retenciones, detracciones, empresas). */
@@ -122,7 +154,10 @@ function TG_cfg_(ss) {
   t.nombreRepo = partes[1] || '';
   t.avisosActivos = !/^NO/i.test(t.avisos || 'SI');
   t.notifNoLeidas = !/^NO/i.test(t.notifNoLeidas || 'SI');
-  t.notifWhatsApp = !/^NO/i.test(t.notifWhatsApp || 'SI');
+  var canal = String(t.notifCanal || 'Telegram').trim();
+  t.notifTG = !/^(no|ningun|whats|wa\b)/i.test(canal) || /ambos|los dos|tele.*whats|whats.*tele/i.test(canal);
+  t.notifWA = /ambos|los dos|whats|^wa\b/i.test(canal) && !/^(no|ningun)/i.test(canal);
+  t.notifNivel = String(t.notifNivel || 'Importantes').trim() || 'Importantes';
   t.horaResumen = t.horaResumen === '' ? -1 : parseInt(t.horaResumen, 10);
   t.diasVence = parseInt(t.diasVence, 10) || 3;
   t.cob = leerConfig_(ss);
