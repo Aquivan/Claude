@@ -1,0 +1,184 @@
+/**
+ * 🔗 Cruce Facturas y Guías — CG_Cola.js: el trabajo por turnos. Apps Script corta a los 6 minutos: cada vuelta trabaja
+ * ~4.5 min, guarda lo leído y, si falta, se programa sola para seguir al minuto. Si algo falla en una empresa, se anota
+ * en 🧾 Registro y sigue con la siguiente (no traba nada).
+ *
+ * Trabajo = {ruc, anio, solo: bool (solo reporte, sin leer XML nuevos)}.
+ */
+
+function CG_cola_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CG_COLA') || '[]'); } catch (e) { return []; } }
+function CG_guardarCola_(q) { PropertiesService.getScriptProperties().setProperty('CG_COLA', JSON.stringify(q)); }
+
+function CG_encolar_(trabajos) {
+  var q = CG_cola_();
+  trabajos.forEach(function (t) {
+    var i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });
+    if (i >= 0) q[i].solo = q[i].solo && t.solo; else q.push(t);
+  });
+  CG_guardarCola_(q);
+}
+
+function CG_seguirLuego_() {
+  CG_quitar_('CG_seguir');
+  ScriptApp.newTrigger('CG_seguir').timeBased().after(60 * 1000).create();
+}
+function CG_seguir() { CG_quitar_('CG_seguir'); CG_trabajar(); }
+
+/** Atiende la cola hasta el tope de tiempo. */
+function CG_trabajar() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS;
+  try {
+    var q = CG_cola_();
+    while (q.length && Date.now() < hasta - 20000) {
+      var t = q[0], r;
+      try { r = CG_hacer_(t, hasta); }
+      catch (e) { r = { listo: true, error: e.message }; CG_log_('❌ Error', t.ruc + ' ' + t.anio, String(e.stack || e.message).slice(0, 400)); }
+      if (!r.listo) break;
+      q = CG_cola_();
+      var i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });
+      if (i >= 0) q.splice(i, 1);
+      CG_guardarCola_(q);
+    }
+    if (CG_cola_().length) CG_seguirLuego_();
+  } finally { lock.releaseLock(); }
+}
+
+/** Un trabajo: leer fuentes → completar índice → cruzar → reporte. → {listo} */
+function CG_hacer_(t, hasta) {
+  var e = CG_empresas_(false).filter(function (x) { return x.ruc === t.ruc; })[0] || { ruc: t.ruc, nombre: t.ruc, fijo: {} };
+  var L = CG_buscarLibros_(e.ruc, t.anio);
+  if (t.anio === new Date().getFullYear()) {   // los enlaces pegados en 🏢 Empresas mandan (son del año actual)
+    if (e.fijo.compra) L.compra = e.fijo.compra;
+    if (e.fijo.venta) L.venta = e.fijo.venta;
+    if (e.fijo.guias) L.guias = [{ id: e.fijo.guias, anio: t.anio }].concat(L.guias.filter(function (x) { return x.anio !== t.anio; }));
+  }
+  if (!L.compra && !L.venta) {
+    CG_marcarEmpresa_(e, '⚪ ' + t.anio + ': no hay libros de Comprobantes Pro (compras ni ventas) para cruzar.');
+    return { listo: true };
+  }
+  var facturas = CG_leerFacturas_(L.compra, 'compra', e.ruc).concat(CG_leerFacturas_(L.venta, 'venta', e.ruc));
+  var control = [];
+  L.guias.forEach(function (x) {
+    try { control = control.concat(CG_leerControlGuias_(x.id)); } catch (er) { CG_log_('⚠️ Libro de guías', e.nombre, String(er.message).slice(0, 200)); }
+  });
+  // de los años vecinos, solo las guías cerca del borde (±60 días)
+  var ini = (t.anio) + '-01-01', fin = (t.anio) + '-12-31';
+  control = control.filter(function (c) {
+    var f = c.fechaCtl;
+    if (!f) return true;
+    return (CG_dias_(ini, f) >= -60) && (CG_dias_(f, fin) >= -60);
+  });
+  var carpeta = CG_carpetaEmpresa_(e), ind = CG_indice_(carpeta), av = { nuevas: 0, pendientes: 0 };
+  if (!t.solo) {
+    av = CG_completarIndice_(ind, facturas, control, hasta - 60000);
+    if (av.nuevas) CG_guardarIndice_(carpeta, ind);
+    if (av.pendientes) {
+      CG_marcarEmpresa_(e, '⏳ ' + t.anio + ': leyendo XML… faltan ' + av.pendientes + ' (sigue sola al minuto).');
+      return { listo: false };
+    }
+  }
+  facturas.forEach(function (f) { var x = ind.f[f.idXml]; f.refs = x && x.r ? x.r : []; f.xml = !!x; });
+  var guias = CG_armarGuias_(ind, control);
+  var res = CG_cruzar_(e.ruc, facturas, guias, CG_cfg_(), CG_reglas_());
+  var ss = CG_escribirReporte_(e, t.anio, res, L, carpeta);
+  var cuenta = CG_contar_(res);
+  cuenta._huerf = res.huerfanas.length;
+  CG_panel_(e, t.anio, cuenta, ss);
+  var sinXmlG = guias.filter(function (g) { return g.sinXml; }).length, sinXmlF = facturas.filter(function (f) { return !f.idXml && ['01', '03'].indexOf(f.tipo) >= 0; }).length;
+  CG_marcarEmpresa_(e, '✅ ' + t.anio + ': ' + facturas.length + ' comprobantes y ' + guias.length + ' guías cruzados · ❌ ' + cuenta.falta + ' · ⚠️ ' + cuenta.revisar +
+    ' · 🚚 sin factura ' + res.huerfanas.length + (sinXmlG ? ' · ' + sinXmlG + ' guía(s) sin XML' : '') + (sinXmlF ? ' · ' + sinXmlF + ' factura(s) sin XML' : '') +
+    (L.guias.length ? '' : ' · ⚠️ no se encontró el libro de guías (descargue las guías desde la hoja SIRE)'));
+  CG_log_('✅ Cruce', e.nombre, t.anio + ' · ' + facturas.length + ' comprobantes · ' + guias.length + ' guías · ' + av.nuevas + ' XML leídos ahora');
+  return { listo: true };
+}
+
+function CG_contar_(res) {
+  var c = { compra: 0, venta: 0, ok: 0, aprox: 0, revisar: 0, falta: 0, no: 0 };
+  res.filas.forEach(function (R) {
+    c[R.F.lib]++;
+    var e = R.estado || '';
+    if (/^✅/.test(e)) c.ok++; else if (/^🔎/.test(e)) c.aprox++; else if (/^⚠️/.test(e)) c.revisar++; else if (/^❌/.test(e)) c.falta++; else c.no++;
+  });
+  return c;
+}
+
+function CG_marcarEmpresa_(e, txt) {
+  if (!e.fila) return;
+  try { CG_ss_().getSheetByName(CG_.H_EMP).getRange(e.fila, 7, 1, 2).setValues([[CG_ahora_(), txt]]); } catch (x) {}
+}
+
+function CG_panel_(e, anio, c, ss) {
+  var h = CG_ss_().getSheetByName(CG_.H_PANEL), n = h.getLastRow() - 1, fila = 0;
+  if (n > 0) h.getRange(2, 1, n, 3).getValues().forEach(function (f, i) { if (String(f[1]) === e.ruc && Number(f[2]) === anio) fila = i + 2; });
+  if (!fila) fila = h.getLastRow() + 1;
+  h.getRange(fila, 1, 1, 13).setValues([[e.nombre, e.ruc, anio, c.compra, c.venta, c.ok, c.aprox, c.revisar, c.falta, c.no, c._huerf || '', '', CG_ahora_()]]);
+  h.getRange(fila, 2).setNumberFormat('@');
+  h.getRange(fila, 12).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('🔗 Abrir').setLinkUrl(ss.getUrl()).build());
+  h.getRange(fila, 9).setBackground(c.falta ? '#FDE2E1' : null);
+  h.getRange(fila, 8).setBackground(c.revisar ? '#FEF3C7' : null);
+}
+
+/* ================================================================ menú */
+
+function CG_menuCruzarTodo() {
+  CG_preparar_();
+  var emp = CG_empresas_(true), anio = new Date().getFullYear();
+  if (!emp.length) { CG_ui_().alert('Primero 🔍 Buscar empresas y libros (o marque «Activa» en 🏢 Empresas).'); return; }
+  CG_encolar_(emp.map(function (e) { return { ruc: e.ruc, anio: anio }; }));
+  CG_log_('▶️ Cruzar todo', '', emp.length + ' empresa(s) · ' + anio);
+  CG_seguirLuego_();
+  CG_ui_().alert('▶️ En marcha', 'Se cruzarán ' + emp.length + ' empresa(s) de ' + anio + '. La primera vez lee todos los XML y puede tardar varios minutos ' +
+    '(sigue sola, por turnos). Mire el avance en 🏢 Empresas → «Resultado», o en ⏳ ¿Cómo va?.', CG_ui_().ButtonSet.OK);
+}
+
+function CG_menuCruzarUna() {
+  CG_preparar_();
+  var ui = CG_ui_(), emp = CG_empresas_(false);
+  if (!emp.length) { ui.alert('Primero 🔍 Buscar empresas y libros.'); return; }
+  var lista = emp.map(function (e, i) { return (i + 1) + '. ' + e.nombre; }).join('\n');
+  var r = ui.prompt('🏢 Cruzar una empresa', lista + '\n\nEscriba el número de la empresa y el año (ej.: «2 2026»):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var m = r.getResponseText().match(/(\d+)\D+(\d{4})/) || r.getResponseText().match(/^(\d+)\s*$/);
+  var e = m && emp[Number(m[1]) - 1], anio = m && m[2] ? Number(m[2]) : new Date().getFullYear();
+  if (!e) { ui.alert('No entendí. Ejemplo: «2 2026».'); return; }
+  CG_encolar_([{ ruc: e.ruc, anio: anio }]);
+  CG_log_('🏢 Cruzar una', e.nombre, String(anio));
+  CG_trabajar();
+  ui.alert('🏢 ' + e.nombre + ' · ' + anio, 'Mire «Resultado» en 🏢 Empresas y el 📊 Panel. Si dice ⏳, sigue sola al minuto.', ui.ButtonSet.OK);
+}
+
+function CG_menuSoloReporte() {
+  CG_preparar_();
+  var anio = new Date().getFullYear(), emp = CG_empresas_(true);
+  CG_encolar_(emp.map(function (e) { return { ruc: e.ruc, anio: anio, solo: true }; }));
+  CG_log_('⚡ Solo reportes', '', emp.length + ' empresa(s)');
+  CG_trabajar();
+  CG_ui_().alert('⚡ Reportes rehechos con lo ya leído (útil después de cambiar ⚙️ Configuración o 📌 Reglas).');
+}
+
+function CG_menuEstado() {
+  var q = CG_cola_(), emp = {};
+  CG_empresas_(false).forEach(function (e) { emp[e.ruc] = e.nombre; });
+  CG_ui_().alert('⏳ ¿Cómo va?', q.length ? 'En cola: ' + q.map(function (t) { return (emp[t.ruc] || t.ruc) + ' ' + t.anio + (t.solo ? ' (solo reporte)' : ''); }).join(', ') +
+    '\n\nEl avance de cada empresa está en 🏢 Empresas → «Resultado».' : 'No hay nada en cola. ✅', CG_ui_().ButtonSet.OK);
+}
+
+function CG_menuDetener() {
+  CG_guardarCola_([]); CG_quitar_('CG_seguir'); CG_log_('⏹ Detener', '', 'cola vaciada');
+  CG_ui_().alert('⏹ Detenido. Lo ya leído de los XML queda guardado: la próxima vez sigue desde ahí.');
+}
+
+function CG_menuBorrarIndice() {
+  var ui = CG_ui_();
+  if (ui.alert('🧹 Borrar lo leído', 'Se borrará el archivo «_indice_cruce.json» de cada empresa (va a la papelera de Drive, se puede recuperar). ' +
+    'La próxima vez se vuelven a leer todos los XML. Úselo solo si cambió algo en las guías o facturas ya leídas. ¿Continuar?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  var n = 0;
+  CG_empresas_(false).forEach(function (e) {
+    var f = CG_archivoEn_(CG_carpetaEmpresa_(e), function (x) { return x === '_indice_cruce.json'; });
+    if (f) { f.setTrashed(true); n++; }
+  });
+  CG_log_('🧹 Borrar índice', '', n + ' archivo(s) a la papelera');
+  ui.alert('🧹 ' + n + ' índice(s) a la papelera.');
+}
