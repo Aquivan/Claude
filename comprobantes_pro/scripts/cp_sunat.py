@@ -249,7 +249,7 @@ class Sunat:
             for intento in range(3):
                 try:
                     crudo = self._reporte(periodo, libro, ver == "registro")
-                    out[ver] = {"crudo": crudo, "filas": filas_de(crudo)}
+                    out[ver] = {"crudo": crudo, "filas": filas_de(crudo, CAB_VENTAS if libro == "venta" else None)}
                     break
                 except SunatError as e:
                     if self._vacio(e):
@@ -290,16 +290,7 @@ class Sunat:
                 if intento == 2:
                     raise
                 time.sleep(5)
-        filas = []
-        for c in contenidos:
-            textos = []
-            if c[:2] == b"PK":
-                with zipfile.ZipFile(io.BytesIO(c)) as z:
-                    textos = [z.read(n) for n in z.namelist() if not n.endswith("/")]
-            else:
-                textos = [c]
-            for t in textos:
-                filas += leer_txt(t.decode("utf-8", "replace"))
+        filas = filas_de(contenidos, CAB_VENTAS if libro == "venta" else None)
         return filas, modo
 
     # ------------------------------------------------------------------ controlcpe (XML y JSON)
@@ -388,8 +379,24 @@ class Sunat:
 
 
 # ---------------------------------------------------------------------------------------------- TXT del SIRE
-def filas_de(contenidos):
-    """Archivos crudos del SIRE (zip o txt) → filas."""
+# Títulos del Registro de VENTAS. La PROPUESTA de ventas trae esta fila de títulos; el REGISTRO ya
+# presentado (libro electrónico «LE…OIM…») viene SIN títulos y con una columna menos (sin «CLU»),
+# pero con las MISMAS columnas en el MISMO orden. Cuando falta el encabezado se usan estos nombres por
+# posición, así todo lo de abajo (de_sire, col) funciona igual que con la propuesta.
+CAB_VENTAS = [
+    "Ruc", "Razon Social", "Periodo", "CAR SUNAT", "Fecha de emisión", "Fecha Vcto/Pago",
+    "Tipo CP/Doc.", "Serie del CDP", "Nro CP o Doc. Nro Inicial (Rango)", "Nro Final (Rango)",
+    "Tipo Doc Identidad", "Nro Doc Identidad", "Apellidos Nombres/ Razón Social",
+    "Valor Facturado Exportación", "BI Gravada", "Dscto BI", "IGV / IPM", "Dscto IGV / IPM",
+    "Mto Exonerado", "Mto Inafecto", "ISC", "BI Grav IVAP", "IVAP", "ICBPER", "Otros Tributos",
+    "Total CP", "Moneda", "Tipo Cambio", "Fecha Emisión Doc Modificado", "Tipo CP Modificado",
+    "Serie CP Modificado", "Nro CP Modificado", "ID Proyecto Operadores Atribución", "Tipo de Nota",
+    "Est. Comp", "Valor FOB Embarcado", "Valor OP Gratuitas", "Tipo Operación", "DAM / CP", "CLU",
+]
+
+
+def filas_de(contenidos, cab_conocida=None):
+    """Archivos crudos del SIRE (zip o txt) → filas. cab_conocida: títulos a usar si el TXT no los trae."""
     filas = []
     for c in contenidos:
         textos = []
@@ -399,17 +406,21 @@ def filas_de(contenidos):
         else:
             textos = [c]
         for t in textos:
-            filas += leer_txt(t.decode("utf-8", "replace"))
+            filas += leer_txt(t.decode("utf-8", "replace"), cab_conocida)
     return filas
 
 
-def leer_txt(txt):
-    """TXT del SIRE (separado por «|», con encabezado) → list[dict] con las columnas por nombre."""
+def leer_txt(txt, cab_conocida=None):
+    """TXT del SIRE (separado por «|») → list[dict] con las columnas por nombre.
+    Normalmente la 1ª línea es el encabezado. El registro de ventas presentado viene SIN encabezado
+    (cada línea empieza por el RUC): ahí se usan los títulos 'cab_conocida' y TODAS las líneas son datos."""
     lin = [l for l in txt.replace("\r", "").split("\n") if l.strip()]
     if not lin:
         return []
     cab = [h.replace("﻿", "").strip() for h in lin[0].split("|")]
     if re.fullmatch(r"\d{11}", cab[0] or ""):
+        if cab_conocida:
+            return [dict(zip(cab_conocida, l.split("|"))) for l in lin]
         raise SunatError("el TXT del SIRE no trae encabezado")
     return [dict(zip(cab, l.split("|"))) for l in lin[1:]]
 
