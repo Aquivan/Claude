@@ -122,7 +122,8 @@ def main():
     sol.login(ruc, usuario, clave)
     print("1) Login SOL: OK")
     idc, fin = entrar_plataforma(sol, ruc, usuario, clave)
-    print(f"2) Entrar a la plataforma: host '{re.sub(r'https://([^/]+)/.*', r'\\1', fin or '')}' · idCache={'sí' if idc else 'NO'}")
+    host = urllib.parse.urlparse(fin or "").netloc
+    print(f"2) Entrar a la plataforma: host '{host}' · idCache={'sí' if idc else 'NO'}")
 
     st, lista = consulta(sol, idc, a.anio, a.mes, a.anio, a.mes)
     if not isinstance(lista, list):
