@@ -17,7 +17,7 @@ on:
         required: true
         default: "menu"
         type: choice
-        options: [menu, opcion, espiar]
+        options: [menu, opcion, espiar, directo2]
       codigos:
         description: "Códigos de opción separados por coma (modo opcion)"
         required: false
@@ -38,11 +38,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: declaraciones/scripts
+          sparse-checkout: |
+            declaraciones/scripts
+            retenciones/scripts
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Instalar navegador
+        if: ${{ inputs.modo != 'directo2' }}   # directo2 es sin navegador
         run: |
           pip install playwright==1.47.0
           python -m playwright install --with-deps chromium
@@ -56,4 +59,5 @@ jobs:
           PERIODO: ${{ inputs.periodo }}
         run: |
           if [ "$MODO" = "espiar" ]; then python -u declaraciones/scripts/espiar_decla.py; exit; fi
+          if [ "$MODO" = "directo2" ]; then P="${PERIODO:-202611}"; python -u declaraciones/scripts/directo.py --anio "${P:0:4}" --mes "${P:4:2}" --probar; exit; fi
           python declaraciones/scripts/explorar.py --modo "$MODO" --codigos "$CODIGOS" --periodo "$PERIODO"
