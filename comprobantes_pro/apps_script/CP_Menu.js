@@ -177,8 +177,10 @@ function CP_menuOpciones() {
     '<label>Motor por defecto <select id=m><option value=github' + (c.motor !== 'hoja' ? ' selected' : '') + '>🚀 GitHub</option><option value=hoja' + (c.motor === 'hoja' ? ' selected' : '') + '>⚙️ Apps Script</option></select></label>' +
     '<label>Comprobantes a la vez (GitHub) <input type=number id=p min=4 max=32 value=' + c.paralelo + '></label>' +
     '<label>Descarga automática: hora <input type=number id=h min=0 max=23 value=' + c.autoHora + '> · meses hacia atrás <input type=number id=n min=1 max=3 value=' + c.autoMeses + '></label>' +
-    '<button onclick="google.script.run.withSuccessHandler(function(){google.script.host.close()}).CP_dlgOpciones({motor:document.getElementById(\'m\').value,paralelo:+document.getElementById(\'p\').value,autoHora:+document.getElementById(\'h\').value,autoMeses:+document.getElementById(\'n\').value})">Guardar</button>';
-  CP_html_(html, '⚙️ Opciones', 440, 260);
+    '<label><input type=checkbox id=sv' + (c.sireVersiones ? ' checked' : '') + '> 🗂️ Guardar la propuesta y el registro aceptado del SIRE (y compararlos)</label>' +
+    '<label><input type=checkbox id=lq' + (c.liquidacion ? ' checked' : '') + '> 🧮 Liquidación de IGV por empresa y año</label>' +
+    '<button onclick="google.script.run.withSuccessHandler(function(){google.script.host.close()}).CP_dlgOpciones({motor:document.getElementById(\'m\').value,paralelo:+document.getElementById(\'p\').value,autoHora:+document.getElementById(\'h\').value,autoMeses:+document.getElementById(\'n\').value,sireVersiones:document.getElementById(\'sv\').checked,liquidacion:document.getElementById(\'lq\').checked})">Guardar</button>';
+  CP_html_(html, '⚙️ Opciones', 500, 330);
 }
 function CP_dlgOpciones(o) {
   o.paralelo = Math.max(4, Math.min(32, o.paralelo || 24)); o.autoHora = Math.max(0, Math.min(23, o.autoHora || 7)); o.autoMeses = Math.max(1, Math.min(3, o.autoMeses || 1));
@@ -252,6 +254,10 @@ function CP_menuDeshacer() {
     CP_volcar_(hp, CP_leerProd_(hp).filter(function (f) { return String(f[CP_P_['Período']]) !== perTxt; }), CP_PCOLS_.length, CP_PCOLS_);
     CP_rehacerLibro_(e.ruc, anio, lib);
   }
+  try {   // 🧮 la liquidación deja de contar ese mes
+    var lq = CP_liqLibro_(e.ruc, anio, false);
+    if (lq) CP_liqMes_({ ruc: e.ruc, periodo: per, libro: lib, comprobantes: [] });
+  } catch (x) { console.warn('liquidación: ' + x.message); }
   var he = CP_hojaEst_(), fila = CP_estadoFila_(he, CP_estClave_(e.ruc, per, lib));
   if (fila) he.deleteRow(fila);
   CP_log_('↩️ Deshacer ' + nomLib.toLowerCase() + ' ' + per, e.nombre, nArch + ' archivo(s) a la papelera; filas quitadas del libro');

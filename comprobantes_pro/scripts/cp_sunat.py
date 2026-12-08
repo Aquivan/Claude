@@ -235,6 +235,41 @@ class Sunat:
             raise SunatError("SUNAT no entregó el archivo del reporte")
         return r.content
 
+    def _reporte(self, periodo, libro, oficial):
+        """Archivos crudos (bytes) de un reporte del SIRE: propuesta (oficial=False) o registro presentado (oficial=True)."""
+        return [self._bajar(a, libro) for a in self._esperar(self._pedir(periodo, libro, oficial), periodo)]
+
+    def sire_versiones(self, periodo, libro="compra"):
+        """Propuesta y registro aceptado del mes (si está presentado). → {presentado, propuesta, registro, error_propuesta}
+        con cada versión = {"crudo": [bytes], "filas": [dict]} o None si no se pudo. «filas» = la que se usa para el libro:
+        el registro presentado; si está vacío o no está presentado, la propuesta (igual que antes)."""
+        pres = self._presentado(periodo, libro)
+        out = {"presentado": pres, "propuesta": None, "registro": None, "error_propuesta": ""}
+        for ver in (["registro", "propuesta"] if pres else ["propuesta"]):
+            for intento in range(3):
+                try:
+                    crudo = self._reporte(periodo, libro, ver == "registro")
+                    out[ver] = {"crudo": crudo, "filas": filas_de(crudo)}
+                    break
+                except SunatError as e:
+                    if self._vacio(e):
+                        out[ver] = {"crudo": [], "filas": []}
+                        break
+                    if intento == 2:
+                        if ver == "propuesta" and pres:   # la propuesta de un mes ya presentado es solo para comparar
+                            out["error_propuesta"] = str(e)[:120]
+                            break
+                        raise
+                    time.sleep(5)
+        reg, pro = out["registro"], out["propuesta"]
+        if reg and reg["filas"]:
+            out["filas"], out["modo"] = reg["filas"], "registro"
+        elif pro and pro["filas"]:
+            out["filas"], out["modo"] = pro["filas"], "propuesta"
+        else:
+            out["filas"], out["modo"] = [], "vacío"
+        return out
+
     def sire(self, periodo, libro="compra"):
         """→ (filas: list[dict], modo). Cada fila con sus columnas por nombre (encabezado del TXT de SUNAT)."""
         oficial = self._presentado(periodo, libro)
@@ -353,6 +388,21 @@ class Sunat:
 
 
 # ---------------------------------------------------------------------------------------------- TXT del SIRE
+def filas_de(contenidos):
+    """Archivos crudos del SIRE (zip o txt) → filas."""
+    filas = []
+    for c in contenidos:
+        textos = []
+        if c[:2] == b"PK":
+            with zipfile.ZipFile(io.BytesIO(c)) as z:
+                textos = [z.read(n) for n in z.namelist() if not n.endswith("/")]
+        else:
+            textos = [c]
+        for t in textos:
+            filas += leer_txt(t.decode("utf-8", "replace"))
+    return filas
+
+
 def leer_txt(txt):
     """TXT del SIRE (separado por «|», con encabezado) → list[dict] con las columnas por nombre."""
     lin = [l for l in txt.replace("\r", "").split("\n") if l.strip()]

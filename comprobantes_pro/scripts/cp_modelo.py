@@ -120,6 +120,22 @@ def de_sire(f, periodo, libro="compra", ruc_propio=""):
         "mod": None, "productos": [], "obs": [],
     }
     r["total_pen"] = round(r["total"] * (tc or 1), 2) if moneda != "PEN" else r["total"]
+    # 🧮 liquidación de IGV: cada importe del SIRE por separado (en soles, como lo trae SUNAT; la nota de crédito resta)
+    def L(*pat):
+        v = num(_c(f, *pat)) or 0
+        return round(-abs(v) if t == "07" else v, 2)
+    if venta:
+        r["liq"] = {"exp": L(r"^valor facturado export"), "bi": L(r"^bi gravada$"), "dbi": -abs(num(_c(f, r"^dscto bi")) or 0),
+                    "igv": L(r"^igv / ipm$"), "digv": -abs(num(_c(f, r"^dscto igv")) or 0), "exo": L(r"^mto exonerado"),
+                    "inaf": L(r"^mto inafecto"), "isc": L(r"^isc$"), "bivap": L(r"^bi grav ivap"), "ivap": L(r"^ivap$"),
+                    "icb": L(r"^icbper"), "otros": L(r"^otros trib"), "total": L(r"^total cp")}
+    else:
+        r["liq"] = {"bdg": L(r"^bi gravado dg$"), "idg": L(r"^igv / ipm dg$"), "bdgng": L(r"^bi gravado dgng"),
+                    "idgng": L(r"^igv / ipm dgng"), "bdng": L(r"^bi gravado dng"), "idng": L(r"^igv / ipm dng"),
+                    "ng": L(r"^valor adq"), "isc": L(r"^isc$"), "icb": L(r"^icbper"), "otros": L(r"^otros trib"),
+                    "total": L(r"^total cp")}
+    if moneda != "PEN" and tc:   # el SIRE trae los importes en la moneda del comprobante: a soles
+        r["liq"] = {k: round(v * tc, 2) for k, v in r["liq"].items()}
     if t in ("07", "08"):
         ms, mn = _c(f, r"^serie cp modificado"), numero_limpio(_c(f, r"^nro cp modificado"))
         if ms or mn:

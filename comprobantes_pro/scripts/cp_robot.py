@@ -141,13 +141,86 @@ def subir(padre, nombre, datos, mime, existente=None):
                      cab={"Content-Type": f"multipart/related; boundary={lim}"}).json()["id"]
 
 
+# ============================================================================================ SIRE: propuesta y registro aceptado
+def listar_md5(padre):
+    """Archivos de una carpeta → {nombre: (id, md5)}."""
+    p = {"q": f"'{padre}' in parents and trashed = false", "fields": "files(id,name,md5Checksum)", "pageSize": "1000",
+         "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}
+    r = drive("GET", "https://www.googleapis.com/drive/v3/files", params=p).json()
+    return {f["name"]: (f["id"], f.get("md5Checksum") or "") for f in r.get("files", [])}
+
+
+def guardar_sire(c_mes, nom, periodo, versiones, ruc):
+    """Guarda en «_sire» del mes los archivos tal como los entrega SUNAT (propuesta y registro aceptado) y compara las dos
+    versiones. Si un archivo ya estaba y cambió, el anterior NO se borra: se renombra «… (hasta AAAA-MM-DD HHMM)».
+    → resumen para la hoja (estado, cantidades, archivos y diferencias)."""
+    import hashlib  # noqa: PLC0415
+    libro = "venta" if nom == "ventas" else "compra"
+    c_sire = carpeta("_sire", c_mes)
+    hay = listar_md5(c_sire)
+    sello = time.strftime("%Y-%m-%d %H%M")
+    out = {"presentado": bool(versiones.get("presentado")), "modo": versiones.get("modo"), "revisado": time.strftime("%Y-%m-%d %H:%M"),
+           "versiones_nuevas": 0}
+    regs = {}
+    for ver, titulo in (("propuesta", "Propuesta"), ("registro", "Registro aceptado")):
+        v = versiones.get(ver)
+        if not v:
+            out[ver] = None
+            continue
+        archivos = []
+        for i, c in enumerate(v["crudo"]):
+            ext = "zip" if c[:2] == b"PK" else "txt"
+            nombre = f"{titulo} {nom} {periodo}{'' if i == 0 else f' ({i + 1})'}.{ext}"
+            previo = hay.get(nombre)
+            if previo and previo[1] == hashlib.md5(c).hexdigest():
+                archivos.append(previo[0])
+                continue
+            if previo:   # cambió: se conserva la versión anterior con la fecha
+                drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
+                      datos=json.dumps({"name": nombre.rsplit(".", 1)[0] + f" (hasta {sello}).{ext}"}),
+                      cab={"Content-Type": "application/json"})
+                out["versiones_nuevas"] += 1
+            archivos.append(subir(c_sire, nombre, c, "application/zip" if ext == "zip" else "text/plain"))
+        rr = [M.de_sire(f, periodo, libro, ruc) for f in v["filas"]]
+        regs[ver] = {r["clave"]: r for r in rr}
+        out[ver] = {"n": len(rr), "total": round(sum(r["total"] for r in rr), 2), "igv": round(sum(r["igv"] for r in rr), 2),
+                    "archivos": archivos}
+    out["carpeta"] = c_sire
+    pro, reg = regs.get("propuesta"), regs.get("registro")
+    if not out["presentado"]:
+        out["estado"] = "🟡 Solo propuesta" if pro else "⚪ Sin movimiento"
+    elif reg:
+        if pro is None:
+            out["estado"] = "✅ Aceptado"
+            if versiones.get("error_propuesta"):
+                out["nota"] = "no se pudo bajar la propuesta para comparar"
+        else:
+            agr = sorted(set(reg) - set(pro))
+            qui = sorted(set(pro) - set(reg))
+            cam = sorted(k for k in set(reg) & set(pro) if abs(reg[k]["total"] - pro[k]["total"]) > 0.01)
+            out["agregados"], out["quitados"], out["cambiados"] = agr[:300], qui[:300], cam[:300]
+            out["estado"] = "🔁 Aceptado con cambios" if (agr or qui or cam) else "✅ Aceptado tal cual"
+    else:
+        out["estado"] = "⚠️ Presentado sin comprobantes" if pro else "⚪ Sin movimiento (presentado)"
+    return out
+
+
 # ============================================================================================ un mes
 def un_mes(sun, ini, periodo, ssco, libro="compra"):
     """libro: compra | venta. En ventas el emisor es la propia empresa: XML, datos y validez se piden con su RUC."""
     t0 = time.time()
     op = ini["opciones"]
     venta = libro == "venta"
-    filas, modo = sun.sire(periodo, libro)
+    versiones = None
+    if op.get("sire_versiones", True):   # 🗂️ propuesta + registro aceptado (se puede apagar en ⚙️ Configuración)
+        try:
+            versiones = sun.sire_versiones(periodo, libro)
+            filas, modo = versiones["filas"], versiones["modo"]
+        except Exception as e:  # noqa: BLE001
+            log(f"  ⚠️ versiones del SIRE: {type(e).__name__} → se sigue como antes")
+            versiones = None
+    if versiones is None:
+        filas, modo = sun.sire(periodo, libro)
     regs = [M.de_sire(f, periodo, libro, E["RUC"]) for f in filas]
     for r in regs:
         r["emisor_nombre"] = ini.get("empresa") or ""
@@ -166,6 +239,14 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     c_mes = carpeta(f"{mes:02d} · {MESES[mes]}", c_anio)
     c_dat = carpeta("_datos", c_mes)
     hay, hay_d = listar(c_mes), listar(c_dat)
+    info_sire = None
+    if versiones:
+        try:
+            info_sire = guardar_sire(c_mes, nom, periodo, versiones, E["RUC"])
+            log(f"  🗂️ SIRE {nom} {periodo}: {info_sire['estado']}"
+                + (f" · {info_sire['versiones_nuevas']} versión(es) anterior(es) guardada(s)" if info_sire["versiones_nuevas"] else ""))
+        except Exception as e:  # noqa: BLE001
+            log(f"  ⚠️ no se pudieron guardar los archivos del SIRE ({type(e).__name__})")
 
     def uno(r):
         base = r["clave"]
@@ -273,7 +354,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
             r["ssco"] = ssco[r["ruc"]]
 
     paquete = {"v": 1, "ruc": E["RUC"], "periodo": periodo, "libro": libro, "modo": modo, "motor": "GitHub",
-               "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco) and not venta, "comprobantes": regs}
+               "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco) and not venta, "comprobantes": regs, "sire": info_sire}
     fid = subir(c_dat, "_paquete.json", json.dumps(paquete, ensure_ascii=False).encode("utf-8"), "application/json",
                 listar(c_dat).get("_paquete.json"))
     r = hoja({"accion": "mes", "ruc": E["RUC"], "periodo": periodo, "libro": libro, "paquete": fid, "resumen": st})

@@ -12,14 +12,14 @@ var CP_ = {
   RAIZ: '⚡ Kontaflux', RAIZ_ANTES: '📒 Comprobantes SUNAT · Pro',   // nombre anterior (hasta el 08/12/2026)
   OWNER: 'Aquivan', REPO: 'Claude', RAMA: 'claude/python-codes-izve18', WORKFLOW: 'comprobantes-pro.yml',
   ZONA: 'America/Lima',
-  H_PANEL: '📊 Panel', H_EMP: '🏢 Empresas', H_REG: '🩺 Registro', H_AYUDA: '📖 Ayuda', H_EST: '_Estado',
+  H_PANEL: '📊 Panel', H_EMP: '🏢 Empresas', H_REG: '🩺 Registro', H_AYUDA: '📖 Ayuda', H_EST: '_Estado', H_CONS: '🧮 Consolidado IGV',
   ACENTO: '#1F3A5F', SUAVE: '#F1F5F9', LINEA: '#CBD5E1', GRIS: '#64748B',
   MESES: ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'],
   MES3: ['', 'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic']
 };
 
 var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: true, validar: true, libros: ['compra', 'venta'],
-  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false };
+  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false, sireVersiones: true, liquidacion: true };
 
 /* ============================================================ menú */
 
@@ -35,6 +35,11 @@ function onOpen() {
     .addItem('📂 Abrir libro de una empresa…', 'CP_menuAbrirLibro')
     .addItem('📁 Abrir carpeta en Drive', 'CP_menuAbrirCarpeta')
     .addItem('📤 Exportar un libro a Excel…', 'CP_menuExcel')
+    .addSubMenu(ui.createMenu('🧮 Liquidación IGV')
+      .addItem('🧮 Consolidado de todas las empresas (actualizar)', 'CP_menuConsolidado')
+      .addItem('📂 Abrir la liquidación de una empresa…', 'CP_menuLiqAbrir')
+      .addItem('🧮 Armar liquidaciones con lo ya descargado (año del panel)', 'CP_menuLiqArmar')
+      .addItem('↩️ Volver a la fórmula (celdas editadas)…', 'CP_menuLiqVolver'))
     .addItem('🧮 Rehacer libros del año (Tipo IGV, IGV y Total en Productos)', 'CP_menuRehacerLibros')
     .addSeparator()
     .addSubMenu(ui.createMenu('✔️ Validar')

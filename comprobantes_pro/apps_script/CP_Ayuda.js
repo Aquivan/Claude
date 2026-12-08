@@ -13,7 +13,25 @@ var CP_AYUDA_ = [
   ['🔁 Completar lo que falta', 'Vuelve a pedir los meses del año del panel que quedaron incompletos o con error.'],
   ['💰 Ventas', 'Igual que compras, pero el emisor es la propia empresa: la columna dice «Cliente». Libro aparte «📊 Ventas AAAA · Empresa» en la subcarpeta ' +
     '«Ventas» del año. Detracciones y notas de crédito salen del XML. No lleva SSCO (es para proveedores). Para abrir o deshacer, agregue « v »: «2 2026 v».'],
-  ['📊 Panel', 'Dos cuadros (🛒 Compras y 💰 Ventas) de empresas × meses del año elegido en la celda de arriba: ✅ completo · ⏳ hechos/total · ❌ error · · sin bajar. Pase el mouse por un mes para ver sus números. Abajo, los totales del año.'],
+  ['📊 Panel', 'Arriba, 6 cifras del año (empresas, avance, comprobantes, ventas, compras, IGV + renta a pagar). Luego el 🗓️ mapa del año: una fila por empresa y un color por mes ' +
+    '(✅ completo y aceptado · 🔁 aceptado con cambios · 🟡 solo propuesta · ⏳ faltan archivos · ⚠️ presentado sin comprobantes · ❌ error · · sin bajar), con barritas de ventas y compras ' +
+    'y enlaces a sus libros y a su liquidación. Abajo, una tarjeta por empresa. Pase el mouse por un mes para ver sus números. El año se cambia en la celda de arriba.'],
+  ['🗂️ Versiones del SIRE', 'En cada descarga se guardan en Drive (carpeta del mes → «_sire») los archivos tal como los entrega SUNAT: la PROPUESTA y, si el mes ya se presentó, el REGISTRO ACEPTADO. ' +
+    'Si SUNAT cambia un archivo, el anterior NO se borra: queda con el nombre «… (hasta fecha)». Se comparan los dos: ✅ aceptado tal cual · 🔁 aceptado con cambios ' +
+    '(comprobantes agregados, quitados o con otro importe) · 🟡 solo propuesta (aún no presentado) · ⚠️ presentado sin comprobantes · ⚪ sin movimiento. ' +
+    'Se ve en el panel, en la liquidación (pestaña 🗂️ SIRE) y en el consolidado. Se apaga en ⚙️ Opciones.'],
+  ['🧮 Liquidación de IGV', 'Un libro por empresa y año («🧮 Liquidación IGV AAAA · Empresa», en la carpeta del año) que se llena solo al descargar. Doce meses con: ventas gravadas y no gravadas, ' +
+    'IGV débito; compras gravadas, IGV crédito y la parte del IGV DGNG según la prorrata; IGV del mes, saldo a favor que viene y que pasa; percepciones y retenciones ' +
+    '(se escriben a mano, celdas amarillas); IGV a pagar; renta a cuenta (ingresos × coeficiente) y TOTAL A PAGAR. Todo es fórmula. El detalle (exportación, exonerado, ' +
+    'inafecto, del mes / de meses anteriores, DGNG, DNG, otros cargos, cantidad) se abre con los botones [+] de arriba. ⚙️ Parámetros: saldo a favor inicial, prorrata, ' +
+    'percepciones iniciales y coeficiente.'],
+  ['✏️ Editar la liquidación', 'Puede escribir encima de cualquier cifra: la celda se pone naranja, la fila dice «✏️ editado» y la nota guarda la fórmula original. ' +
+    'Lo escrito se respeta aunque se vuelva a descargar. Para deshacer: 🧮 Liquidación IGV → ↩️ Volver a la fórmula (muestra la lista y pide confirmación).'],
+  ['🧮 Consolidado IGV', 'Pestaña con todas las empresas: ventas, compras, débito, crédito, IGV del mes, saldo a favor, IGV a pagar, renta, total y el estado del SIRE, para el mes elegido ' +
+    '(o todo el año), con el total del grupo y enlaces. Abajo, el total a pagar de cada empresa por mes, más rojo cuanto mayor. Se pone al día al terminar cada descarga; ' +
+    'con 🧮 Liquidación IGV → Consolidado (actualizar) se vuelven a leer las liquidaciones (con lo editado a mano).'],
+  ['🧮 Armar liquidaciones con lo ya descargado', 'Arma las liquidaciones del año del panel con los meses que ya estaban bajados, sin volver a SUNAT. Lo bajado antes de esta versión ' +
+    'no trae el detalle DG / DGNG / DNG (se toma como gravado DG); para el detalle exacto, vuelva a descargar esos meses.'],
   ['Libro por empresa y año', '📋 Resumen (por mes) · 🧾 Comprobantes (una fila por comprobante, con productos en una celda, enlaces a PDF y XML, validez y SSCO) · ' +
     '📦 Productos (una fila por producto) · 🏷 Por producto (como un almacén: cantidades y montos por producto) · 🔻 Notas (notas de crédito y a qué comprobante restan) · ' +
     '🏦 Detracciones (bien, %, monto y cómo queda después de restar las notas).'],

@@ -59,7 +59,7 @@ function doPost(e) {
     if (d.accion === 'inicio') {
       CP_marcarEmp_(ruc, '🚀 GitHub trabajando · ' + CP_ahora_().slice(5, 16));
       return salida({ ok: true, drive: ScriptApp.getOAuthToken(), c_empresa: CP_carpetaEmpresa_(ruc).getId(), periodos: pedido.periodos,
-        opciones: pedido.opciones, empresa: CP_empresa_(ruc).nombre, validez: (pedido.opciones || {}).validar === false ? null : CP_json_('CP_VALIDEZ', null) });
+        opciones: CP_opcRobot_(pedido.opciones), empresa: CP_empresa_(ruc).nombre, validez: (pedido.opciones || {}).validar === false ? null : CP_json_('CP_VALIDEZ', null) });
     }
     if (d.accion === 'claves') {
       CP_guardarCred_(ruc, d.cred || {});
@@ -86,7 +86,7 @@ function doPost(e) {
     if (d.accion === 'fin') {
       CP_marcarEmp_(ruc, (d.fallos ? '⚠️ terminó con ' + d.fallos + ' mes(es) con error' : '✅ listo') + ' · ' + CP_ahora_().slice(5, 16));
       var lk = LockService.getScriptLock();
-      if (lk.tryLock(60000)) { try { CP_panel_(); } catch (x) { console.warn(x); } finally { lk.releaseLock(); } }
+      if (lk.tryLock(60000)) { try { CP_panel_(); if (CP_ss_().getSheetByName(CP_.H_CONS)) CP_consolidado_(); } catch (x) { console.warn(x); } finally { lk.releaseLock(); } }
       return salida({ ok: true });
     }
     return salida({ ok: false, error: 'acción desconocida' });
@@ -100,4 +100,12 @@ function CP_resumenTxt_(s) {
   if (!s) return '';
   return 'XML nuevos ' + (s.xml || 0) + ' · PDF ' + (s.pdf || 0) + ' · ya estaban ' + (s.ya || 0) + (s.sin_xml ? ' · sin XML en SUNAT ' + s.sin_xml : '') +
     (s.errores ? ' · errores ' + s.errores : '') + ' · validados ' + (s.validados || 0);
+}
+
+/** Opciones que viajan al robot: las del pedido + las generales (🗂️ versiones del SIRE). */
+function CP_opcRobot_(op) {
+  var o = {}, c = CP_cfg_();
+  Object.keys(op || {}).forEach(function (k) { o[k] = op[k]; });
+  o.sire_versiones = c.sireVersiones !== false;
+  return o;
 }

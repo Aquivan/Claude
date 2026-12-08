@@ -255,7 +255,11 @@ function CP_escribirMes_(paq) {
   CP_notas_(libro, todas);
   CP_detracciones_(libro, todas);
   var res = CP_resumen_(libro, todas, anio);
-  CP_estadoGuardar_(ruc, periodo, res[periodo] || {}, paq.motor || '', libro.getId(), paq.carpeta || '', lib);
+  CP_estadoGuardar_(ruc, periodo, res[periodo] || {}, paq.motor || '', libro.getId(), paq.carpeta || '', lib, paq.sire || null);
+  // 🧮 liquidación de IGV (opcional; si falla, la descarga sigue igual)
+  if (CP_cfg_().liquidacion) {
+    try { CP_liqMes_(paq); } catch (e) { console.warn('liquidación: ' + e.message); CP_log_('⚠️ Liquidación IGV', CP_empresa_(ruc).nombre, periodo + ': ' + e.message); }
+  }
   // notas de este mes que modifican comprobantes del año anterior → se rehace ese libro (su «Neto» y «Detracción neta»)
   var claves = {};
   todas.forEach(function (f) { claves[String(f[CP_C_['Clave']])] = 1; });
