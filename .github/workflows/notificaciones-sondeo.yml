@@ -18,6 +18,10 @@ on:
         description: "Probar si el Buzón tiene una vía directa (API con token, como el SIRE). Solo listas, no marca nada como leído"
         type: boolean
         default: false
+      amplio:
+        description: "Con «api»: prueba AMPLIADA (nombres de los menús de SOL, muchos más servidores y rutas al estilo SIRE/CPE)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +49,8 @@ jobs:
           SIRE_CLIENT_SECRET: ${{ secrets.SIRE_CLIENT_SECRET }}
           CODIGOS: ${{ inputs.codigos }}
           API: ${{ inputs.api }}
+          AMPLIO: ${{ inputs.amplio }}
         run: |
+          if [ "$API" = "true" ] && [ "$AMPLIO" = "true" ]; then python notificaciones/scripts/sondeo_api2.py; exit; fi
           if [ "$API" = "true" ]; then python notificaciones/scripts/sondeo_api.py; exit; fi
           if [ -n "$CODIGOS" ]; then python notificaciones/scripts/sondeo_adjunto.py $CODIGOS; else python notificaciones/scripts/sondeo.py; fi
