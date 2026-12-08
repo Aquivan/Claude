@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 
 print = functools.partial(print, flush=True)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "retenciones", "scripts"))
@@ -63,12 +64,12 @@ def _rastro(nombre, texto, verbose):
     print(f"   [{nombre}] {len(texto)} bytes · idCache={'SÍ' if idc else 'no'} · campos-pista: {campos[:8]}")
 
 
-def autenticar_menu_plataforma(sol, verbose=False):
-    """El menú de la Plataforma Única (cl-ti-itmenu2) tiene su PROPIA sesión, distinta del
-    menú clásico. Al pedir la opción, SUNAT devuelve una armadura que redirige a
-    api-seguridad .../oauth2/authen?response_type=code&redirect_uri=...AutenticaMenuInternetPlataforma.
-    Como ya hay sesión en api-seguridad (del login), seguir esa URL devuelve el 'code' y
-    deja lista la sesión del menú nuevo."""
+def autenticar_menu_plataforma(sol, ruc, usuario, clave, verbose=False):
+    """El menú de la Plataforma Única (cl-ti-itmenu2) tiene su PROPIA sesión (otro cliente
+    OAuth que el menú clásico). Al pedir la opción, SUNAT devuelve una armadura que redirige
+    a api-seguridad .../<cliente>/oauth2/authen?...&redirect_uri=...AutenticaMenuInternetPlataforma.
+    Se inicia sesión en ESE cliente igual que el login normal (loginMenuSol + j_security_check
+    con el originalUrl/state que trae la armadura) y queda lista la sesión del menú nuevo."""
     _, arm = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
     m = re.search(r'redirect\("([^"]+authen[^"]+)"\)', arm) or re.search(r'(https://api-seguridad[^"\']+authen[^"\']+)', arm)
     if not m:
@@ -76,16 +77,28 @@ def autenticar_menu_plataforma(sol, verbose=False):
             print(f"   (sin armadura OAuth; la sesión del menú nuevo quizá ya existe · {len(arm)} bytes)")
         return False
     authen = m.group(1).replace("&amp;", "&")
-    st, _ = sol.pedir(authen)
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(authen).query)
+    cid = q.get("client_id", [""])[0]
+    redir = q.get("redirect_uri", [""])[0]
+    state = q.get("state", [""])[0]
+    sec = f"https://api-seguridad.sunat.gob.pe/v1/clientessol/{cid}/oauth2"
     if verbose:
-        print(f"   OAuth menú-plataforma: seguí authen → HTTP {st} · terminó en {sol.ultima_url.split('?')[0]}")
+        print(f"   armadura: cliente={cid[:8]}… redirect→{redir.split('//')[-1][:48]}…")
+    # Login de ESE cliente (igual que Sol.login, pero con el originalUrl/state de la plataforma)
+    sol.pedir(f"{sec}/loginMenuSol?lang=es-PE&showDni=true&showLanguages=false"
+              f"&originalUrl={urllib.parse.quote(redir, safe='')}&state={urllib.parse.quote(state, safe='')}")
+    sol.pedir(f"{sec}/j_security_check", {
+        "tipo": "2", "dni": "", "custom_ruc": ruc, "j_username": usuario, "j_password": clave,
+        "captcha": "", "originalUrl": redir, "state": state})
+    if verbose:
+        print(f"   login menú-plataforma → terminó en {sol.ultima_url.split('?')[0]}")
     return True
 
 
-def entrar_plataforma(sol, verbose=False):
-    """Enganche completo: 1) autenticar el menú nuevo (OAuth code), 2) activo + prevApp,
-    3) execute → servletAcceso (deja la cookie de la plataforma)."""
-    autenticar_menu_plataforma(sol, verbose)
+def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
+    """Enganche completo: 1) autenticar el menú nuevo (su propio cliente OAuth),
+    2) activo + prevApp, 3) execute → servletAcceso (deja la cookie de la plataforma)."""
+    autenticar_menu_plataforma(sol, ruc, usuario, clave, verbose)
     _, t_menu = sol.pedir(f"{MENU2}?pestana=*&agrupacion=*&exe={OPCION}")
     _rastro("menu+exe(2)", t_menu, verbose)
     _, t_act = sol.pedir(MENU2, {"action": "activo"})
@@ -108,7 +121,6 @@ def entrar_plataforma(sol, verbose=False):
 def consultar(sol, fini, ffin, tipo_consulta, tipo_cuenta="1"):
     """Pide el JSON de pagos de detracciones del rango. tipo_consulta: pagosIndividuales / pagosMasivos."""
     params = {"fechaInicio": fini, "fechaFin": ffin, "tipoCuenta": tipo_cuenta, "tipoConsulta": tipo_consulta}
-    import urllib.parse
     url = f"{API}/consultar?" + urllib.parse.urlencode(params)
     st, t = sol.pedir(url, headers={
         "Accept": "application/json, text/plain, */*",
@@ -149,11 +161,12 @@ def main():
     ap.add_argument("--probar", action="store_true", help="Solo diagnóstico (no revela datos)")
     a = ap.parse_args()
 
+    ruc, usuario, clave = os.environ["SUNAT_RUC"], os.environ["SUNAT_USUARIO"], os.environ["SUNAT_CLAVE"]
     sol = Sol()
-    sol.login(os.environ["SUNAT_RUC"], os.environ["SUNAT_USUARIO"], os.environ["SUNAT_CLAVE"])
+    sol.login(ruc, usuario, clave)
     print("1) Login SOL: OK")
 
-    idc, fin = entrar_plataforma(sol, verbose=True)
+    idc, fin = entrar_plataforma(sol, ruc, usuario, clave, verbose=True)
     host = re.sub(r"https://([^/]+)/.*", r"\1", fin or "")
     print(f"2) Entrar a la plataforma: terminó en host '{host}'")
     if "plataformaunica" not in (fin or ""):
