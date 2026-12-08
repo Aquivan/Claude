@@ -25,6 +25,10 @@ var CP_AYUDA_ = [
     '(se escriben a mano, celdas amarillas); IGV a pagar; renta a cuenta (ingresos × coeficiente) y TOTAL A PAGAR. Todo es fórmula. El detalle (exportación, exonerado, ' +
     'inafecto, del mes / de meses anteriores, DGNG, DNG, otros cargos, cantidad) se abre con los botones [+] de arriba. ⚙️ Parámetros: saldo a favor inicial, prorrata, ' +
     'percepciones iniciales y coeficiente.'],
+  ['🗂️ Compras y ventas del grupo', 'Dos pestañas en esta hoja: 🛒 Compras · Grupo y 💰 Ventas · Grupo, con los comprobantes de TODAS las empresas. Arriba elija Empresa ' +
+    '(«Todas» o una), Año, Mes («Todo el año» o uno) y Registro SIRE (todos, ✅ aceptados, 🟡 no anotados, 🔵 propuesta): la tabla cambia sola y la línea de arriba suma lo que se ve. ' +
+    'Para ver varias empresas, deje «Todas» y use el filtro ▾ de la columna Empresa. Cada fila lleva enlaces a su PDF, XML y libro. Se pone al día al terminar cada descarga y con el menú ' +
+    '🗂️ Compras y ventas del grupo (actualizar). Solo lee los libros. Se apaga en ⚙️ Opciones.'],
   ['📋 Registro SIRE (columna)', 'En 🧾 Comprobantes de cada libro dice si cada comprobante quedó en el registro que la empresa aceptó/presentó en el SIRE: ' +
     '✅ Aceptado · ✅ Aceptado · no estaba en la propuesta (se agregó) · ✅ Aceptado · con otro importe que la propuesta · 🟡 No anotado (estaba en la propuesta y quedó fuera ' +
     'del aceptado: en compras es crédito fiscal no tomado) · 🔵 Propuesta (el mes aún no se presenta). Los 🟡 se muestran pero no suman en el resumen ni en la liquidación. ' +

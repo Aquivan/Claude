@@ -86,7 +86,7 @@ function doPost(e) {
     if (d.accion === 'fin') {
       CP_marcarEmp_(ruc, (d.fallos ? '⚠️ terminó con ' + d.fallos + ' mes(es) con error' : '✅ listo') + ' · ' + CP_ahora_().slice(5, 16));
       var lk = LockService.getScriptLock();
-      if (lk.tryLock(60000)) { try { CP_panel_(); if (CP_ss_().getSheetByName(CP_.H_CONS)) CP_consolidado_(); } catch (x) { console.warn(x); } finally { lk.releaseLock(); } }
+      if (lk.tryLock(60000)) { try { try { CP_grpEmpresa_(ruc, pedido.periodos); } catch (x) { console.warn(x); } CP_panel_(); if (CP_ss_().getSheetByName(CP_.H_CONS)) CP_consolidado_(); } catch (x) { console.warn(x); } finally { lk.releaseLock(); } }
       return salida({ ok: true });
     }
     return salida({ ok: false, error: 'acción desconocida' });

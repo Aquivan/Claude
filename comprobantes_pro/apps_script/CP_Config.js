@@ -19,7 +19,7 @@ var CP_ = {
 };
 
 var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: true, validar: true, libros: ['compra', 'venta'],
-  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false, sireVersiones: true, liquidacion: true };
+  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false, sireVersiones: true, liquidacion: true, grupo: true };
 
 /* ============================================================ menú */
 
@@ -35,6 +35,7 @@ function onOpen() {
     .addItem('📂 Abrir libro de una empresa…', 'CP_menuAbrirLibro')
     .addItem('📁 Abrir carpeta en Drive', 'CP_menuAbrirCarpeta')
     .addItem('📤 Exportar un libro a Excel…', 'CP_menuExcel')
+    .addItem('🗂️ Compras y ventas del grupo (actualizar)', 'CP_menuGrupo')
     .addSubMenu(ui.createMenu('🧮 Liquidación IGV')
       .addItem('🧮 Consolidado de todas las empresas (actualizar)', 'CP_menuConsolidado')
       .addItem('📂 Abrir la liquidación de una empresa…', 'CP_menuLiqAbrir')

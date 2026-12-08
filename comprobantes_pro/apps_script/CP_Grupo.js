@@ -1,0 +1,162 @@
+/**
+ * ⚡ Kontaflux — CP_Grupo.js: 🛒 Compras · Grupo y 💰 Ventas · Grupo (todas las empresas en una sola pestaña).
+ *
+ * Arriba se elige Empresa («Todas» o una), Año, Mes («Todo el año» o uno) y Registro SIRE; la tabla cambia sola con
+ * fórmulas (FILTER) sobre una pestaña oculta (_GCompras / _GVentas) que el script llena leyendo el libro de cada empresa.
+ * Se pone al día al terminar la descarga de cada empresa y con el menú «🗂️ Compras y ventas del grupo (actualizar)».
+ * Solo lee los libros: no cambia nada en ellos. Se apaga en ⚙️ Opciones.
+ */
+
+var CP_GRP_ = {
+  compra: { vista: '🛒 Compras · Grupo', datos: '_GCompras', color: '#38761D', quien: 'Proveedor' },
+  venta: { vista: '💰 Ventas · Grupo', datos: '_GVentas', color: '#1155CC', quien: 'Cliente' }
+};
+// columnas de la pestaña oculta (A…Z)
+var CP_GRP_DCOLS_ = ['Empresa', 'RUC empresa', 'Año', 'Mes', 'Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', 'Nombre', 'Mon.', 'Base imponible', 'IGV',
+  'No gravado', 'Total', 'Total S/', 'Neto S/', 'Detracción (bien)', 'Det. S/', '📋 Registro SIRE', '✔ Validez SUNAT', '⚠ SSCO', 'Archivos', 'url PDF', 'url XML', 'url Libro'];
+
+/** Años con libro guardado (de las propiedades), los 3 más recientes. */
+function CP_grpAnios_() {
+  var a = {};
+  CP_props_().getKeys().forEach(function (k) { var m = k.match(/^CP_LIBROV?_\d{11}_(20\d\d)$/); if (m) a[m[1]] = 1; });
+  return Object.keys(a).sort().reverse().slice(0, 3);
+}
+
+/** Filas de un libro (compras o ventas) de una empresa y año → filas para _GCompras / _GVentas. */
+function CP_grpFilasLibro_(e, anio, lib) {
+  var libro = CP_libro_(e.ruc, anio, false, lib);
+  if (!libro) return [];
+  var C = CP_C_, url = function (id) { return id ? 'https://drive.google.com/file/d/' + id + '/view' : ''; };
+  return CP_leer_(libro.getSheetByName('🧾 Comprobantes'), CP_COLS_.length).map(function (f) {
+    var per = String(f[C['Período']]);
+    return [e.nombre, e.ruc, +anio, +per.slice(5, 7) || '', per, f[C['Fecha']], f[C['Tipo']], f[C['Serie-N°']], String(f[C['RUC']]), f[C['Proveedor']], f[C['Mon.']],
+      f[C['Base imponible']], f[C['IGV']], f[C['No gravado']], f[C['Total']], f[C['Total S/']], f[C['Neto S/']], f[C['Detracción (bien)']], f[C['Det. S/']],
+      f[C['📋 Registro SIRE']], f[C['✔ Validez SUNAT']], f[C['⚠ SSCO']], f[C['Archivos']], url(f[C['ID PDF']]), url(f[C['ID XML']]), libro.getUrl()];
+  });
+}
+
+/** Reemplaza en la pestaña oculta las filas de esas empresas y años. rucs/anios null = todas / los 3 últimos. → n.° de filas. */
+function CP_grpActualizar_(lib, rucs, anios, t0) {
+  var g = CP_GRP_[lib], ss = CP_ss_(), h = ss.getSheetByName(g.datos);
+  if (!h) { h = ss.insertSheet(g.datos); h.getRange(1, 1, 1, CP_GRP_DCOLS_.length).setValues([CP_GRP_DCOLS_]).setFontWeight('bold'); h.hideSheet(); }
+  anios = (anios || CP_grpAnios_()).map(String);
+  var emp = CP_empresas_(false).filter(function (e) { return !rucs || rucs.indexOf(e.ruc) >= 0; }), nc = CP_GRP_DCOLS_.length;
+  var nuevas = [], hechas = {}, completo = true;
+  CP_VENTA_ = lib === 'venta';
+  emp.forEach(function (e) {
+    anios.forEach(function (a) {
+      if (t0 && Date.now() - t0 > 300000) { completo = false; return; }
+      try { nuevas = nuevas.concat(CP_grpFilasLibro_(e, a, lib)); hechas[e.ruc + '|' + a] = 1; } catch (x) { console.warn('grupo ' + e.nombre + ' ' + a + ': ' + x.message); }
+    });
+  });
+  var n = h.getLastRow() - 1;
+  var viejas = n > 0 ? h.getRange(2, 1, n, nc).getValues().filter(function (f) { return f[0] !== '' && !hechas[String(f[1]) + '|' + f[2]]; }) : [];
+  var todas = viejas.concat(nuevas).sort(function (a, b) {
+    var fa = a[5] instanceof Date ? a[5].getTime() : 0, fb = b[5] instanceof Date ? b[5].getTime() : 0;
+    return String(a[0]).localeCompare(String(b[0])) || fa - fb || String(a[7]).localeCompare(String(b[7]));
+  });
+  if (n > 0) h.getRange(2, 1, n, nc).clearContent();
+  if (h.getMaxRows() < todas.length + 1) h.insertRowsAfter(h.getMaxRows(), todas.length + 1 - h.getMaxRows());
+  if (todas.length) {
+    h.getRange(2, 1, todas.length, nc).setValues(todas);
+    h.getRange(2, 9, todas.length, 1).setNumberFormat('@');
+  }
+  CP_grpVista_(lib, todas);
+  return { filas: todas.length, completo: completo };
+}
+
+/** La pestaña visible: selectores arriba y la tabla con fórmulas. Solo se rearma si falta (los selectores se conservan). */
+function CP_grpVista_(lib, datos) {
+  var g = CP_GRP_[lib], ss = CP_ss_(), h = ss.getSheetByName(g.vista), D = g.datos + '!';
+  var empresas = ['Todas'].concat(CP_empresas_(false).map(function (e) { return e.nombre; }));
+  var anios = {}; (datos || []).forEach(function (f) { if (f[2]) anios[f[2]] = 1; });
+  var listaAnios = Object.keys(anios).sort().reverse();
+  if (!listaAnios.length) listaAnios = [CP_mesAtras_(1).slice(0, 4)];
+  var meses = ['Todo el año'].concat(CP_.MESES.slice(1)), sire = ['Todos', '✅ Aceptados', '🟡 No anotados', '🔵 Propuesta', '⚠️ Solo propuesta'];
+  var nueva = !h;
+  if (nueva) h = ss.insertSheet(g.vista, Math.min(3, ss.getSheets().length));
+  var regla = function (lista) { return SpreadsheetApp.newDataValidation().requireValueInList(lista, true).setAllowInvalid(false).build(); };
+  if (!nueva && String(h.getRange('A1').getValue()).indexOf('·') < 0) nueva = true;
+  if (nueva) {
+    h.clear(); h.setConditionalFormatRules([]);
+    try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
+    CP_recortar_(h, Math.max(200, (datos || []).length + 10), 26);
+    h.getRange(1, 1, h.getMaxRows(), 26).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+    h.setHiddenGridlines(true);
+    h.getRange(1, 1, 1, 26).merge().setValue('  ' + g.vista + '  ·  todas las empresas').setFontSize(17).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(g.color);
+    h.setRowHeight(1, 42);
+    [[2, 'EMPRESA'], [7, 'AÑO'], [9, 'MES'], [12, '📋 REGISTRO SIRE']].forEach(function (x) { h.getRange(2, x[0]).setValue(x[1]).setFontSize(8).setFontWeight('bold').setFontColor(CP_.GRIS); });
+    h.getRange('B3:E3').merge(); h.getRange('I3:J3').merge(); h.getRange('L3:N3').merge();
+    h.getRange('B3').setValue('Todas'); h.getRange('G3').setValue(+listaAnios[0]); h.getRange('I3').setValue('Todo el año'); h.getRange('L3').setValue('Todos');
+    ['B3', 'G3', 'I3', 'L3'].forEach(function (a) { h.getRange(a).setFontWeight('bold').setFontSize(11).setBackground('#EEF2FF').setFontColor('#3730A3').setHorizontalAlignment('center'); });
+    h.getRange('P2:Z3').merge().setValue('Elija arriba y la tabla cambia sola. Para ver VARIAS empresas: deje «Todas» y use el botón de filtro ▾ de la columna Empresa.')
+      .setFontColor(CP_.GRIS).setFontSize(8).setWrap(true);
+    h.setRowHeight(3, 28);
+    // resumen de lo que se ve
+    h.getRange('A4:Z4').merge().setFormula('="🧾 "&TEXT(COUNTA(A7:A),"#,##0")&" comprobantes   ·   Base S/ "&TEXT(SUM(I7:I),"#,##0.00")&"   ·   IGV S/ "&TEXT(SUM(J7:J),"#,##0.00")' +
+      '&"   ·   Total S/ "&TEXT(SUM(M7:M),"#,##0.00")&"   ·   Detracciones S/ "&TEXT(SUM(P7:P),"#,##0")&"   ·   🟡 No anotados: "&COUNTIF(Q7:Q,"🟡*")')
+      .setFontWeight('bold').setFontColor(g.color).setBackground('#F8FAFC');
+    h.setRowHeight(4, 30);
+    var tit = ['Empresa', 'Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', g.quien, 'Mon.', 'Base imponible', 'IGV', 'No gravado', 'Total', 'Total S/', 'Neto S/',
+      'Detracción (bien)', 'Det. S/', '📋 Registro SIRE', '✔ Validez SUNAT', '⚠ SSCO', 'Archivos', 'url PDF', 'url XML', 'url Libro', '📄 PDF', '🧾 XML', '📊 Libro'];
+    h.getRange(6, 1, 1, 26).setValues([tit]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setWrap(true).setHorizontalAlignment('center');
+    h.setRowHeight(6, 34);
+    [180, 64, 82, 110, 104, 96, 240, 44, 100, 90, 90, 100, 104, 104, 170, 80, 200, 180, 120, 120, 40, 40, 40, 64, 64, 70].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+    h.hideColumns(21, 3);
+    // la tabla: una sola fórmula
+    var cond = '((($B$3="Todas")+(' + D + '$A$2:$A=$B$3))>0)*((' + D + '$C$2:$C&"")=($G$3&""))*((($I$3="Todo el año")+IFERROR(' + D + '$D$2:$D=MATCH($I$3,{"' + CP_.MESES.slice(1).join('","') + '"},0),FALSE))>0)' +
+      '*((($L$3="Todos")+ISNUMBER(SEARCH(LEFT($L$3,FIND(" ",$L$3)-1),' + D + '$T$2:$T)))>0)';
+    h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$W,' + D + '$X$2:$Z},' + D + '$A$2:$A<>"",' + cond + '),"Sin comprobantes con lo elegido")');
+    h.getRange('X7').setFormula('=ARRAYFORMULA(IF(U7:U="",,HYPERLINK(U7:U,"📄 PDF")))');
+    h.getRange('Y7').setFormula('=ARRAYFORMULA(IF(V7:V="",,HYPERLINK(V7:V,"🧾 XML")))');
+    h.getRange('Z7').setFormula('=ARRAYFORMULA(IF(W7:W="",,HYPERLINK(W7:W,"📊 Abrir")))');
+    var M = '#,##0.00;[Red]-#,##0.00', nf = h.getMaxRows() - 6;
+    h.getRange(7, 3, nf, 1).setNumberFormat('dd/mm/yyyy');
+    h.getRange(7, 6, nf, 1).setNumberFormat('@');
+    h.getRange(7, 9, nf, 6).setNumberFormat(M); h.getRange(7, 16, nf, 1).setNumberFormat('#,##0.00');
+    h.getRange(7, 1, nf, 26).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+    h.getRange(7, 1, nf, 1).setFontWeight('bold');
+    var R = h.getRange(7, 17, nf, 1), V = h.getRange(7, 18, nf, 1), S = h.getRange(7, 19, nf, 1);
+    h.setConditionalFormatRules([
+      SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🟡').setBackground('#FEF9C3').setFontColor('#854D0E').setRanges([R]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🔵').setBackground('#DBEAFE').setFontColor('#1E40AF').setRanges([R]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('⚠').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([R]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextContains('·').setBackground('#EDE9FE').setFontColor('#5B21B6').setRanges([R]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground('#DCFCE7').setFontColor('#166534').setRanges([R]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextContains('❌').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([V]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextContains('⛔').setBackground('#FEE2E2').setFontColor('#991B1B').setBold(true).setRanges([S]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A7<>"",ISEVEN(ROW()))').setBackground('#F8FAFC').setRanges([h.getRange(7, 1, nf, 16)]).build()]);
+    h.setFrozenRows(6); h.setFrozenColumns(1);
+    try { h.getRange(6, 1, nf + 1, 20).createFilter(); } catch (e) {}
+  } else if (h.getMaxRows() < (datos || []).length + 10) {
+    h.insertRowsAfter(h.getMaxRows(), (datos || []).length + 10 - h.getMaxRows());
+  }
+  // listas al día (las empresas y los años cambian)
+  h.getRange('B3').setDataValidation(regla(empresas));
+  h.getRange('G3').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(listaAnios, true).setAllowInvalid(true).build());
+  h.getRange('I3').setDataValidation(regla(meses));
+  h.getRange('L3').setDataValidation(regla(sire));
+  if (empresas.indexOf(String(h.getRange('B3').getValue())) < 0) h.getRange('B3').setValue('Todas');
+}
+
+/* ============================================================ menú y robot */
+
+function CP_menuGrupo() {
+  var t0 = Date.now(), r1 = CP_grpActualizar_('compra', null, null, t0), r2 = CP_grpActualizar_('venta', null, null, t0);
+  CP_log_('🗂️ Grupo', '', 'compras ' + r1.filas + ' · ventas ' + r2.filas + ' fila(s)');
+  SpreadsheetApp.getUi().alert('🗂️ Compras y ventas del grupo', '✅ ' + CP_GRP_.compra.vista + ': ' + r1.filas + ' comprobante(s)\n✅ ' + CP_GRP_.venta.vista + ': ' + r2.filas +
+    ' comprobante(s)\n(años: ' + CP_grpAnios_().join(', ') + ')' + (r1.completo && r2.completo ? '' : '\n\n⏳ No alcanzó el tiempo para todo: vuelva a usar el menú.'),
+    SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/** Al terminar el robot con una empresa: se ponen al día solo sus filas (compras y ventas) de los años del pedido. */
+function CP_grpEmpresa_(ruc, periodos) {
+  if (CP_cfg_().grupo === false) return;
+  var anios = {};
+  (periodos || []).forEach(function (p) { anios[String(p).slice(0, 4)] = 1; });
+  var lista = Object.keys(anios);
+  if (!lista.length) lista = null;
+  ['compra', 'venta'].forEach(function (lib) {
+    try { CP_grpActualizar_(lib, [ruc], lista); } catch (e) { console.warn('grupo: ' + e.message); }
+  });
+}

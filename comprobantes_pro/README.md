@@ -6,6 +6,7 @@ y un **PDF** armado con esos datos; lo guarda **solo en Drive** y arma **un libr
 - `apps_script/` — la hoja (menú ⚡ Kontaflux, 📊 Panel, 🧮 Consolidado IGV, 🏢 Empresas, 🩺 Registro, 📖 Ayuda) y la aplicación web que atiende al robot.
   - `CP_Liquidacion.js` — libro «🧮 Liquidación IGV AAAA · Empresa» por empresa y año (fórmulas, ✏️ editados, ⚙️ Parámetros, 🗂️ SIRE).
   - `CP_Consolidado.js` — pestaña 🧮 Consolidado IGV (todas las empresas).
+  - `CP_Grupo.js` — pestañas 🛒 Compras · Grupo y 💰 Ventas · Grupo (todas las empresas, con selectores).
 - El robot guarda en Drive (mes → `_sire`) la propuesta y el registro aceptado del SIRE, con las versiones anteriores renombradas «(hasta fecha)»,
   y manda a la hoja el estado (✅ aceptado tal cual · 🔁 con cambios · 🟡 solo propuesta · ⚠️ presentado sin comprobantes).
 - `scripts/` — robot de GitHub (motor rápido): `cp_sunat.py` (SUNAT), `cp_modelo.py` (datos), `cp_pdf.py` (PDF), `cp_robot.py`.
