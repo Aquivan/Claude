@@ -13,7 +13,7 @@ var CP_GRP_ = {
 };
 // columnas de la pestaña oculta (A…Z)
 var CP_GRP_DCOLS_ = ['Empresa', 'RUC empresa', 'Año', 'Mes', 'Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', 'Nombre', 'Mon.', 'Base imponible', 'IGV',
-  'No gravado', 'Total', 'Total S/', 'Neto S/', 'Detracción (bien)', 'Det. S/', '📋 Registro SIRE', '✔ Validez SUNAT', '⚠ SSCO', 'Archivos', 'url PDF', 'url XML', 'url Libro'];
+  'No gravado', 'Total', 'Total S/', 'Neto S/', 'Detracción (bien)', 'Det. S/', '📋 Registro SIRE', '✔ Validez SUNAT', '⚠ SSCO', 'Archivos', 'url PDF', 'url XML', 'url Libro', '📦 Productos'];
 
 /** Años con libro guardado (de las propiedades), los 3 más recientes. */
 function CP_grpAnios_() {
@@ -31,14 +31,17 @@ function CP_grpFilasLibro_(e, anio, lib) {
     var per = String(f[C['Período']]);
     return [e.nombre, e.ruc, +anio, +per.slice(5, 7) || '', per, f[C['Fecha']], f[C['Tipo']], f[C['Serie-N°']], String(f[C['RUC']]), f[C['Proveedor']], f[C['Mon.']],
       f[C['Base imponible']], f[C['IGV']], f[C['No gravado']], f[C['Total']], f[C['Total S/']], f[C['Neto S/']], f[C['Detracción (bien)']], f[C['Det. S/']],
-      f[C['📋 Registro SIRE']], f[C['✔ Validez SUNAT']], f[C['⚠ SSCO']], f[C['Archivos']], url(f[C['ID PDF']]), url(f[C['ID XML']]), libro.getUrl()];
+      f[C['📋 Registro SIRE']], f[C['✔ Validez SUNAT']], f[C['⚠ SSCO']], f[C['Archivos']], url(f[C['ID PDF']]), url(f[C['ID XML']]), libro.getUrl(),
+      String(f[C['📦 Productos']] || '').slice(0, 2000)];
   });
 }
 
 /** Reemplaza en la pestaña oculta las filas de esas empresas y años. rucs/anios null = todas / los 3 últimos. → n.° de filas. */
 function CP_grpActualizar_(lib, rucs, anios, t0) {
   var g = CP_GRP_[lib], ss = CP_ss_(), h = ss.getSheetByName(g.datos);
-  if (!h) { h = ss.insertSheet(g.datos); h.getRange(1, 1, 1, CP_GRP_DCOLS_.length).setValues([CP_GRP_DCOLS_]).setFontWeight('bold'); h.hideSheet(); }
+  if (!h) { h = ss.insertSheet(g.datos); h.hideSheet(); }
+  if (h.getMaxColumns() < CP_GRP_DCOLS_.length) h.insertColumnsAfter(h.getMaxColumns(), CP_GRP_DCOLS_.length - h.getMaxColumns());
+  h.getRange(1, 1, 1, CP_GRP_DCOLS_.length).setValues([CP_GRP_DCOLS_]).setFontWeight('bold');
   anios = (anios || CP_grpAnios_()).map(String);
   var emp = CP_empresas_(false).filter(function (e) { return !rucs || rucs.indexOf(e.ruc) >= 0; }), nc = CP_GRP_DCOLS_.length;
   var nuevas = [], hechas = {}, completo = true;
@@ -78,15 +81,15 @@ function CP_grpVista_(lib, datos) {
   if (nueva) h = ss.insertSheet(g.vista, Math.min(3, ss.getSheets().length));
   var regla = function (lista) { return SpreadsheetApp.newDataValidation().requireValueInList(lista, true).setAllowInvalid(false).build(); };
   if (!nueva && String(h.getRange('A1').getValue()).indexOf('·') < 0) nueva = true;
-  if (!nueva && String(h.getRange('A1').getNote() || '').charAt(0) !== '*') nueva = true;   // pestaña de antes de «☑ Varias»: se rearma una vez
+  if (!nueva && (String(h.getRange('A1').getNote() || '').charAt(0) !== '*' || h.getMaxColumns() < 27 || h.getRange(6, 8).getValue() !== '📦 Productos')) nueva = true;   // pestaña de antes: se rearma una vez   // pestaña de antes de «☑ Varias»: se rearma una vez
   if (nueva) {
     try { h.setFrozenRows(0); h.setFrozenColumns(0); } catch (e) {}   // al rearmar: sin inmovilizar, si no Sheets no deja combinar
     h.clear(); h.setConditionalFormatRules([]);
     try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
-    CP_recortar_(h, Math.max(200, (datos || []).length + 10), 26);
-    h.getRange(1, 1, h.getMaxRows(), 26).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+    CP_recortar_(h, Math.max(200, (datos || []).length + 10), 27);
+    h.getRange(1, 1, h.getMaxRows(), 27).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
     h.setHiddenGridlines(true);
-    h.getRange(1, 1, 1, 26).merge().setValue('  ' + g.vista + '  ·  todas las empresas').setFontSize(17).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(g.color);
+    h.getRange(1, 1, 1, 27).merge().setValue('  ' + g.vista + '  ·  todas las empresas').setFontSize(17).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(g.color);
     h.setRowHeight(1, 42);
     [[2, 'EMPRESA'], [7, 'AÑO'], [9, 'MES'], [12, '📋 REGISTRO SIRE']].forEach(function (x) { h.getRange(2, x[0]).setValue(x[1]).setFontSize(8).setFontWeight('bold').setFontColor(CP_.GRIS); });
     h.getRange('B3:E3').merge(); h.getRange('I3:J3').merge(); h.getRange('L3:N3').merge();
@@ -95,30 +98,30 @@ function CP_grpVista_(lib, datos) {
     h.getRange('P2:Z3').merge().setFontColor(CP_.GRIS).setFontSize(8).setWrap(true);
     h.setRowHeight(3, 28);
     // resumen de lo que se ve
-    h.getRange('A4:Z4').merge().setFormula('="🧾 "&TEXT(COUNTA(A7:A),"#,##0")&" comprobantes   ·   Base S/ "&TEXT(SUM(I7:I),"#,##0.00")&"   ·   IGV S/ "&TEXT(SUM(J7:J),"#,##0.00")' +
-      '&"   ·   Total S/ "&TEXT(SUM(M7:M),"#,##0.00")&"   ·   Detracciones S/ "&TEXT(SUM(P7:P),"#,##0")&"   ·   🟡 No anotados: "&COUNTIF(Q7:Q,"🟡*")')
+    h.getRange('A4:AA4').merge().setFormula('="🧾 "&TEXT(COUNTA(A7:A),"#,##0")&" comprobantes   ·   Base S/ "&TEXT(SUM(J7:J),"#,##0.00")&"   ·   IGV S/ "&TEXT(SUM(K7:K),"#,##0.00")' +
+      '&"   ·   Total S/ "&TEXT(SUM(N7:N),"#,##0.00")&"   ·   Detracciones S/ "&TEXT(SUM(Q7:Q),"#,##0")&"   ·   🟡 No anotados: "&COUNTIF(R7:R,"🟡*")')
       .setFontWeight('bold').setFontColor(g.color).setBackground('#F8FAFC');
     h.setRowHeight(4, 30);
-    var tit = ['Empresa', 'Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', g.quien, 'Mon.', 'Base imponible', 'IGV', 'No gravado', 'Total', 'Total S/', 'Neto S/',
+    var tit = ['Empresa', 'Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', g.quien, '📦 Productos', 'Mon.', 'Base imponible', 'IGV', 'No gravado', 'Total', 'Total S/', 'Neto S/',
       'Detracción (bien)', 'Det. S/', '📋 Registro SIRE', '✔ Validez SUNAT', '⚠ SSCO', 'Archivos', 'url PDF', 'url XML', 'url Libro', '📄 PDF', '🧾 XML', '📊 Libro'];
-    h.getRange(6, 1, 1, 26).setValues([tit]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setWrap(true).setHorizontalAlignment('center');
+    h.getRange(6, 1, 1, 27).setValues([tit]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setWrap(true).setHorizontalAlignment('center');
     h.setRowHeight(6, 34);
-    [180, 64, 82, 110, 104, 96, 240, 44, 100, 90, 90, 100, 104, 104, 170, 80, 200, 180, 120, 120, 40, 40, 40, 64, 64, 70].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
-    h.hideColumns(21, 3);
+    [180, 64, 82, 110, 104, 96, 240, 300, 44, 100, 90, 90, 100, 104, 104, 170, 80, 200, 180, 120, 120, 40, 40, 40, 64, 64, 70].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+    h.hideColumns(22, 3);
     // la tabla: una sola fórmula (se escribe en CP_grpVarias_, abajo)
     var cond = '*((' + D + '$C$2:$C&"")=($G$3&""))*((($I$3="Todo el año")+IFERROR(' + D + '$D$2:$D=MATCH($I$3,{"' + CP_.MESES.slice(1).join('","') + '"},0),FALSE))>0)' +
       '*((($L$3="Todos")+ISNUMBER(SEARCH(LEFT($L$3,FIND(" ",$L$3)-1),' + D + '$T$2:$T)))>0)';
     h.getRange('A1').setNote(cond);   // resto de la condición (año, mes, SIRE): la usa CP_grpVarias_
-    h.getRange('X7').setFormula('=ARRAYFORMULA(IF(U7:U="",,HYPERLINK(U7:U,"📄 PDF")))');
-    h.getRange('Y7').setFormula('=ARRAYFORMULA(IF(V7:V="",,HYPERLINK(V7:V,"🧾 XML")))');
-    h.getRange('Z7').setFormula('=ARRAYFORMULA(IF(W7:W="",,HYPERLINK(W7:W,"📊 Abrir")))');
+    h.getRange('Y7').setFormula('=ARRAYFORMULA(IF(V7:V="",,HYPERLINK(V7:V,"📄 PDF")))');
+    h.getRange('Z7').setFormula('=ARRAYFORMULA(IF(W7:W="",,HYPERLINK(W7:W,"🧾 XML")))');
+    h.getRange('AA7').setFormula('=ARRAYFORMULA(IF(X7:X="",,HYPERLINK(X7:X,"📊 Abrir")))');
     var M = '#,##0.00;[Red]-#,##0.00', nf = h.getMaxRows() - 6;
     h.getRange(7, 3, nf, 1).setNumberFormat('dd/mm/yyyy');
     h.getRange(7, 6, nf, 1).setNumberFormat('@');
-    h.getRange(7, 9, nf, 6).setNumberFormat(M); h.getRange(7, 16, nf, 1).setNumberFormat('#,##0.00');
-    h.getRange(7, 1, nf, 26).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+    h.getRange(7, 10, nf, 6).setNumberFormat(M); h.getRange(7, 17, nf, 1).setNumberFormat('#,##0.00');
+    h.getRange(7, 1, nf, 27).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
     h.getRange(7, 1, nf, 1).setFontWeight('bold');
-    var R = h.getRange(7, 17, nf, 1), V = h.getRange(7, 18, nf, 1), S = h.getRange(7, 19, nf, 1);
+    var R = h.getRange(7, 18, nf, 1), V = h.getRange(7, 19, nf, 1), S = h.getRange(7, 20, nf, 1);
     h.setConditionalFormatRules([
       SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🟡').setBackground('#FEF9C3').setFontColor('#854D0E').setRanges([R]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🔵').setBackground('#DBEAFE').setFontColor('#1E40AF').setRanges([R]).build(),
@@ -127,10 +130,10 @@ function CP_grpVista_(lib, datos) {
       SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground('#DCFCE7').setFontColor('#166534').setRanges([R]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenTextContains('❌').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([V]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenTextContains('⛔').setBackground('#FEE2E2').setFontColor('#991B1B').setBold(true).setRanges([S]).build(),
-      SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A7<>"",ISEVEN(ROW()))').setBackground('#F8FAFC').setRanges([h.getRange(7, 1, nf, 16)]).build()]);
+      SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A7<>"",ISEVEN(ROW()))').setBackground('#F8FAFC').setRanges([h.getRange(7, 1, nf, 17)]).build()]);
     h.setFrozenRows(6);
     try { h.setFrozenColumns(1); } catch (e) {}   // con el título combinado de lado a lado Sheets puede no dejar: se sigue sin inmovilizar la columna
-    try { h.getRange(6, 1, nf + 1, 20).createFilter(); } catch (e) {}
+    try { h.getRange(6, 1, nf + 1, 21).createFilter(); } catch (e) {}
   } else if (h.getMaxRows() < (datos || []).length + 10) {
     h.insertRowsAfter(h.getMaxRows(), (datos || []).length + 10 - h.getMaxRows());
   }
@@ -169,7 +172,7 @@ function CP_grpVarias_(h, D, nombres) {
   var emp = '((($B$3="Todas")+(' + D + '$A$2:$A=$B$3)+(($B$3="' + CP_GRP_VARIAS_ + '")*' + marcadas + '))>0)';
   var resto = String(h.getRange('A1').getNote() || '');
   if (resto.charAt(0) !== '*') return;   // pestaña de antes: se rearma en la próxima puesta al día
-  h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$W,' + D + '$X$2:$Z},' + D + '$A$2:$A<>"",' + emp + resto + '),"Sin comprobantes con lo elegido")');
+  h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$J,' + D + '$AA$2:$AA,' + D + '$K$2:$W,' + D + '$X$2:$Z},' + D + '$A$2:$A<>"",' + emp + resto + '),"Sin comprobantes con lo elegido")');
   h.getRange('P2').setValue('Elija arriba y la tabla cambia sola. Para ver VARIAS empresas: en EMPRESA elija «☑ Varias» y marque las casillas de la fila 5.' +
     (nombres.length > MAX ? ' (Casillas para las primeras ' + MAX + '; para las demás use el filtro ▾ de la columna Empresa.)' : ''));
 }

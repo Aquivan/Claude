@@ -27,7 +27,7 @@ var CP_AYUDA_ = [
     'percepciones iniciales y coeficiente.'],
   ['🗂️ Compras y ventas del grupo', 'Dos pestañas en esta hoja: 🛒 Compras · Grupo y 💰 Ventas · Grupo, con los comprobantes de TODAS las empresas. Arriba elija Empresa ' +
     '(«Todas», una, o «☑ Varias»: las que marque en las casillas de la fila 5), Año, Mes («Todo el año» o uno) y Registro SIRE (todos, ✅ aceptados, 🟡 no anotados, 🔵 propuesta): la tabla cambia sola y la línea de arriba suma lo que se ve. ' +
-    'Para ver varias empresas: elija «☑ Varias» y marque sus casillas en la fila 5 (la línea de totales suma solo esas). Cada fila lleva enlaces a su PDF, XML y libro. Se pone al día al terminar cada descarga y con el menú ' +
+    'Para ver varias empresas: elija «☑ Varias» y marque sus casillas en la fila 5 (la línea de totales suma solo esas). Cada fila trae sus productos (columna 📦 Productos: descripción ×cantidad) y enlaces a su PDF, XML y libro. Se pone al día al terminar cada descarga y con el menú ' +
     '🗂️ Compras y ventas del grupo (actualizar). Solo lee los libros. Se apaga en ⚙️ Opciones.'],
   ['📋 Registro SIRE (columna)', 'En 🧾 Comprobantes de cada libro dice si cada comprobante quedó en el registro que la empresa aceptó/presentó en el SIRE: ' +
     '✅ Aceptado · ✅ Aceptado · no estaba en la propuesta (se agregó) · ✅ Aceptado · con otro importe que la propuesta · 🟡 No anotado (estaba en la propuesta y quedó fuera ' +

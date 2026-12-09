@@ -134,7 +134,8 @@ function CP_tareaCorrer_(d) {
   if (t === 'grupo') {
     var t0 = Date.now(), r1 = CP_grpActualizar_('compra', null, null, t0), r2 = CP_grpActualizar_('venta', null, null, t0), ss = CP_ss_();
     var chk = function (lib) { var h = ss.getSheetByName(CP_GRP_[lib].vista); return h ? { varias: String(h.getRange('A7').getFormula()).indexOf('Varias') > 0,
-      casillas: h.getRange(5, 1, 1, 24).getValues()[0].filter(function (v) { return v === true || v === false; }).length } : null; };
+      casillas: h.getRange(5, 1, 1, 24).getValues()[0].filter(function (v) { return v === true || v === false; }).length,
+      productos: h.getRange(6, 8).getValue() === '📦 Productos', conProductos: h.getRange(7, 8, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== ''; }).length } : null; };
     try { CP_log_('🔧 Tarea', 'grupo', 'compras ' + r1.filas + ' · ventas ' + r2.filas); } catch (x) {}
     return { ok: true, compras: r1.filas, ventas: r2.filas, completo: r1.completo && r2.completo, vistaCompras: chk('compra'), vistaVentas: chk('venta') };
   }

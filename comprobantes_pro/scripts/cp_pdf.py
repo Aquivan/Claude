@@ -19,13 +19,13 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from cp_modelo import NOMBRE_TIPO, dmy
 
 ACENTO = colors.HexColor("#1F3A5F")
-GRIS = colors.HexColor("#64748B")
+GRIS = colors.HexColor("#475569")   # más oscuro (10/12/2026: «más claro de leer»)
 LINEA = colors.HexColor("#CBD5E1")
 SUAVE = colors.HexColor("#F1F5F9")
 ANCHO = 182 * mm
 
-_p = ParagraphStyle("p", fontName="Helvetica", fontSize=8, leading=10.2, textColor=colors.HexColor("#0F172A"))
-_pg = ParagraphStyle("pg", parent=_p, textColor=GRIS, fontSize=7, leading=9)
+_p = ParagraphStyle("p", fontName="Helvetica", fontSize=8.6, leading=11, textColor=colors.HexColor("#0F172A"))
+_pg = ParagraphStyle("pg", parent=_p, textColor=GRIS, fontSize=7.8, leading=9.8)
 _pb = ParagraphStyle("pb", parent=_p, fontName="Helvetica-Bold")
 _t1 = ParagraphStyle("t1", parent=_p, fontName="Helvetica-Bold", fontSize=11.5, leading=14)
 _cj = ParagraphStyle("cj", parent=_p, alignment=1, textColor=colors.white, fontName="Helvetica-Bold", fontSize=9, leading=12)
@@ -49,7 +49,7 @@ def _q(v):
 
 
 def _etq(titulo, valor):
-    return Paragraph(f'<font color="#64748B" size="6.5">{_e(titulo.upper())}</font><br/>{valor}', _p)
+    return Paragraph(f'<font color="#475569" size="7">{_e(titulo.upper())}</font><br/>{valor}', _p)
 
 
 def armar(d):
@@ -284,14 +284,14 @@ def armar_sobrio(d):
     h += [info, Spacer(1, 5 * mm)]
 
     # ── productos
-    pc = ParagraphStyle("pc", parent=_p, fontSize=7.6, leading=9.4)
+    pc = ParagraphStyle("pc", parent=_p, fontSize=8.2, leading=10)
     tab = [["#", "Cant.", "U.M.", "Código", "Descripción", "V. unit.", "P. unit.", "Valor venta"]]
     for i, it in enumerate(d.get("items") or [], 1):
         tab.append([str(i), _q(it.get("cant")), Paragraph(_e(it.get("um")), pc), Paragraph(_e(it.get("cod")), pc),
                     Paragraph(_e(it.get("desc")), pc), _m(it.get("vu")), _m(it.get("pu")), _m(it.get("valor"))])
-    an = _anchos_darwin(d.get("items") or [], 7.6, 13)
+    an = _anchos_darwin(d.get("items") or [], 8.2, 13)
     det = Table(tab, colWidths=[7 * mm] + an[:3] + [an[3] - 7 * mm] + an[4:], repeatRows=1)
-    st = [("FONT", (0, 0), (-1, -1), "Helvetica", 7.6), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7),
+    st = [("FONT", (0, 0), (-1, -1), "Helvetica", 8.2), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.6),
           ("TEXTCOLOR", (0, 0), (-1, 0), ACENTO), ("BACKGROUND", (0, 0), (-1, 0), SUAVE),
           ("LINEABOVE", (0, 0), (-1, 0), 0.8, ACENTO), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ACENTO),
           ("ALIGN", (5, 0), (-1, -1), "RIGHT"), ("ALIGN", (0, 0), (1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -322,7 +322,7 @@ def armar_sobrio(d):
     if d.get("cuotas"):
         cu = [["Cuota", "Vence", "Monto"]] + [[c["n"], dmy(c.get("fecha")), _m(c.get("monto"))] for c in d["cuotas"]]
         tc = Table(cu, colWidths=[22 * mm, 22 * mm, 22 * mm])
-        tc.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7),
+        tc.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.8), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.8),
                                 ("TEXTCOLOR", (0, 0), (-1, 0), GRIS), ("LINEBELOW", (0, 0), (-1, 0), 0.4, LINEA),
                                 ("ALIGN", (2, 0), (2, -1), "RIGHT"), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
         izq += [Spacer(1, 2 * mm), tc]
@@ -331,15 +331,17 @@ def armar_sobrio(d):
     tot = [[k.rstrip(":"), _m(v)] for k, v in _totales_darwin(d.get("totales"))]   # los 10, aunque estén en 0.00
     tot.append([f"IMPORTE TOTAL {_e(d.get('moneda') or '')}", _m(d.get("total"))])
     tt = Table(tot, colWidths=[40 * mm, 28 * mm])
-    tt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8), ("TEXTCOLOR", (0, 0), (0, -2), GRIS),
-                            ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9.5), ("TEXTCOLOR", (0, -1), (-1, -1), ACENTO),
+    i_igv = next((i for i, x in enumerate(tot) if str(x[0]).strip().upper() == "IGV"), None)
+    tt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8.6), ("TEXTCOLOR", (0, 0), (0, -2), colors.HexColor("#334155")),
+                            ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 10.5)] +
+                           ([("FONT", (0, i_igv), (-1, i_igv), "Helvetica-Bold", 8.6)] if i_igv is not None else []) + [ ("TEXTCOLOR", (0, -1), (-1, -1), ACENTO),
                             ("LINEABOVE", (0, -1), (-1, -1), 1, ACENTO), ("LINEBELOW", (0, -1), (-1, -1), 1, ACENTO), ("ALIGN", (1, 0), (1, -1), "RIGHT"),
                             ("LINEBELOW", (0, 0), (-1, -2), 0.25, LINEA), ("TOPPADDING", (0, 0), (-1, -1), 1.2),
                             ("BOTTOMPADDING", (0, 0), (-1, -1), 1.4), ("TOPPADDING", (0, -1), (-1, -1), 4), ("BOTTOMPADDING", (0, -1), (-1, -1), 4)]))
     pie = Table([[izq or "", tt]], colWidths=[ANCHO - 70 * mm, 70 * mm])
     pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0), ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
     h.append(pie)
-    if d.get("hash"):
+    if d.get("hash") and (os.environ.get("CP_PDF_HASH") or "").strip().lower() == "si":   # sin «Valor resumen» (a pedido, 10/12/2026)
         h += [Spacer(1, 4 * mm), Paragraph(f"Valor resumen: {_e(d['hash'])}", _pg)]
     doc.build(h)
     return buf.getvalue()
