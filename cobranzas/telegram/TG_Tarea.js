@@ -106,7 +106,24 @@ function TG_tareaFuentesKf_() {
     } catch (e) { fila.error = String(e.message).slice(0, 160); }
     res.push(fila);
   });
-  return { ok: true, fuente: KFX_fuente_(cfg), anios: cfg.anios, empresas: cfg.grupo.length, seg: Math.round((Date.now() - t0) / 1000), comparacion: res };
+  var diag = {};
+  try {
+    var n = 0, itr = DriveApp.getFoldersByName(KFX_RAIZ_); while (itr.hasNext()) { itr.next(); n++; }
+    diag.carpetas_kontaflux = n;
+    var rz = KFX_raiz_(); diag.raiz = !!rz;
+    if (rz) {
+      var ie = rz.getFolders(), emp = 0, conRuc = 0, delGrupo = 0, anios = 0, sub = [];
+      while (ie.hasNext()) {
+        var fe = ie.next(), m = fe.getName().match(/^(.*)\((\d{11})\)\s*$/); emp++;
+        if (!m) continue; conRuc++;
+        if (cfg.grupo.indexOf(m[2]) < 0) continue; delGrupo++;
+        var ia = fe.getFolders();
+        while (ia.hasNext()) { var fa = ia.next(); if (/^\d{4}$/.test(fa.getName())) { anios++; if (sub.length < 6) { var s2 = [], i2 = fa.getFolders(); while (i2.hasNext()) s2.push(i2.next().getName().slice(0, 12)); var nf = 0, i3 = fa.getFiles(); while (i3.hasNext()) { i3.next(); nf++; } sub.push(fa.getName() + ': ' + s2.join(',') + ' · ' + nf + ' archivos'); } } }
+      }
+      diag.carpetas_empresa = emp; diag.con_ruc = conRuc; diag.del_grupo = delGrupo; diag.carpetas_anio = anios; diag.muestra = sub;
+    }
+  } catch (e) { diag.error = String(e.message).slice(0, 160); }
+  return { ok: true, fuente: KFX_fuente_(cfg), anios: cfg.anios, empresas: cfg.grupo.length, seg: Math.round((Date.now() - t0) / 1000), diag: diag, comparacion: res };
 }
 
 /** Entrada de la puerta remota (?canal=tarea): revisa la clave y corre la tarea. Responde JSON con
