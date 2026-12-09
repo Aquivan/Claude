@@ -118,9 +118,14 @@ function DET_Sesion_() {
       Object.keys(cab || {}).forEach(function (k) { if (k !== 'Content-Type') h[k] = cab[k]; });
       var op = { method: metodo, followRedirects: false, muteHttpExceptions: true, headers: h };
       if (metodo === 'post') { op.payload = datos; if (cab && cab['Content-Type']) op.contentType = cab['Content-Type']; }
+      var uPedir = u;
+      if (u.length > 1900 && metodo === 'get' && u.indexOf('?') > 0) {   // Apps Script no abre direcciones tan largas: los datos van en el cuerpo
+        uPedir = u.slice(0, u.indexOf('?')); op.method = 'post'; op.payload = u.slice(u.indexOf('?') + 1); op.contentType = 'application/x-www-form-urlencoded';
+        self.largas = (self.largas || 0) + 1;
+      }
       var intentos = 0;
       while (true) {
-        try { r = UrlFetchApp.fetch(u, op); break; } catch (e) {
+        try { r = UrlFetchApp.fetch(uPedir, op); break; } catch (e) {
           var donde = String(u).replace(/^https?:\/\/([^\/?#]+)([^?#]*).*/, '$1$2').replace(/\d{6,}/g, '#');   // sin datos: solo host y ruta
           if (/URL Length/i.test(e.message)) throw new Error('dirección demasiado larga para Apps Script (' + String(u).length + ' caracteres) en ' + donde);
           if (++intentos >= 3) throw new Error('SUNAT no respondió en ' + donde + ' (' + String(e.message).slice(0, 80) + ')'); Utilities.sleep(3000 * intentos);
@@ -349,6 +354,7 @@ function DET_motorProbar_(periodo, n) {
   try {
     var x = DET_solEntrar_(ruc, DET_solCred_(ruc));
     pasos.push('SOL y Plataforma Única: OK (' + Math.round((Date.now() - t0) / 1000) + ' s)');
+    if (x.s.largas) pasos.push('direcciones largas enviadas en el cuerpo: ' + x.s.largas);
     var a = +per.slice(0, 4), m = +per.slice(4, 6), ult = new Date(a, m, 0).getDate();
     var ini = '01/' + per.slice(4) + '/' + a, fin = ('0' + ult).slice(-2) + '/' + per.slice(4) + '/' + a, cuenta = 0;
     Object.keys(DET_TIPOS_).forEach(function (tipo) { var r = DET_solConsultar_(x, ini, fin, '1', tipo); cuenta += r.length; pasos.push(DET_TIPOS_[tipo] + ': ' + r.length); });
