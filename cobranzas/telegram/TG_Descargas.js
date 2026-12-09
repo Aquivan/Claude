@@ -73,7 +73,7 @@ function TGDM_menu_(ctx) {
     [b(P.sire.nombre.replace(/\s*\(.*\)/, ' completo'), 'dw:p:sire', 'primary'), b(P.sire_rapido.nombre.replace(/\s*\(.*\)/, '').replace('solo reporte', 'rápido'), 'dw:p:sire_rapido', 'primary')],
     [b(P.retenciones.nombre.replace(/\s*\(.*\)/, ''), 'dw:p:retenciones'), b(P.honorarios.nombre.replace('Recibos por honorarios', 'Honorarios'), 'dw:p:honorarios')],
     [b(P.detracciones.nombre, 'dw:p:detracciones'), b(P.notificaciones.nombre.replace(' SUNAT', ''), 'dw:p:notificaciones')],
-    [b('🔎 Un comprobante en SUNAT', 'dm:comp')],
+    [b(P.guias.nombre.replace(' SUNAT', ''), 'dw:p:guias'), b('🔎 Un comprobante en SUNAT', 'dm:comp')],
     [b('⏳ En curso' + (curso ? ' (' + curso + ')' : ''), 'dm:curso'), b('🔁 Reintentar fallidas' + (fall ? ' (' + fall + ')' : ''), 'dm:fall', fall ? 'danger' : '')],
     [b('🕘 Últimas 10', 'dm:ult'), b('⚙️ Estado por empresa', 'c:estado')]
   ];
@@ -253,7 +253,7 @@ function TGDM_boton_(ctx, d) {
 var TGDM_WA_OPC_ = [
   ['sire', '⚡ SIRE por Kontaflux (compras, ventas, XML y PDF)'], ['sire_rapido', '⚡ SIRE por Kontaflux · varios meses o empresas'],
   ['retenciones', '🧾 Retenciones (CRE)'], ['honorarios', '🧑‍💼 Recibos por honorarios'], ['detracciones', '🏦 Detracciones'],
-  ['notificaciones', '📬 Buzón SUNAT'], ['curso', '⏳ En curso'], ['fall', '🔁 Reintentar fallidas'], ['ult', '🕘 Últimas 10']
+  ['notificaciones', '📬 Buzón SUNAT'], ['guias', '🚚 Guías de remisión'], ['curso', '⏳ En curso'], ['fall', '🔁 Reintentar fallidas'], ['ult', '🕘 Últimas 10']
 ];
 
 /** «descargar» / «descargas» por WhatsApp → menú con números; «3» → pide empresa y periodo; luego lo arma la IA (lanzar_descarga). */

@@ -21,6 +21,16 @@ var TG_PROYECTOS_ = {
     inputs: function (x) { return { empresa: x.empresa, desde: x.desde || '', solo_nuevas: !x.desde && x.nuevas !== false ? 'true' : 'false' }; } },
   detracciones: { nombre: '🏦 Detracciones', wf: 'detracciones-descargar.yml',
     inputs: function (x) { return { empresa: x.empresa, desde: x.desde || '', hasta: x.hasta || '' }; } },
+  // 🚚 Guías de remisión (XML + PDF a Drive y reporte por empresa). Sin mes = últimos 15 días; con meses = esos meses.
+  guias: { nombre: '🚚 Guías de remisión SUNAT', wf: 'gre-descarga.yml', unPeriodo: true,
+    inputs: function (x) {
+      var d = String(x.desde || '').replace(/\D/g, '').slice(0, 6), h = String(x.hasta || '').replace(/\D/g, '').slice(0, 6) || d;
+      if (!d) return { empresa: x.empresa || 'todas', desde: '', hasta: '', modo: 'dias', paralelo: '20' };
+      if (h < d) { var t = d; d = h; h = t; }
+      var fin = new Date(Number(h.slice(0, 4)), Number(h.slice(4, 6)), 0), hoy = new Date();
+      return { empresa: x.empresa || 'todas', desde: d.slice(0, 4) + '-' + d.slice(4, 6) + '-01',
+        hasta: Utilities.formatDate(fin > hoy ? hoy : fin, 'America/Lima', 'yyyy-MM-dd'), modo: 'mes', paralelo: '20' };
+    } },
 };
 
 /* ⚡ Kontaflux (10/12/2026): «📑 SIRE» y «⚡ SIRE rápido» del bot ahora piden la descarga a ⚡ Kontaflux (rápido: lista del SIRE,
@@ -317,7 +327,7 @@ function TG_textoDescarga_(acc, cob) {
     return p.nombre + ' · ' + emp + ' · ' + (d === h ? d : d + ' a ' + h) + ' · ' + ({ compra: 'solo compras', venta: 'solo ventas' }[acc.tipo] || 'compras y ventas');
   }
   var per = acc.desde ? (acc.hasta && acc.hasta !== acc.desde ? acc.desde + ' a ' + acc.hasta : (p.unPeriodo || acc.hasta ? acc.desde : 'desde ' + acc.desde)) :
-    (acc.proyecto === 'detracciones' ? 'últimos 3 meses' : acc.proyecto === 'notificaciones' ? (acc.nuevas === false ? 'todo el buzón' : 'solo lo nuevo') : 'este mes');
+    (acc.proyecto === 'detracciones' ? 'últimos 3 meses' : acc.proyecto === 'guias' ? 'últimos 15 días' : acc.proyecto === 'notificaciones' ? (acc.nuevas === false ? 'todo el buzón' : 'solo lo nuevo') : 'este mes');
   return p.nombre + ' · ' + emp + ' · ' + per;
 }
 

@@ -39,6 +39,7 @@ var CP_AYUDA_ = [
     'Usa los padrones públicos de SUNAT (agentes de retención, buenos contribuyentes y agentes de percepción), que se ponen al día solos cada 7 días. La pestaña «🧾 Retención 3%» resume por empresa, por mes y quién retiene a quién. ' +
     'En la 🧮 Liquidación aparece la pestaña «🧾 CRE recibidos» con las constancias de retención que le hicieron a la empresa, y la fila de retenciones se llena sola (si usted escribió un número a mano, se respeta). ' +
     'Menú 🧮 Liquidación IGV → 🧾 Retención 3% → Actualizar. Se apaga y se vuelve a encender en el mismo submenú.'],
+  ['🚚 Guías SUNAT', 'Menú ⚡ Kontaflux → 🚚 Guías SUNAT: baja las guías de remisión (XML y PDF oficial) de todas las empresas o de una, por días o por meses, verifica cuáles pasaron a Baja y rehace el reporte «📊 Guías Empresa AAAA». Lo hace el robot de GitHub (en los días con más de 100 guías pide una por una las que faltan). Todo queda en Drive → «🚚 Guías de remisión SUNAT». Es el mismo robot que el menú del Panel SIRE: los dos sirven.'],
   ['🧮 Consolidado IGV', 'Pestaña con todas las empresas: ventas, compras, débito, crédito, IGV del mes, saldo a favor, IGV a pagar, renta, total y el estado del SIRE, para el mes elegido ' +
     '(o todo el año), con el total del grupo y enlaces. Abajo, el total a pagar de cada empresa por mes, más rojo cuanto mayor. Se pone al día al terminar cada descarga; ' +
     'con 🧮 Liquidación IGV → Consolidado (actualizar) se vuelven a leer las liquidaciones (con lo editado a mano).'],

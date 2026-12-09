@@ -43,7 +43,7 @@ var TG_SISTEMA_ = [
   '  hoja, buscar, max_filas}: lee cualquier pestaña de esas hojas. Sin "hoja" devuelve la lista de pestañas con sus columnas.',
   '- estado_descargas {proyecto}: últimas corridas de GitHub (descargas automáticas de SUNAT: SIRE, retenciones, honorarios, notificaciones, detracciones):',
   '  si terminaron bien, con error, cuándo, qué empresa falló.',
-  '- lanzar_descarga {proyecto:"sire"|"sire_rapido"|"retenciones"|"honorarios"|"notificaciones"|"detracciones", empresa:"todas" o RUC/nombre (sire_rapido acepta varias separadas por coma), desde:"AAAAMM", hasta:"AAAAMM", tipo:"compra"|"venta"|"ambos" (solo sire_rapido)}:',
+  '- lanzar_descarga {proyecto:"sire"|"sire_rapido"|"retenciones"|"honorarios"|"notificaciones"|"detracciones"|"guias" (guías de remisión: sin desde = últimos 15 días), empresa:"todas" o RUC/nombre (sire_rapido acepta varias separadas por coma), desde:"AAAAMM", hasta:"AAAAMM", tipo:"compra"|"venta"|"ambos" (solo sire_rapido)}:',
   '  PROPONE pedir una descarga a SUNAT; el usuario la confirma con un botón (no se lanza sola). "sire" y "sire_rapido" van por ⚡ Kontaflux (lista del SIRE,',
   '  XML, datos y PDF de compras y ventas; una, varias o todas las empresas; un mes o un rango desde-hasta; ~1 min por empresa y mes). Si el usuario apagó',
   '  Kontaflux («kontaflux: no»), van por la descarga antigua. "sire_rapido" admite varias empresas y un rango:',
