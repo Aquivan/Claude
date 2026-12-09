@@ -183,10 +183,16 @@ function DET_solEntrar_(ruc, cred, traza) {
     if (traza) traza.push('execute ' + intentos[i][0] + ': ' + e1.st + (e1.loc ? ' → servletAcceso (' + e1.loc.length + ')' : ' · sin salida') + (enCuerpo ? ' [tomado del cuerpo]' : ''));
     if (e1.loc) { ex = e1; como = intentos[i][0]; }
   }
+  // 3) Si SUNAT no dio la salida, se arma igual que la suya (se vio en GitHub: siempre tiene esta forma).
+  if (!(ex && ex.loc) && idc) {
+    ex = { loc: S.plat + '/servletAcceso?plataforma=web&tipoOperacion=5&idFormulario=' + S.opcion + '&recurso=/plataformaUnica&idCache=' + idc };
+    como = 'salida armada';
+    if (traza) traza.push('execute: se arma la salida a servletAcceso (' + ex.loc.length + ')');
+  }
   if (ex && ex.loc) {
     var loc = /^https?:/.test(ex.loc) ? ex.loc : S.plat + ex.loc;
-    var sa = s.pedir(loc);   // servletAcceso: deja la cookie de la plataforma (si es muy larga, va en el cuerpo)
-    if (traza) traza.push('servletAcceso: ' + sa.st);
+    try { var sa = s.pedir(loc);   // servletAcceso: deja la cookie de la plataforma (si es muy larga, va en el cuerpo)
+      if (traza) traza.push('servletAcceso: ' + sa.st); } catch (e) { if (traza) traza.push('servletAcceso falló: ' + String(e.message).slice(0, 80)); }
     s.pedir(S.plat + '/app/recaudacion/tributaria/internet/html/carrito.html', null, { Referer: loc.length < 1500 ? loc : S.plat + '/' });
   }
   if (traza) traza.push('armadura OAuth: ' + (m ? 'sí' : 'no') + ' · idCache: ' + (idc ? 'sí (' + idc.length + ')' : 'no') + ' · forma: ' + (como || 'ninguna'));
