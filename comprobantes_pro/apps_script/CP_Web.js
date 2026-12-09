@@ -193,7 +193,10 @@ function CP_tareaDescargarMes_(d) {
 /** 🧾 Padrones al día, libros rehechos (columna de retención) y pestaña «🧾 Retención 3%». Por tiempo: lo que falte sigue en otra vuelta. */
 function CP_tareaRetencion_(d) {
   var anio = String((d && d.anio) || new Date().getFullYear()).replace(/\D/g, '').slice(0, 4), t0 = Date.now();
-  var pad = CP_rtnPadronActualizar_(), hechos = 0, faltan = 0, err = [];
+  // los padrones se bajan de nuevo solo si tienen más de 6 horas (cada vuelta de la tarea no los repite)
+  var fp = Number(CP_prop_('CP_RTN_PAD_FECHA') || 0);
+  var pad = (Date.now() - fp > 6 * 3600e3) ? CP_rtnPadronActualizar_() : 'Padrones SUNAT al ' + Utilities.formatDate(new Date(fp), CP_.ZONA, 'yyyy-MM-dd HH:mm') + ' (ya al día)';
+  var hechos = 0, faltan = 0, err = [];
   var hecho = CP_json_('CP_RTN_HECHOS_' + anio, {});
   CP_empresas_(false).forEach(function (e) {
     ['compra', 'venta'].forEach(function (lib) {

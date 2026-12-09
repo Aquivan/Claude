@@ -1003,7 +1003,7 @@ function TGQ_buscarRucHerr_(c, a) {
 /** Herramientas extra para el 💬 Chat con la IA de la hoja (las de solo lectura del asistente + buscar_ruc). */
 function CHAT_herrExtra_() {
   var h = {};
-  ['vouchers_procesados', 'buscar_ruc', 'honorarios', 'honorarios_conciliacion', 'retenciones_sunat', 'notificaciones', 'sire_liquidacion', 'leer_libro', 'padron_ruc']
+  ['vouchers_procesados', 'buscar_ruc', 'honorarios', 'honorarios_conciliacion', 'retenciones_sunat', 'notificaciones', 'sire_liquidacion', 'retencion_3', 'leer_libro', 'padron_ruc']
     .forEach(function (k) { if (TGH_[k]) h[k] = TGH_[k]; });
   // 🧾 En la hoja no hay botón para emitir: dice qué retención falta y que se emite desde Telegram o WhatsApp.
   h.proponer_retencion = function (c, a) {

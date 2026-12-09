@@ -75,6 +75,34 @@ var TGH_ = {
     return res;
   },
 
+  // 🧾 Retención 3% de ⚡ Kontaflux: comprobantes donde la empresa debe retener (compras) o donde su cliente le retiene (ventas)
+  retencion_3: function (c, a) {
+    var anio = parseInt(a.anio || a.año, 10) || new Date().getFullYear();
+    var rucs = a.empresa ? [ANA_empresa_(c, a.empresa)] : c.cfg.grupo, lado = String(a.lado || 'ambos').toLowerCase();
+    var per = String(a.periodo || '').replace(/\D/g, ''), quien = String(a.contraparte || a.buscar || '').toLowerCase();
+    var quiero = ['Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', 'Proveedor', 'Total S/', 'Neto S/', '🧾 Retención 3%', 'Ret. 3% S/'];
+    var res = { columnas: ['empresa', 'libro'].concat(quiero.map(function (x) { return x === 'Proveedor' ? 'Proveedor / Cliente' : x; })), filas: [] }, tot = {};
+    KFX_libros_({ grupo: rucs, anios: [anio] }).forEach(function (l) {
+      if ((lado.indexOf('compra') === 0 && l.kf !== 'compra') || (lado.indexOf('venta') === 0 && l.kf !== 'venta')) return;
+      var t; try { t = TG_tabla_(SpreadsheetApp.openById(l.id), '🧾 Comprobantes'); } catch (e) { return; }
+      var ix = quiero.map(function (q) { var i = t.columnas.indexOf(q); if (i < 0 && q === 'Proveedor') i = t.columnas.indexOf('Cliente'); return i; });
+      var iRet = ix[quiero.length - 1]; if (iRet < 0) return;   // libro sin la columna (aún no se puso al día)
+      t.filas.forEach(function (f) {
+        var m = Number(f[iRet]) || 0; if (!m) return;
+        var fila = ix.map(function (i) { return i < 0 ? '' : f[i]; });
+        if (per && String(fila[0]).replace(/\D/g, '').indexOf(per) !== 0) return;
+        if (quien && (String(fila[4]) + ' ' + String(fila[5])).toLowerCase().indexOf(quien) < 0) return;
+        var k = ANA_nombreEmp_(c, l.ruc) + (l.kf === 'compra' ? ' · 🟠 debe retener' : ' · 🔵 le retienen');
+        tot[k] = Math.round(((tot[k] || 0) + m) * 100) / 100;
+        res.filas.push([ANA_nombreEmp_(c, l.ruc), l.kf === 'compra' ? '🛒 Compras' : '💰 Ventas'].concat(fila));
+      });
+    });
+    res.totales = tot;
+    res.nota = 'Tasa 3%, mínimo S/ 700 por comprobante; no se retiene a agentes de retención, buenos contribuyentes, con detracción ni boletas (padrones SUNAT). ' +
+      'Resumen completo: pestaña «🧾 Retención 3%» de la hoja ⚡ Kontaflux. Las constancias ya emitidas/recibidas: retenciones_sunat.';
+    return TG_limitar_(res, a.max || 200);
+  },
+
   leer_libro: function (c, a) {
     var libro = TG_abrirLibro_(c, a.libro, a);
     if (!a.hoja) {

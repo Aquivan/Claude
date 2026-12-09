@@ -36,6 +36,7 @@ var TG_SISTEMA_ = [
   '- buscar_ruc {nombre, factura?, internet?:false}: RUC de un proveedor o persona buscándolo en TODO: alias, emisor de su factura en el SIRE, otros vouchers,',
   '  facturas del SIRE, recibos por honorarios, retenciones y, si no queda claro, IA en internet (RUC validado). Dice dónde lo encontró y si es seguro o dudoso.',
   '  Si hay varias opciones, muéstralas numeradas con su fuente y pregunta cuál es; con la respuesta usa proponer_cambio (id_beneficiario).',
+  '- retencion_3 {empresa, anio, lado:"compras"|"ventas"|"ambos", periodo:"AAAAMM", contraparte}: retención del IGV 3% según ⚡ Kontaflux: en compras, a qué proveedores la empresa (si es agente de retención) debe retener y cuánto; en ventas, qué clientes agentes le retienen. Trae totales por empresa.',
   '- sire_liquidacion {empresa, anio}: la Liquidación IGV del año de la empresa (libro «🧮 Liquidación IGV» de ⚡ Kontaflux; si no lo hay, la hoja antigua "Liquidacion IGV <RUC> - <año>"): por mes ventas, compras, IGV,',
   '  saldo a favor, IGV por pagar, renta, etc. Úsala para "¿cuánto IGV pago?", "saldo a favor", "ventas del mes", "IR a cuenta".',
   '- leer_libro {libro:"notificaciones"|"retenciones"|"honorarios"|"detracciones"|"cobranzas"|"vouchers"|"sire" (liquidación IGV, con empresa y anio)|"compras"|"ventas" (libro de ⚡ Kontaflux, con empresa y anio)|<ID o enlace de una Google Sheet>,',
@@ -84,7 +85,7 @@ var TG_SISTEMA_ = [
 
 // Nombres parecidos que la IA a veces usa para las herramientas nuevas.
 var TG_ALIAS_ = { reporte: 'reporte_vouchers', excel_vouchers: 'reporte_vouchers', exportar_vouchers: 'reporte_vouchers', descargar_vouchers: 'reporte_vouchers', reporte_voucher: 'reporte_vouchers', emitir_retencion: 'proponer_retencion', emitir_cre: 'proponer_retencion', retencion_emitir: 'proponer_retencion', crear_retencion: 'proponer_retencion', buzon: 'notificaciones', notificacion: 'notificaciones', mensajes: 'notificaciones', retencion_sunat: 'retenciones_sunat', cre: 'retenciones_sunat',
-  honorario: 'honorarios', rhe: 'honorarios', recibos: 'honorarios', liquidacion: 'sire_liquidacion', sire: 'sire_liquidacion', igv: 'sire_liquidacion',
+  honorario: 'honorarios', rhe: 'honorarios', recibos: 'honorarios', liquidacion: 'sire_liquidacion', retencion3: 'retencion_3', retencion_igv: 'retencion_3', retener: 'retencion_3', sire: 'sire_liquidacion', igv: 'sire_liquidacion',
   libro: 'leer_libro', estado: 'estado_descargas', corridas: 'estado_descargas', descargar: 'lanzar_descarga', descarga: 'lanzar_descarga',
   cambio: 'tipo_cambio', tc: 'tipo_cambio', padron: 'padron_ruc', recordar: 'recordatorio', archivo_enviar: 'enviar_archivo', enviar: 'enviar_archivo', mandar_archivo: 'enviar_archivo',
   imagen_voucher: 'enviar_voucher', vencimiento: 'vencimientos', cronograma: 'vencimientos', obligaciones: 'vencimientos', presentado: 'marcar_presentado', marcar: 'marcar_presentado', foto_voucher: 'enviar_voucher', adjuntar_voucher: 'enviar_voucher', ver_voucher: 'enviar_voucher', mandar_voucher: 'enviar_voucher', voucher_imagen: 'enviar_voucher' };
