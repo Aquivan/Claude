@@ -23,6 +23,46 @@ var TG_PROYECTOS_ = {
     inputs: function (x) { return { empresa: x.empresa, desde: x.desde || '', hasta: x.hasta || '' }; } },
 };
 
+/* ⚡ Kontaflux (10/12/2026): «📑 SIRE» y «⚡ SIRE rápido» del bot ahora piden la descarga a ⚡ Kontaflux (rápido: lista del SIRE,
+ * XML, datos y PDF; compras y ventas; uno o varios meses; una, varias o todas las empresas) en vez de la descarga SIRE antigua.
+ * Kontaflux identifica a las empresas por los 4 últimos dígitos del RUC (los registros de GitHub son públicos).
+ * Apagar (volver a la descarga antigua): escriba en el bot «kontaflux: no» · encender: «kontaflux: sí». */
+var TG_PROYECTOS_ANT_ = { sire: TG_PROYECTOS_.sire, sire_rapido: TG_PROYECTOS_.sire_rapido };
+var TG_KF_ = {
+  nombre: '⚡ Kontaflux (compras y ventas)', wf: 'comprobantes-pro.yml', wfPedir: 'deploy-comprobantes-pro.yml', kontaflux: true,
+  inputs: function (x) {
+    var d = String(x.desde || '').replace(/\D/g, '').slice(0, 6) || TG_mes_(0), h = String(x.hasta || '').replace(/\D/g, '').slice(0, 6) || d;
+    if (h < d) { var t = d; d = h; h = t; }
+    var idx = x.empresa && x.empresa !== 'todas' ? String(x.empresa).split(',').map(function (r) { return String(r).replace(/\D/g, '').slice(-4); }).filter(String).join(',') : '';
+    return { accion: 'ejecutar', tarea: 'descargar_mes', anio: d === h ? d : d + '-' + h, idx: idx };
+  }
+};
+function TG_kfActivo_() {
+  try { return PropertiesService.getScriptProperties().getProperty('TG_SIRE_KF') !== 'no'; } catch (e) { return true; }
+}
+/** Pone «sire» y «sire_rapido» en Kontaflux o en la descarga antigua, según el interruptor. */
+function TG_kfAplicar_() {
+  var kf = TG_kfActivo_();
+  TG_PROYECTOS_.sire = kf ? Object.assign({}, TG_KF_, { nombre: '⚡ Kontaflux · SIRE (compras, ventas, XML y PDF)', unPeriodo: false }) : TG_PROYECTOS_ANT_.sire;
+  TG_PROYECTOS_.sire_rapido = kf ? Object.assign({}, TG_KF_, { nombre: '⚡ Kontaflux · SIRE rápido (varios meses o empresas)' }) : TG_PROYECTOS_ANT_.sire_rapido;
+  return kf;
+}
+TG_kfAplicar_();
+/** «kontaflux: sí / no» desde el chat → texto de respuesta, o null si no es ese mensaje. */
+function TG_kfOnOff_(texto) {
+  var m = String(texto || '').match(/^\s*\/?kontaflux\s*:?\s*(s[ií]|no)\s*[.!]?\s*$/i);
+  if (!m) return null;
+  var no = /^no$/i.test(m[1]);
+  PropertiesService.getScriptProperties().setProperty('TG_SIRE_KF', no ? 'no' : 'si');
+  TG_kfAplicar_();
+  return no ? '⚪ Listo: las descargas del SIRE vuelven a la descarga antigua. Para volver a ⚡ Kontaflux: «kontaflux: sí».'
+    : '🟢 Listo: las descargas del SIRE van por ⚡ Kontaflux. Para volver a la descarga antigua: «kontaflux: no».';
+}
+/** Pide la corrida de un proyecto a GitHub (Kontaflux se pide con su tarea remota). */
+function TG_pedirProyecto_(cfg, p, inputs) {
+  return TG_gh_(cfg, '/actions/workflows/' + (p.wfPedir || p.wf) + '/dispatches', 'post', { ref: cfg.rama, inputs: inputs });
+}
+
 function TG_proyectoDe_(txt) {
   var n = normHeader_(txt || '');
   if (TG_PROYECTOS_[n]) return n;
@@ -272,7 +312,7 @@ function TG_editarOEnviar_(ctx, html, teclado) {
 function TG_textoDescarga_(acc, cob) {
   var p = TG_PROYECTOS_[acc.proyecto];
   var emp = acc.empresa === 'todas' ? 'todas las empresas' : String(acc.empresa).split(',').map(function (r) { return (cob && cob.nombreEmpresa[r]) || r; }).join(', ');
-  if (acc.proyecto === 'sire_rapido') {
+  if (acc.proyecto === 'sire_rapido' || p.kontaflux) {
     var h = acc.hasta || TG_mes_(0), d = acc.desde || h;
     return p.nombre + ' · ' + emp + ' · ' + (d === h ? d : d + ' a ' + h) + ' · ' + ({ compra: 'solo compras', venta: 'solo ventas' }[acc.tipo] || 'compras y ventas');
   }
@@ -300,13 +340,13 @@ function TG_confirmarDescarga_(ctx, acc, op) {
   try {
     if (acc.proyecto === 'detracciones') TG_detPedir_(inputs);   // va por la hoja de Detracciones (pone la llave)
     else if (acc.proyecto === 'notificaciones') TG_notPedir_(cfg, inputs);   // va por la hoja de Notificaciones (pone la llave)
-    else TG_gh_(cfg, '/actions/workflows/' + p.wf + '/dispatches', 'post', { ref: cfg.rama, inputs: inputs });
+    else TG_pedirProyecto_(cfg, p, inputs);
   } catch (e) {
     return TG_enviar_(ctx.chatId, '⚠️ No se pudo pedir la descarga: ' + TG_esc_(e.message));
   }
   var msgD = TG_enviar_(ctx.chatId, '✅ <b>Descarga pedida</b>: ' + TG_esc_(TG_textoDescarga_(acc, cfg.cob)) + '\n⏳ Este mensaje muestra el avance (se actualiza cada minuto). Mientras tanto puede seguir preguntándome.',
     [[{ text: '⚙️ Ver estado', callback_data: 'c:estado' }]]);
-  var extra = acc.proyecto === 'sire_rapido' ? { tipo: 'sire_rapido', titulo: TGS_titulo_(inputs) } : {};
+  var extra = acc.proyecto === 'sire_rapido' && !p.kontaflux ? { tipo: 'sire_rapido', titulo: TGS_titulo_(inputs) } : {};
   extra.dm = { p: acc.proyecto, e: acc.empresa, d: acc.desde || '', h: acc.hasta || '' };   // ✅ meses bajados (calendario, TG_Descargas.js)
   TG_seguir_(ctx.chatId, p.wf, null, TG_textoDescarga_(acc, cfg.cob), extra, msgD);
 }

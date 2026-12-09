@@ -270,8 +270,13 @@ function TGW_boton_(k, op, numero) {
   var p = TG_PROYECTOS_[acc.proyecto];
   var inputs = p.inputs(acc);
   try { var sd = TGSD_wa_(TG_ss_(), acc, numero); if (sd) return { ok: true, respuesta: sd }; } catch (eSD) { console.warn('SIRE directo WA: ' + eSD.message); }   // ⚡ sin GitHub (TG_SireDirecto.js)
-  try { TG_gh_(cfg, '/actions/workflows/' + p.wf + '/dispatches', 'post', { ref: cfg.rama, inputs: inputs }); }
+  try { TG_pedirProyecto_(cfg, p, inputs); }
   catch (e) { return { ok: false, error: 'No se pudo pedir la descarga: ' + e.message }; }
+  if (p.kontaflux && String(numero || '').replace(/\D/g, '')) {   // ⚡ Kontaflux: aviso al terminar
+    TG_seguir_('wa' + String(numero || '').replace(/\D/g, ''), p.wf, null, TG_textoDescarga_(acc, cfg.cob), { dm: { p: acc.proyecto, e: acc.empresa, d: acc.desde || '', h: acc.hasta || '' } });
+    return { ok: true, seguir: true, respuesta: '✅ *Pedido a ⚡ Kontaflux*: ' + TG_textoDescarga_(acc, cfg.cob) +
+      '\nTarda ~1 minuto por empresa y mes. Le escribo aquí cuando termine.' };
+  }
   if (acc.proyecto === 'sire_rapido' && String(numero || '').replace(/\D/g, '')) {   // ⚡ avisa aquí mismo cuántos comprobantes trajo (TG_SireRapido.js)
     TG_seguir_('wa' + String(numero || '').replace(/\D/g, ''), p.wf, null, TG_textoDescarga_(acc, cfg.cob), { tipo: 'sire_rapido', titulo: TGS_titulo_(inputs) });
     return { ok: true, seguir: true, respuesta: '✅ *Pedido*: ' + TG_textoDescarga_(acc, cfg.cob) +

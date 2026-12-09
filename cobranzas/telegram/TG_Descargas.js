@@ -251,7 +251,7 @@ function TGDM_boton_(ctx, d) {
 /* ---------------------------------------------------------------- WhatsApp (números) */
 
 var TGDM_WA_OPC_ = [
-  ['sire', '📑 SIRE completo (compras, ventas y PDF/XML, un mes)'], ['sire_rapido', '⚡ SIRE rápido (solo reporte, directo de SUNAT en segundos)'],
+  ['sire', '⚡ SIRE por Kontaflux (compras, ventas, XML y PDF)'], ['sire_rapido', '⚡ SIRE por Kontaflux · varios meses o empresas'],
   ['retenciones', '🧾 Retenciones (CRE)'], ['honorarios', '🧑‍💼 Recibos por honorarios'], ['detracciones', '🏦 Detracciones'],
   ['notificaciones', '📬 Buzón SUNAT'], ['curso', '⏳ En curso'], ['fall', '🔁 Reintentar fallidas'], ['ult', '🕘 Últimas 10']
 ];
@@ -259,7 +259,7 @@ var TGDM_WA_OPC_ = [
 /** «descargar» / «descargas» por WhatsApp → menú con números; «3» → pide empresa y periodo; luego lo arma la IA (lanzar_descarga). */
 function TGDM_wa_(ss, texto, clave) {
   var t = String(texto || '').trim(), ses = TG_sesion_(clave), r = function (x) { return { ok: true, respuesta: x, tablas: [], sugerencias: [], archivos: [], avisos: [] }; };
-  var oo = TGDM_onOff_(t) || TGSD_onOff_(t);   // ⚡ «sire directo: sí/no» también por WhatsApp
+  var oo = TGDM_onOff_(t) || TGSD_onOff_(t) || TG_kfOnOff_(t);   // ⚡ «sire directo: sí/no» también por WhatsApp
   if (oo) return r(oo);
   if (!TGDM_activo_()) return null;
   if (/^\/?(descargar|descargas|men[uú] de descargas)$/i.test(t)) {

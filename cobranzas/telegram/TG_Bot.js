@@ -125,7 +125,7 @@ function TG_manejar_(u) {
   if (texto.charAt(0) === '/') return TG_comando_(ctx, texto);
   var atajo = TG_ATAJOS_[texto];
   if (atajo) return TG_comando_(ctx, atajo);
-  var dmOO = TGDM_onOff_(texto) || TGSD_onOff_(texto); if (dmOO) return TG_enviar_(chatId, TG_esc_(dmOO));   // ⚡ sire directo sí/no   // ⬇ menú de descargas sí/no (TG_Descargas.js)
+  var dmOO = TGDM_onOff_(texto) || TGSD_onOff_(texto) || TG_kfOnOff_(texto); if (dmOO) return TG_enviar_(chatId, TG_esc_(dmOO));   // ⚡ sire directo sí/no   // ⬇ menú de descargas sí/no (TG_Descargas.js)
   if (TGD_tg_(ctx, texto)) return;   // 🤔 (abajo: 📊 pedido de Excel directo al robot, TG_ReporteVouchers.js)
   if (RVO_esPedido_(texto) && !TGQ_RX_.test(texto) && RVO_directoTG_(ctx, texto)) return;
   // el mensaje puede ser dos cosas: pregunta con botones (TG_Duda.js)

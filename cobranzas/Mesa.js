@@ -214,9 +214,9 @@ function MESA_sireRapido(tk, empresa, periodo, tipo) {
   var acc = { t: 'descarga', proyecto: 'sire_rapido', empresa: empresa || 'todas', desde: periodo, hasta: periodo, tipo: tipo };
   var p = TG_PROYECTOS_.sire_rapido, inputs = p.inputs(acc);
   var desde = Date.now();
-  TG_gh_(cfg, '/actions/workflows/' + p.wf + '/dispatches', 'post', { ref: cfg.rama, inputs: inputs });
+  TG_pedirProyecto_(cfg, p, inputs);
   console.log('Mesa · SIRE rápido pedido por ' + quien + ': ' + JSON.stringify(inputs));
-  var j = MESA_sireVigilar_({ e: 'sunat', desde: desde, wf: p.wf, titulo: TGS_titulo_(inputs), rucs: rucs.length ? rucs : cfg.cob.grupo.slice(), anio: periodo.slice(0, 4) });
+  var j = MESA_sireVigilar_({ e: 'sunat', desde: desde, wf: p.wf, kf: !!p.kontaflux, titulo: p.kontaflux ? '' : TGS_titulo_(inputs), rucs: rucs.length ? rucs : cfg.cob.grupo.slice(), anio: periodo.slice(0, 4) });
   return { texto: TG_textoDescarga_(acc, cfg.cob), id: j.id };
 }
 
@@ -249,13 +249,13 @@ function MESA_sireAvance_(j) {
   var ahora = Date.now(), cfg = TG_cfg_(TG_ss_());
   if (j.e === 'sunat') {
     var r = j.run ? TG_gh_(cfg, '/actions/runs/' + j.run)
-      : TG_ghRuns_(cfg, 10, j.wf).filter(function (x) { return x.event === 'workflow_dispatch' && new Date(x.created_at).getTime() >= j.desde - 90000 && x.display_title === j.titulo; })
+      : TG_ghRuns_(cfg, 10, j.wf).filter(function (x) { return x.event === 'workflow_dispatch' && new Date(x.created_at).getTime() >= j.desde - 90000 && (j.kf ? /^Kontaflux/.test(x.display_title || '') : x.display_title === j.titulo); })
         .sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); })[0] || null;
     if (r) { j.run = r.id; j.url = r.html_url; }
     if (r && r.status === 'completed') {
       if (r.conclusion !== 'success') { j.e = 'error'; j.txt = 'La descarga de SUNAT terminó con problemas.'; }
       else {
-        var n = MESA_sireNotas_(cfg, r.id);
+        var n = j.kf ? { ok: ['⚡ Kontaflux terminó'], mal: [] } : MESA_sireNotas_(cfg, r.id);
         if (n.ok.length || !n.mal.length) { j.e = 'sire'; j.t = ahora; j.txt = n.ok.join(' · '); }
         else { j.e = 'sin'; j.txt = n.mal.join(' · '); }
       }

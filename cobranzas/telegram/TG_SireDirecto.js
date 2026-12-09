@@ -29,6 +29,7 @@ function TGSD_onOff_(texto) {
 function TGSD_puede_() {
   try {
     if (PropertiesService.getScriptProperties().getProperty('TGSD_NO') === '1') return false;
+    if (typeof TG_kfActivo_ === 'function' && TG_kfActivo_()) return false;   // ⚡ con Kontaflux no se usa la hoja SIRE antigua
     return typeof TG_SIRE_WEB_ !== 'undefined' && /^https:\/\/script\.google\.com\//.test(TG_SIRE_WEB_);
   } catch (e) { return false; }
 }

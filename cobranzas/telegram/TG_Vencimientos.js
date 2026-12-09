@@ -430,6 +430,7 @@ function TGV_previo_(ss) {
   Object.keys(sire).forEach(function (per) {
     try {
       var cfg = TG_cfg_(ss), p = TG_PROYECTOS_.sire_rapido;
+      if (p.kontaflux) p = TG_PROYECTOS_ANT_.sire_rapido;   // la detección de «ya presentado» todavía lee la descarga antigua
       var inputs = p.inputs({ empresa: Object.keys(sire[per]).join(','), desde: per, hasta: per, tipo: 'ambos' });
       TG_gh_(cfg, '/actions/workflows/' + p.wf + '/dispatches', 'post', { ref: cfg.rama, inputs: inputs });
       CacheService.getScriptCache().remove('tgv_sire_repo');
