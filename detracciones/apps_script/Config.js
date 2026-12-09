@@ -29,6 +29,7 @@ var DET_PARAMETROS = [
   ['Descargar constancias de SUNAT', 'SI', 'SI = al pedir a SUNAT (a mano o la descarga diaria) también baja la Constancia de Depósito de cada detracción nueva (~5 KB c/u; las ya bajadas no se repiten). NO = solo la lista.'],
   ['Copiar constancias a Drive', 'SI', 'SI = convierte a PDF las constancias descargadas y las ordena en Drive por empresa / año / mes, con enlace en la pestaña Detracciones. NO = no copia.'],
   ['Carpeta de constancias', 'PDF Detracciones', 'Nombre de la carpeta (junto a esta hoja) donde se ordenan los PDF de las constancias.'],
+  ['Motor de descarga', 'GitHub', 'GitHub = el robot de GitHub entra a SUNAT (como siempre). Apps Script = lo hace esta misma hoja, sin GitHub (más lento: por tramos de 4,5 min). Para Apps Script primero use 🔑 Traer claves SOL desde GitHub. Para volver atrás, ponga GitHub.'],
   ['Última actualización', '', 'Se llena sola.'],
 ];
 
@@ -37,7 +38,7 @@ function onOpen() {
     .addItem('🔄 Actualizar todo (datos + constancias en Drive)', 'DET_menuActualizar')
     .addItem('📄 Solo ordenar constancias en Drive', 'DET_menuConstancias')
     .addSeparator()
-    .addItem('⬇ Pedir a SUNAT lo nuevo (últimos 30 días, GitHub)', 'DET_menuPedirDescarga')
+    .addItem('⬇ Pedir a SUNAT lo nuevo (últimos 30 días)', 'DET_menuPedirDescarga')
     .addItem('⬇ Pedir a SUNAT: elegir meses y empresa…', 'DET_menuPedirRango')
     .addSeparator()
     .addItem('⏰ Activar actualización diaria', 'DET_activarDiario')
@@ -45,6 +46,8 @@ function onOpen() {
     .addSeparator()
     .addItem('🔑 Guardar token de GitHub', 'DET_guardarToken')
     .addItem('🔌 Probar conexión', 'DET_probarConexion')
+    .addItem('🔑 Traer claves SOL desde GitHub (motor Apps Script)', 'DET_menuTraerClaves')
+    .addItem('🗝️ Borrar claves SOL guardadas', 'DET_menuBorrarClaves')
     .addItem('🔧 Tareas de mantenimiento…', 'DET_menuTareas')
     .addToUi();
 }
@@ -68,6 +71,7 @@ function DET_leerConfig_() {
     bajarConstancias: !/^NO/i.test(mapa['Descargar constancias de SUNAT'] || 'SI'),
     copiarConstancias: !/^NO/i.test(mapa['Copiar constancias a Drive'] || 'SI'),
     carpetaPdf: mapa['Carpeta de constancias'] || 'PDF Detracciones',
+    motor: mapa['Motor de descarga'] || 'GitHub',
     token: PropertiesService.getScriptProperties().getProperty('DET_GITHUB_TOKEN') || '',
   };
 }
@@ -83,6 +87,7 @@ function DET_crearConfig_(ss) {
   hoja.getRange(4, 1, DET_PARAMETROS.length, 1).setFontWeight('bold');
   hoja.getRange(4, 2, DET_PARAMETROS.length, 1).setBackground('#fff8e1').setNumberFormat('@');
   hoja.getRange(8, 2, 2, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['SI', 'NO']).build());
+  hoja.getRange(4 + n - 2, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['GitHub', 'Apps Script']).build());
   hoja.getRange(4 + DET_PARAMETROS.length - 1, 2).setBackground('#f3f3f3');
   hoja.setColumnWidth(1, 170); hoja.setColumnWidth(2, 260); hoja.setColumnWidth(3, 460);
   hoja.setFrozenRows(3);

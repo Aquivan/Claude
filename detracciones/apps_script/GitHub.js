@@ -69,6 +69,7 @@ function DET_listarEmpresas_(cfg) {
 }
 
 function DET_despachar_(cfg, empresa, desde, hasta) {
+  if (DET_motorAS_(cfg)) { DET_motorEncolar_(cfg, empresa, desde, hasta); return; }   // ⚙️ motor Apps Script (DET_Motor.js)
   // constancias: SI/NO según Config (las ya bajadas no se repiten)
   var p = DET_api_(cfg, '/actions/workflows/detracciones-descargar.yml/dispatches');
   p.method = 'post';
@@ -85,6 +86,7 @@ function DET_menuPedirDescarga() {
   try {
     var cfg = DET_leerConfig_();
     DET_despachar_(cfg, 'todas', '', '');
+    if (DET_motorAS_(cfg)) { ui.alert('⬇ Pedido en cola para el motor ⚙️ Apps Script (sin GitHub). Trabaja por tramos de 4,5 min en segundo plano; puede cerrar la hoja. Al terminar, las pestañas se rehacen solas.'); return; }
     ui.alert('⬇ Pedido enviado. GitHub está consultando en SUNAT los depósitos de detracciones de los últimos 30 días de todas las empresas' +
       (cfg.bajarConstancias ? ', con sus constancias.' : ' (sin constancias: Config).') + '\n\nTarda unos minutos: lo bajado llega solo a la hoja; luego use 🔄 Actualizar todo para rehacer las pestañas.');
   } catch (e) {

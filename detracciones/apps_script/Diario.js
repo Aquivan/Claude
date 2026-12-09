@@ -23,6 +23,7 @@ function DET_actualizacionAutomatica__reg() {
   var estado = 'nada';
   try {
     var cfg = DET_leerConfig_();
+    if (DET_motorAS_(cfg)) { DET_motorEncolar_(cfg, 'todas', '', ''); return; }   // ⚙️ motor Apps Script: él rehace las pestañas al terminar
     estado = DET_estadoDiario_(cfg);
     if (estado === 'nada') {
       DET_pedirDiario_(cfg);

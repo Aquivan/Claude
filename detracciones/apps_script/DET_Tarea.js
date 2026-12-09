@@ -10,7 +10,11 @@
 var DET_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
-  ['descargar', '⬇ Pedir a SUNAT los depósitos de los últimos 30 días (todas las empresas)']
+  ['descargar', '⬇ Pedir a SUNAT los depósitos de los últimos 30 días (todas las empresas; con el motor elegido)'],
+  ['motor_estado', '⚙️ Estado del motor Apps Script (motor elegido, empresas con clave, cola)'],
+  ['motor_claves', '🔑 Traer claves SOL desde GitHub (para el motor Apps Script)'],
+  ['motor_probar', '🧪 Probar el motor Apps Script: entrar a SUNAT y contar un mes (no guarda nada)', '¿Qué mes? (aaaamm; vacío = este mes)', 'anio'],
+  ['motor_descargar', '⚙️ Descargar los últimos 30 días con el motor Apps Script (aunque Config diga GitHub)']
 ];
 
 function DET_tareaSha_(s) {
@@ -29,7 +33,11 @@ function DET_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'detracciones', v: 2,
     puerta: (typeof DET_TAREA_SHA_ !== 'undefined' && DET_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
-  if (t === 'descargar') { var cfg = DET_leerConfig_(); DET_despachar_(cfg, 'todas', '', ''); return { ok: true, res: 'Pedido enviado a GitHub (últimos 30 días, todas las empresas' + (cfg.bajarConstancias ? ', con constancias' : '') + ')' }; }
+  if (t === 'descargar') { var cfg = DET_leerConfig_(); DET_despachar_(cfg, 'todas', '', ''); return { ok: true, res: 'Pedido enviado ' + (DET_motorAS_(cfg) ? 'al motor Apps Script' : 'a GitHub') + ' (últimos 30 días, todas las empresas' + (cfg.bajarConstancias ? ', con constancias' : '') + ')' }; }
+  if (t === 'motor_estado') return DET_motorEstado_();
+  if (t === 'motor_claves') { DET_pedirClaves_(DET_leerConfig_()); return { ok: true, res: 'Pedido enviado: en 1 a 2 minutos las claves quedan guardadas' }; }
+  if (t === 'motor_probar') return DET_motorProbar_(d.anio, d.idx);
+  if (t === 'motor_descargar') { var r = DET_motorEncolar_(DET_leerConfig_(), 'todas', '', ''); return { ok: true, res: 'En cola para el motor Apps Script: ' + r.empresas + ' empresa(s)' + (r.sinClave ? ' · sin clave: ' + r.sinClave : '') }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 

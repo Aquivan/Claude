@@ -118,6 +118,7 @@ function doPost(e) {
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
   if (d.accion === 'tarea') return salida(DET_tareaWeb_(d));   // 🔧 puerta de tareas remotas (DET_Tarea.js)
   if (!d.llave || !DET_llaves_()[d.llave]) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
+  if (d.accion === 'claves') return salida(DET_webClaves_(d));   // 🔑 claves SOL para el motor Apps Script (DET_Motor.js)
   if (!/^\d{11}$/.test(String(d.ruc || ''))) return salida({ ok: false, error: 'RUC no válido' });
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(120000)) return salida({ ok: false, error: 'la hoja está ocupada; reintente' });

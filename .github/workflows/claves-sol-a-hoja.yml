@@ -1,0 +1,66 @@
+# 🔑 Claves SOL → hoja (para el motor ⚙️ Apps Script).
+# Lo lanza la hoja (Detracciones, Declaraciones, Notificaciones…) con su dirección y una LLAVE de un solo uso.
+# Lee el secreto del repositorio SUNAT_CLAVES (una línea por empresa: RUC USUARIO CLAVE) y lo manda a esa hoja
+# por conexión segura. La hoja lo guarda en las propiedades del script (no se ve en la hoja).
+# En este registro NO se imprime nada: ni RUC, ni usuarios, ni claves, ni la dirección de la hoja.
+name: Claves SOL a la hoja
+run-name: Claves SOL a la hoja
+on:
+  workflow_dispatch:
+    inputs:
+      destino:
+        description: "Lo pone la hoja (dirección de su aplicación web). No lo escriba a mano."
+        required: true
+      llave:
+        description: "Lo pone la hoja (llave de un solo uso). No lo escriba a mano."
+        required: true
+permissions:
+  contents: read
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tapar la dirección y la llave de la hoja
+        run: |
+          D=$(jq -r '.inputs.destino // ""' "$GITHUB_EVENT_PATH"); L=$(jq -r '.inputs.llave // ""' "$GITHUB_EVENT_PATH")
+          [ -n "$D" ] && echo "::add-mask::$D"; [ -n "$L" ] && echo "::add-mask::$L"
+          { echo "DESTINO=$D"; echo "LLAVE=$L"; } >> "$GITHUB_ENV"
+      - name: Mandar las claves a la hoja
+        env:
+          SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request
+          txt = os.environ.get("SUNAT_CLAVES", "").strip()
+          if not txt:
+              raise SystemExit("Falta el secreto SUNAT_CLAVES en el repositorio (una línea por empresa: RUC USUARIO CLAVE).")
+          claves = []
+          try:
+              j = json.loads(txt)
+              for ruc, v in j.items():
+                  claves.append({"ruc": str(ruc).strip(), "u": str(v.get("usuario", "")).strip(), "c": str(v.get("clave", ""))})
+          except Exception:
+              for linea in txt.splitlines():
+                  p = linea.strip().split()
+                  if len(p) >= 3 and re.fullmatch(r"\d{11}", p[0]):
+                      claves.append({"ruc": p[0], "u": p[1], "c": " ".join(p[2:])})
+          for x in claves:   # enmascarar antes de cualquier otra cosa
+              for v in (x["u"], x["c"]):
+                  if v:
+                      print(f"::add-mask::{v}", flush=True)
+          claves = [x for x in claves if re.fullmatch(r"\d{11}", x["ruc"]) and x["u"] and x["c"]]
+          cuerpo = json.dumps({"accion": "claves", "llave": os.environ["LLAVE"], "claves": claves}).encode()
+          for i in range(1, 4):
+              try:
+                  req = urllib.request.Request(os.environ["DESTINO"], data=cuerpo, headers={"Content-Type": "application/json"})
+                  r = json.loads(urllib.request.urlopen(req, timeout=120).read().decode())
+                  break
+              except Exception as e:
+                  print(f"intento {i}: {type(e).__name__}"); time.sleep(5 * i)
+          else:
+              raise SystemExit("La hoja no respondió")
+          if not r.get("ok"):
+              raise SystemExit("La hoja respondió: " + str(r.get("error"))[:200])
+          print(f"✅ {r.get('guardadas', 0)} empresa(s) con clave guardada en la hoja")
+          PY
