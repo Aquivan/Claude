@@ -33,13 +33,33 @@ function buscarLiquidaciones_(cfg) {
     if (!m || cfg.grupo.indexOf(m[1]) === -1 || cfg.anios.indexOf(+m[2]) === -1) continue;
     res.push({ ruc: m[1], anio: +m[2], id: f.getId(), actualizado: f.getLastUpdated().getTime() });
   }
-  return res;
+  return KFX_mezclar_(cfg, res);   // ⚡ por empresa y año manda Kontaflux si tiene libro (FuentesKontaflux.js)
 }
 
 /** Lee los documentos SIRE de todas las liquidaciones encontradas. */
 function leerDocumentosSire_(cfg, liquidaciones) {
-  var docs = [];
+  var docs = [], respaldo = {};
   liquidaciones.forEach(function (lq) {
+    if (lq.kf) {   // ⚡ libro de Kontaflux
+      try { docs.push.apply(docs, KFX_documentos_(cfg, lq)); return; }
+      catch (e) {
+        console.warn('Kontaflux ' + lq.ruc + ' ' + lq.anio + ' ' + lq.kf + ': ' + e.message + ' → se usa la Liquidacion IGV antigua');
+        var k = lq.ruc + '|' + lq.anio;
+        if (respaldo[k]) return;
+        respaldo[k] = 1;
+        var it = DriveApp.getFilesByName('Liquidacion IGV ' + lq.ruc + ' - ' + lq.anio);
+        if (!it.hasNext()) return;
+        lq = { ruc: lq.ruc, anio: lq.anio, id: it.next().getId() };
+      }
+    }
+    leerLiquidacionAntigua_(lq, docs);
+  });
+  return docs;
+}
+
+/** Documentos de una hoja antigua «Liquidacion IGV <RUC> - <año>» (descarga SIRE lenta). */
+function leerLiquidacionAntigua_(lq, docs) {
+  {
     var ss = SpreadsheetApp.openById(lq.id);
     // Compras: primero "Compras SIRE completo" (todas las facturas: aceptadas y
     // propuestas, sin duplicar, con su Estado SIRE); luego "Detalle Compras",
@@ -89,8 +109,7 @@ function leerDocumentosSire_(cfg, liquidaciones) {
         docs.push(base);
       }
     });
-  });
-  return docs;
+  }
 }
 
 /**

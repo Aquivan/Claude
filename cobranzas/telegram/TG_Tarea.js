@@ -10,7 +10,8 @@
 var TG_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
-  ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)']
+  ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
+  ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)']
 ];
 
 function TG_tareaSha_(s) {
@@ -30,6 +31,7 @@ function TG_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cobranzas', v: 2,
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
+  if (t === 'fuentes_kf') return TG_tareaFuentesKf_();
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 
@@ -61,6 +63,50 @@ function TG_tareaAvisosBuzon_() {
     solo_no_leidas: cfg.notifNoLeidas !== false, ya_empezo: !!V.mapa.notif,
     usuarios_telegram: us.length, reciben_buzon: conNotif || ('(nadie marcó 📬: van a ' + us.filter(function (u) { return u.rol === 'admin'; }).length + ' administrador(es))'),
     conteo: n, tipos_que_avisa: tipos };
+}
+
+/** ⚡ Compara, por empresa y año, los documentos que salen de Kontaflux con los de la Liquidacion IGV antigua.
+ *  Solo cantidades (empresas por su número en ⚙️ Config, sin RUC: los registros de GitHub son públicos). */
+function TG_tareaFuentesKf_() {
+  var cfg = leerConfig_(ssPrincipal_()), t0 = Date.now();
+  var kf = KFX_libros_(cfg), ant = [];
+  var it = DriveApp.searchFiles("title contains 'Liquidacion IGV ' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+  while (it.hasNext()) {
+    var f = it.next(), m = f.getName().match(/^Liquidacion IGV (\d{11}) - (\d{4})$/);
+    if (m && cfg.grupo.indexOf(m[1]) >= 0 && cfg.anios.indexOf(+m[2]) >= 0) ant.push({ ruc: m[1], anio: +m[2], id: f.getId() });
+  }
+  var grupos = {};
+  kf.forEach(function (l) { (grupos[l.ruc + '|' + l.anio] = grupos[l.ruc + '|' + l.anio] || { kf: [], ant: [] }).kf.push(l); });
+  ant.forEach(function (l) { (grupos[l.ruc + '|' + l.anio] = grupos[l.ruc + '|' + l.anio] || { kf: [], ant: [] }).ant.push(l); });
+  var mapa = function (docs) {
+    var o = {};
+    docs.forEach(function (d) { o[claveDoc_(d.emisorRuc, d.tipo, d.serie, d.numero)] = d; });
+    return o;
+  };
+  var res = [];
+  Object.keys(grupos).sort().forEach(function (k) {
+    var g = grupos[k], ruc = k.split('|')[0], fila = { empresa: cfg.grupo.indexOf(ruc) + 1, anio: +k.split('|')[1], libros_kf: g.kf.length, hoja_antigua: g.ant.length };
+    try {
+      var tk = Date.now(), dk = [];
+      g.kf.forEach(function (l) { dk = dk.concat(KFX_documentos_(cfg, l)); });
+      fila.seg_kf = Math.round((Date.now() - tk) / 1000);
+      var ta = Date.now(), da = [];
+      g.ant.forEach(function (l) { leerLiquidacionAntigua_(l, da); });
+      fila.seg_antigua = Math.round((Date.now() - ta) / 1000);
+      var mk = mapa(dk), ma = mapa(da), comun = 0, soloKf = 0, soloAnt = 0, difTotal = 0, difEstado = 0, porTipoSoloAnt = {};
+      Object.keys(mk).forEach(function (c) {
+        if (!ma[c]) { soloKf++; return; }
+        comun++;
+        if (Math.abs((mk[c].total || 0) - (ma[c].total || 0)) > 0.05) difTotal++;
+        if (mk[c].estadoSire && ma[c].estadoSire && mk[c].estadoSire.slice(0, 2) !== ma[c].estadoSire.slice(0, 2)) difEstado++;
+      });
+      Object.keys(ma).forEach(function (c) { if (!mk[c]) { soloAnt++; var tp = normTipo_(ma[c].tipo) + (ma[c].receptorRuc === ruc ? ' compra' : ' venta'); porTipoSoloAnt[tp] = (porTipoSoloAnt[tp] || 0) + 1; } });
+      fila.docs_kf = dk.length; fila.docs_antigua = da.length; fila.en_ambos = comun; fila.solo_kf = soloKf; fila.solo_antigua = soloAnt;
+      fila.total_distinto = difTotal; fila.estado_sire_distinto = difEstado; fila.solo_antigua_por_tipo = porTipoSoloAnt;
+    } catch (e) { fila.error = String(e.message).slice(0, 160); }
+    res.push(fila);
+  });
+  return { ok: true, fuente: KFX_fuente_(cfg), anios: cfg.anios, empresas: cfg.grupo.length, seg: Math.round((Date.now() - t0) / 1000), comparacion: res };
 }
 
 /** Entrada de la puerta remota (?canal=tarea): revisa la clave y corre la tarea. Responde JSON con

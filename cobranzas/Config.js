@@ -47,6 +47,7 @@ var PARAMETROS_ = [
   [12, 'ID Sheet de Retenciones', '1YpgrLWya8jPIhxurz0wvRuAf4A-Ts6K79NZhkBk6zpw', 'Hoja "Retenciones · Grupo" (comprobantes de retención de SUNAT). Sus retenciones se descuentan solas de cada factura. Vacío = no usar'],
   [13, 'Pedir confirmación al editar datos manuales', 'SI', 'SI = Google pregunta antes de cambiar o borrar una fila ya ingresada en ✍️ Registro manual o 🔁 Reasignar retenciones (agregar filas no pregunta). Hay respaldo automático: menú ♻️'],
   [15, 'ID Sheet de Detracciones', '1p6c0G7KgIFGb4aWqeSMcRY9QNPxyePCwBg9T2wjXTIU', 'Hoja "Detracciones · Grupo" (depósitos de detracciones de SUNAT). Cada depósito se descuenta solo de su factura (con enlace a la constancia PDF). Vacío = no usar'],
+  [16, 'Fuente de compras y ventas', 'KONTAFLUX', 'KONTAFLUX = libros de ⚡ Kontaflux (descarga rápida); si una empresa o año no tiene libro de Kontaflux, usa la hoja antigua «Liquidacion IGV». ANTIGUO = solo las hojas «Liquidacion IGV» (como antes; sirve para deshacer)'],
   [14, 'ID Sheet de padrones SUNAT (respaldo)', '1AfYaSDwdaZfOQFXbUtJKr86e4waM-IT6VZVpQOtcMFE', 'Hoja "Agente Retenedor" (pestañas Ag_Retencion, Buenos_Contribuyentes, Ag_Percepcion). Se usa solo si la descarga directa de SUNAT falla. Los padrones quedan guardados en la pestaña oculta _Padrones SUNAT'],
 ];
 
