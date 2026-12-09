@@ -35,6 +35,7 @@ function onOpen() {
       .addItem('⏰ Encender: cruzar todo cada noche', 'CG_menuAutoSi')
       .addItem('⏸ Apagar el cruce automático', 'CG_menuAutoNo')
       .addItem('🧹 Borrar lo leído de los XML (se vuelve a leer)', 'CG_menuBorrarIndice'))
+    .addItem('🔧 Tareas de mantenimiento…', 'CG_menuTareas')
     .addItem('📖 Ayuda', 'CG_menuAyuda')
     .addToUi();
 }
@@ -160,6 +161,13 @@ function CG_empresas_(soloActivas) {
 }
 
 function CG_menuBuscar() {
+  var nuevas = CG_buscar_(), anio = new Date().getFullYear();
+  CG_ui_().alert('🔍 Empresas y libros', (nuevas ? '➕ ' + nuevas + ' empresa(s) agregada(s).\n\n' : '') +
+    'En 🏢 Empresas se ve qué libros encontró de ' + anio + ' para cada empresa. Desmarque «Activa» en las que no quiera cruzar.', CG_ui_().ButtonSet.OK);
+}
+
+/** Busca empresas y sus libros del año (sin ventanas: lo usan el menú y la puerta de tareas). Devuelve cuántas agregó. */
+function CG_buscar_() {
   CG_preparar_();
   var h = CG_ss_().getSheetByName(CG_.H_EMP), hay = {}, anio = new Date().getFullYear();
   CG_empresas_(false).forEach(function (e) { hay[e.ruc] = e; });
@@ -183,8 +191,7 @@ function CG_menuBuscar() {
       e.fijo.guias ? h.getRange(e.fila, 6).getRichTextValue() : cel(g, '🚚 Guías ' + anio)]]);
   });
   CG_log_('🔍 Buscar empresas y libros', '', nuevas + ' empresa(s) nueva(s)');
-  CG_ui_().alert('🔍 Empresas y libros', (nuevas ? '➕ ' + nuevas + ' empresa(s) agregada(s).\n\n' : '') +
-    'En 🏢 Empresas se ve qué libros encontró de ' + anio + ' para cada empresa. Desmarque «Activa» en las que no quiera cruzar.', CG_ui_().ButtonSet.OK);
+  return nuevas;
 }
 
 /* ================================================================ carpetas del reporte */
