@@ -1,8 +1,9 @@
 """⚡ Kontaflux — PDF del comprobante armado con los datos de SUNAT (JSON + XML). Representa lo que SUNAT tiene registrado;
 el documento legal es el XML.
 
-Formato (09/12/2026, a pedido): como el de Darwin IA, SIN código QR — recuadro negro con RUC, tipo y número, datos del
-cliente en un recuadro, tabla de productos con cuadrícula y TODOS los totales (aunque estén en 0.00). Sin leyendas al pie.
+Formato (09/12/2026, a pedido, con la muestra de Darwin IA): SIN código QR — recuadro negro con R.U.C., código del tipo y
+serie-número; «CLIENTE:» y «N° DE DOC:» a la izquierda, fecha de emisión y moneda a la derecha; tabla con cuadrícula y
+encabezados en mayúsculas; los 10 totales de Darwin (Op. Gravadas … Otros Tributos) aunque estén en 0.00 e «Importe Total».
 Deshacer: variable de entorno CP_PDF_ESTILO=sobrio vuelve al diseño anterior (armar_sobrio, con QR)."""
 import os
 import io
@@ -58,80 +59,112 @@ def armar(d):
     return armar_darwin(d)
 
 
+# Totales en el orden de Darwin IA (siempre los 10, aunque estén en 0.00)
+_ORDEN_DARWIN = [("Op. Gravadas", ("gravad",)), ("Op. Inafecto", ("inafect",)), ("Op. Exonerado", ("exoner",)),
+                 ("Op. Gratuita", ("gratuit",)), ("Anticipos", ("anticip",)), ("Descuentos", ("descuent",)), ("ISC", ("isc",)),
+                 ("IGV", ("igv",)), ("Otros Cargos", ("otros cargos",)), ("Otros Tributos", ("otros tributos", "otros"))]
+
+
+def _totales_darwin(totales):
+    vistos, out = set(), []
+    for nombre, claves in _ORDEN_DARWIN:
+        v = 0
+        for k, val in totales or []:
+            kl = str(k).lower()
+            if k not in vistos and any(c == kl or c in kl for c in claves):
+                if nombre == "Otros Tributos" and "cargos" in kl:
+                    continue
+                v, _ = (val or 0), vistos.add(k)
+                break
+        out.append((nombre + ":", v))
+    nograv = next((val for k, val in totales or [] if str(k).lower() == "no gravadas"), None)
+    if nograv:   # sin JSON (solo SIRE): lo no gravado va como inafecto
+        out[1] = ("Op. Inafecto:", nograv)
+    return out
+
+
 def armar_darwin(d):
-    """Formato como el de Darwin IA: sencillo, en blanco y negro, SIN código QR."""
-    negro, gris = colors.black, colors.grey
-    p = ParagraphStyle("dp", fontName="Helvetica", fontSize=8, leading=10)
-    pb = ParagraphStyle("dpb", parent=p, fontName="Helvetica-Bold", fontSize=10, leading=12)
-    pc = ParagraphStyle("dpc", parent=p, alignment=1)
+    """Formato de Darwin IA (muestra del usuario, 09/12/2026): blanco y negro, SIN código QR ni leyendas."""
+    negro = colors.black
+    p = ParagraphStyle("dp", fontName="Helvetica", fontSize=7.5, leading=9.2)
+    pn = ParagraphStyle("dpn", parent=p, fontName="Helvetica-Bold")
+    pe = ParagraphStyle("dpe", parent=p, fontName="Helvetica-Bold", fontSize=11.5, leading=14)
+    pd = ParagraphStyle("dpd", parent=p, fontSize=6.3, leading=8)
+    pc = ParagraphStyle("dpc", parent=p, alignment=1, fontName="Helvetica-Bold", fontSize=10, leading=13)
+    pc2 = ParagraphStyle("dpc2", parent=pc, fontSize=12.5, leading=15)
+    ph = ParagraphStyle("dph", parent=p, alignment=1, fontName="Helvetica-Bold", fontSize=6.5, leading=8)
+    pt = ParagraphStyle("dpt", parent=p, fontSize=7.2, leading=8.6)
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
+
+    def numero_pagina(canv, doc_):
+        canv.saveState()
+        canv.setFont("Helvetica", 7)
+        canv.drawRightString(A4[0] - 14 * mm, 14 * mm, str(doc_.page))
+        canv.restoreState()
+
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm, bottomMargin=20 * mm,
                             title=f"{d.get('serie')}-{d.get('numero')}", author=str(d.get("emisor") or "")[:60],
                             subject=NOMBRE_TIPO.get(d.get("tipo"), "Comprobante"))
-    # ── encabezado: emisor (izq.) · recuadro con RUC, tipo y número (der.)
-    emisor = [Paragraph(_e(d.get("emisor")), pb)]
-    if d.get("comercial") and d["comercial"] != d.get("emisor"):
-        emisor.append(Paragraph(_e(d["comercial"]), p))
+    # ── encabezado: emisor (izq.) · recuadro con R.U.C., código del tipo y serie-número (der.)
+    emisor = [Paragraph(_e(d.get("emisor")), pe)]
     if d.get("emisor_dir"):
-        emisor.append(Paragraph(_e(d["emisor_dir"]), p))
-    caja = Table([[Paragraph(f"<b>R.U.C. {_e(d.get('emisor_ruc'))}</b>", pc)],
-                  [Paragraph(f"<b>{_e(NOMBRE_TIPO.get(d.get('tipo'), 'COMPROBANTE ' + str(d.get('tipo'))))}</b>", pc)],
-                  [Paragraph(f"<b>{_e(d.get('serie'))} - {_e(d.get('numero'))}</b>", pc)]], colWidths=[62 * mm])
-    caja.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1, negro), ("TOPPADDING", (0, 0), (-1, -1), 4)]))
-    cab = Table([[emisor, caja]], colWidths=[ANCHO - 64 * mm, 64 * mm])
-    cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0), ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
-    # ── cliente y datos del documento, en un recuadro
-    tdoc = {"6": "RUC", "1": "DNI", "4": "C.E.", "7": "Pasaporte"}.get(str(d.get("cli_tipodoc")), "Doc.")
-    der2 = f"<b>Moneda:</b> {_e(d.get('moneda'))}" + (f" · <b>Vence:</b> {_e(dmy(d.get('vence')))}" if d.get("vence") else "")
-    filas = [[Paragraph(f"<b>Cliente:</b> {_e(d.get('cliente'))}", p), Paragraph(f"<b>Fecha de emisión:</b> {_e(dmy(d.get('fecha')))}", p)],
-             [Paragraph(f"<b>{tdoc}:</b> {_e(d.get('cli_doc'))}", p), Paragraph(der2, p)]]
+        emisor.append(Paragraph(_e(d["emisor_dir"]), pd))
+    caja = Table([[Paragraph(f"R.U.C. {_e(d.get('emisor_ruc'))}", pc)], [Paragraph(_e(d.get("tipo")), pc2)],
+                  [Paragraph(f"{_e(d.get('serie'))} - {_e(d.get('numero'))}", pc)]], colWidths=[72 * mm])
+    caja.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.9, negro), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                              ("TOPPADDING", (0, 0), (-1, 0), 6), ("BOTTOMPADDING", (0, -1), (-1, -1), 7)]))
+    cab = Table([[emisor, caja]], colWidths=[ANCHO - 74 * mm, 74 * mm])
+    cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    # ── cliente (izq.) · fecha y moneda (der.), sin recuadro
+    izq = [Paragraph("CLIENTE:", pn), Paragraph(_e(d.get("cliente")), p), Paragraph(f"N° DE DOC: {_e(d.get('cli_doc'))}", p)]
+    der = [Paragraph(f"Fecha de emisión: {_e(dmy(d.get('fecha')))}", p), Paragraph(f"Moneda: {_e(d.get('moneda'))}", p)]
+    if d.get("vence"):
+        der.append(Paragraph(f"Fecha de vencimiento: {_e(dmy(d['vence']))}", p))
     if d.get("forma"):
-        filas.append([Paragraph(f"<b>Forma de pago:</b> {_e(d['forma'])}", p), ""])
+        der.append(Paragraph(f"Forma de pago: {_e(d['forma'])}", p))
     if d.get("motivo"):
-        filas.append([Paragraph(f"<b>Motivo de la nota:</b> {_e(d['motivo'])}", p), ""])
+        izq.append(Paragraph(f"Motivo: {_e(d['motivo'])}", p))
     if d.get("referencia"):
-        filas.append([Paragraph(f"<b>Documento relacionado:</b> {_e(d['referencia'])}", p), ""])
-    cli = Table(filas, colWidths=[ANCHO - 64 * mm, 64 * mm])
-    cli.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, gris), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    # ── productos (cuadrícula)
-    tab = [["Cant.", "U.M.", "Código", "Descripción", "V. unit.", "P. unit.", "Valor venta"]]
+        izq.append(Paragraph(f"Documento relacionado: {_e(d['referencia'])}", p))
+    cli = Table([[izq, der]], colWidths=[ANCHO - 74 * mm, 74 * mm])
+    cli.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    # ── productos (cuadrícula, encabezados en mayúsculas)
+    tab = [[Paragraph(x, ph) for x in ("CANTIDAD", "U.M.", "CÓDIGO", "DESCRIPCIÓN", "VALOR UNIT.", "PRECIO UNIT.", "VALOR V.")]]
     for it in d.get("items") or []:
-        tab.append([_q(it.get("cant")), Paragraph(_e(it.get("um")), p), Paragraph(_e(it.get("cod")), p), Paragraph(_e(it.get("desc")), p),
-                    _m(it.get("vu")), _m(it.get("pu")), _m(it.get("valor"))])
-    det = Table(tab, colWidths=[14 * mm, 18 * mm, 18 * mm, 72 * mm, 20 * mm, 20 * mm, 20 * mm], repeatRows=1)
-    det.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.5), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.5),
-                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EAF6")), ("GRID", (0, 0), (-1, -1), 0.3, gris),
-                             ("ALIGN", (4, 1), (-1, -1), "RIGHT"), ("ALIGN", (0, 1), (0, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    # ── pie: son / detracción / cuotas / observaciones (izq.) · TODOS los totales, aunque estén en 0.00 (der.)
-    izq = []
-    if d.get("son"):
-        izq.append(Paragraph(f"<b>SON:</b> {_e(d['son'])}", p))
+        tab.append([_q(it.get("cant")), Paragraph(_e(it.get("um")), ParagraphStyle("dum", parent=pt, alignment=1)), Paragraph(_e(it.get("cod")), pt),
+                    Paragraph(_e(it.get("desc")), pt), _m(it.get("vu")), _m(it.get("pu")), _m(it.get("valor"))])
+    det = Table(tab, colWidths=[16 * mm, 19 * mm, 17 * mm, 64 * mm, 22 * mm, 22 * mm, 22 * mm], repeatRows=1)
+    det.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.2), ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#555555")),
+                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F2F2F2")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                             ("ALIGN", (0, 1), (0, -1), "CENTER"), ("ALIGN", (4, 1), (-1, -1), "RIGHT"),
+                             ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+    # ── totales (der.): los 10 de siempre, aunque estén en 0.00, e «Importe Total»
+    tot = [[k, _m(v)] for k, v in _totales_darwin(d.get("totales"))] + [["", ""], ["Importe Total:", _m(d.get("total"))]]
+    tt = Table(tot, colWidths=[40 * mm, 24 * mm])
+    tt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.5), ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 7.8),
+                            ("ALIGN", (0, 0), (-1, -1), "RIGHT"), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.6),
+                            ("RIGHTPADDING", (-1, 0), (-1, -1), 0)]))
+    # ── lo que Darwin no tiene pero conviene ver (solo si existe): detracción, cuotas, observaciones
+    extra = []
     det_ = d.get("det")
     if det_ and (det_.get("pct") or det_.get("monto")):
         partes = [f"Bien/servicio {_e(det_.get('cod'))} {_e(det_.get('bien'))}".strip() if det_.get("cod") else "",
                   f"{det_['pct']:g} %" if det_.get("pct") is not None else "",
                   f"S/ {_m(det_.get('monto'))}" if det_.get("monto") is not None else "",
                   f"Cta. Banco de la Nación {_e(det_.get('cuenta'))}" if det_.get("cuenta") else ""]
-        izq += [Spacer(1, 2 * mm), Paragraph("<b>Operación sujeta a detracción</b><br/>" + " · ".join(x for x in partes if x), p)]
+        extra.append(Paragraph("<b>Operación sujeta a detracción:</b> " + " · ".join(x for x in partes if x), p))
     if d.get("cuotas"):
         cu = [["Cuota", "Vence", "Monto"]] + [[c["n"], dmy(c.get("fecha")), _m(c.get("monto"))] for c in d["cuotas"]]
-        tc = Table(cu, colWidths=[22 * mm, 22 * mm, 22 * mm])
+        tc = Table(cu, colWidths=[20 * mm, 22 * mm, 22 * mm])
         tc.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7),
-                                ("GRID", (0, 0), (-1, -1), 0.3, gris), ("ALIGN", (2, 0), (2, -1), "RIGHT")]))
-        izq += [Spacer(1, 2 * mm), tc]
+                                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#555555")), ("ALIGN", (2, 0), (2, -1), "RIGHT")]))
+        extra += [Spacer(1, 2 * mm), tc]
     if d.get("nota"):
-        izq += [Spacer(1, 2 * mm), Paragraph(f"<b>Observaciones:</b> {_e(d['nota'])}", p)]
-    tot = [[k, _m(v or 0)] for k, v in d.get("totales") or []] + [[f"IMPORTE TOTAL {_e(d.get('moneda') or '')}", _m(d.get("total"))]]
-    tt = Table(tot, colWidths=[42 * mm, 26 * mm])
-    tt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8), ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9),
-                            ("TOPPADDING", (0, 0), (-1, -2), 0.5), ("BOTTOMPADDING", (0, 0), (-1, -2), 0.5),
-                            ("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEABOVE", (0, -1), (-1, -1), 0.8, negro)]))
-    pie = Table([[izq or "", tt]], colWidths=[ANCHO - 70 * mm, 70 * mm])
-    pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0), ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
-    h = [cab, Spacer(1, 4 * mm), cli, Spacer(1, 4 * mm), det, Spacer(1, 4 * mm), pie]
-    if d.get("hash"):
-        h += [Spacer(1, 4 * mm), Paragraph(f"<i>Valor resumen: {_e(d['hash'])}</i>", ParagraphStyle("dl", parent=p, fontSize=7, textColor=gris))]
-    doc.build(h)
+        extra += [Spacer(1, 2 * mm), Paragraph(f"<b>Observaciones:</b> {_e(d['nota'])}", p)]
+    pie = Table([[extra or "", tt]], colWidths=[ANCHO - 66 * mm, 66 * mm])
+    pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    doc.build([cab, Spacer(1, 8 * mm), cli, Spacer(1, 5 * mm), det, Spacer(1, 4 * mm), pie],
+              onFirstPage=numero_pagina, onLaterPages=numero_pagina)
     return buf.getvalue()
 
 
