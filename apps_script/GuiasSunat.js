@@ -48,7 +48,7 @@ function GRE_cfg_() {
   try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty('GRE_CFG') || '{}'); } catch (e) {}
   return { motor: c.motor || 'github', dias: Number(c.dias) || 15, paralelo: Number(c.paralelo) || 20, auto: !!c.auto, hora: c.hora == null ? 6 : Number(c.hora),
     verificar: !!c.verificar, verificarMeses: Number(c.verificarMeses) || 3, workflow: c.workflow || 'gre-descarga.yml',
-    reporteGithub: c.reporteGithub !== false };   // 📊 reporte armado por GitHub (alternativa; apagado = la hoja lee los XML como siempre)
+    reporteGithub: c.reporteGithub !== false, repaso: c.repaso !== false };   // 📊 reporte armado por GitHub (alternativa; apagado = la hoja lee los XML como siempre)
 }
 
 function GRE_guardarCfg_(c) { PropertiesService.getScriptProperties().setProperty('GRE_CFG', JSON.stringify(c)); }
@@ -166,9 +166,12 @@ function GRE_menuConfigurar() {
     'no = esta hoja abre cada XML desde Drive (como antes). Si GitHub no manda algo, la hoja lo arma igual.', c.reporteGithub ? 'sí' : 'no');
   if (rg === null) return;
   c.reporteGithub = !/^n/i.test(String(rg).trim());
+  var rp = GRE_pedir_('🔁 Repaso semanal', 'sí = una vez por semana (con la descarga diaria) vuelve a bajar el mes anterior y el actual completos, para que no quede ninguna guía sin bajar · no = solo los últimos días', c.repaso ? 'sí' : 'no');
+  if (rp === null) return;
+  c.repaso = !/^n/i.test(String(rp).trim());
   GRE_guardarCfg_(c);
   ui.alert('Configuración guardada', 'Motor: ' + (c.motor === 'gs' ? 'esta hoja (Apps Script)' : 'GitHub') + '\nDías hacia atrás: ' + c.dias + '\nA la vez: ' + c.paralelo +
-    '\nVerificación de anuladas: ' + c.verificarMeses + ' meses\nReporte armado por GitHub: ' + (c.reporteGithub ? 'sí' : 'no') + '\nDescarga diaria: ' + (c.auto ? 'ENCENDIDA (' + c.hora + ':00)' : 'apagada') +
+    '\nVerificación de anuladas: ' + c.verificarMeses + ' meses\nReporte armado por GitHub: ' + (c.reporteGithub ? 'sí' : 'no') + '\nRepaso semanal (mes anterior y actual completos): ' + (c.repaso ? 'sí' : 'no') + '\nDescarga diaria: ' + (c.auto ? 'ENCENDIDA (' + c.hora + ':00)' : 'apagada') +
     '\nVerificación semanal: ' + (c.verificar ? 'ENCENDIDA (lunes)' : 'apagada'), ui.ButtonSet.OK);
 }
 
@@ -226,6 +229,7 @@ function GRE_menuAyuda() {
     'directo y sin navegador, a Drive: «' + GRE_RAIZ_ + '» / empresa / año / mes / tipo.\n\n' +
     '• Reporte por empresa y año («📊 Guías …»): 📋 Panel, 🏛 SUNAT (igual al Excel de SUNAT), 🚚 Remitente y 🚛 Transportista (todos los datos del XML, emitidas y recibidas juntas, con enlaces Ver XML / Ver PDF) y ✔ Control (cada guía: XML y PDF ✅, 📕 SUNAT no tiene XML, ⏳ pendiente, 🚫 Baja).\n' +
     '• Nada se queda sin bajar: la lista de SUNAT es el universo; lo que falla se reintenta y queda ⏳ hasta la siguiente vuelta.\n' +
+    '• Días con más de 100 guías: SUNAT entrega máximo 100 por pedido; los números que faltan se piden uno por uno. 🔁 Repaso semanal: una vez por semana se baja de nuevo el mes anterior y el actual completos (⚙️ Configuración lo apaga).\n' +
     '• SUNAT permite máximo 30 días por consulta: cada mes se pide en dos partes.\n' +
     '• Descarga diaria (encender/apagar): los últimos N días (15 por defecto) + lo que faltó.\n' +
     '• Verificación de anuladas (botón o semanal): vuelve a leer la lista de los últimos meses sin bajar archivos y marca las que pasaron a Baja.\n' +
@@ -274,6 +278,17 @@ function GRE_diario() {
   var c = GRE_cfg_();
   if (!c.auto) return;
   GRE_arrancar_({ modo: 'dias', dias: c.dias, ruc: 'todas' }, false);
+  // 🔁 Repaso semanal (10/12/2026): una vez por semana se vuelve a pedir el mes anterior y el actual COMPLETOS, para que
+  // ninguna guía quede sin bajar (días con más de 100, guías emitidas tarde, una corrida que falló). Lo ya bajado no se repite.
+  // Se apaga en ⚙️ Configuración (repaso semanal = no). Si falla, la descarga diaria sigue igual.
+  try {
+    var pr = PropertiesService.getScriptProperties(), ult = Number(pr.getProperty('GRE_REPASO') || 0);
+    if (c.repaso && Date.now() - ult > 6.5 * 864e5) {
+      var hoy = new Date(), mes = function (d) { return Utilities.formatDate(d, 'America/Lima', 'yyyyMM'); };
+      GRE_arrancar_({ modo: 'mes', desde: mes(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), hasta: mes(hoy), ruc: 'todas' }, false);
+      pr.setProperty('GRE_REPASO', String(Date.now()));
+    }
+  } catch (e) { console.warn('Repaso semanal de guías: ' + e.message); }
 }
 
 function GRE_verificarSemanal() {
