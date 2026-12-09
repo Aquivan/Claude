@@ -173,22 +173,28 @@ def armar_darwin(d):
                               ("BOTTOMPADDING", (0, 1), (-1, 1), 2)]))
     cab = Table([[emisor, caja]], colWidths=[ANCHO - 74 * mm, 74 * mm])
     cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-    # ── cliente (izq.) · fecha y moneda (der.), sin recuadro
-    izq = [Paragraph("CLIENTE:", pn), Paragraph(_e(d.get("cliente")), p), Paragraph(f"N° DE DOC: {_e(d.get('cli_doc'))}", p)]
+    # ── cliente y datos del documento: recuadro con líneas, etiqueta en negrita y su dato al lado (izq. cliente · der. documento)
+    tdoc = {"6": "RUC", "1": "DNI", "4": "C.E.", "7": "Pasaporte"}.get(str(d.get("cli_tipodoc")), "N° de doc.")
     mon = str(d.get("moneda") or "").upper()
     forma = d.get("forma") or ("Crédito" if d.get("cuotas") else "")
-    der = [Paragraph(f"Fecha de emisión: {_e(dmy(d.get('fecha')))}", p)]
+    c = lambda et, v: Paragraph(f"<b>{et}:</b> {_e(v)}", p)  # noqa: E731
+    izq = [c("Cliente", d.get("cliente")), c(tdoc, d.get("cli_doc"))]
+    der = [c("Fecha de emisión", dmy(d.get("fecha"))), c("Moneda", MONEDAS.get(mon, mon) + (f" ({mon})" if mon in MONEDAS else ""))]
     if d.get("vence") and d.get("vence") != d.get("fecha"):
-        der.append(Paragraph(f"Fecha de vencimiento: {_e(dmy(d['vence']))}", p))
-    if forma:
-        der.append(Paragraph(f"Forma de pago: {_e(forma)}", p))
-    der.append(Paragraph(f"Moneda: {_e(MONEDAS.get(mon, mon))}" + (f" ({_e(mon)})" if mon in MONEDAS else ""), p))
+        der.insert(1, c("Fecha de vencimiento", dmy(d["vence"])))
+    if forma:   # va a la izquierda, bajo el documento del cliente: así las dos columnas quedan parejas
+        izq.append(c("Forma de pago", forma))
     if d.get("motivo"):
-        izq.append(Paragraph(f"Motivo: {_e(d['motivo'])}", p))
+        izq.append(c("Motivo de la nota", d["motivo"]))
     if d.get("referencia"):
-        izq.append(Paragraph(f"Documento relacionado: {_e(d['referencia'])}", p))
-    cli = Table([[izq, der]], colWidths=[ANCHO - 74 * mm, 74 * mm])
-    cli.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        izq.append(c("Documento relacionado", d["referencia"]))
+    n = max(len(izq), len(der))
+    izq += [""] * (n - len(izq))
+    der += [""] * (n - len(der))
+    cli = Table([[x, y] for x, y in zip(izq, der)], colWidths=[ANCHO - 74 * mm, 74 * mm])
+    cli.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#555555")), ("LINEBEFORE", (1, 0), (1, -1), 0.4, colors.HexColor("#999999")),
+                             ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#CCCCCC")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                             ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5), ("LEFTPADDING", (0, 0), (-1, -1), 5)]))
     # ── productos (cuadrícula, encabezados en mayúsculas)
     tab = [[Paragraph(x, ph) for x in ("CANTIDAD", "U.M.", "CÓDIGO", "DESCRIPCIÓN", "VALOR UNIT.", "PRECIO UNIT.", "VALOR V.")]]
     for it in d.get("items") or []:
@@ -227,7 +233,7 @@ def armar_darwin(d):
     pie = Table([[extra or "", tt]], colWidths=[ANCHO - 66 * mm, 66 * mm])
     pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (0, 0), 8 * mm),
                              ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
-    doc.build([cab, Spacer(1, 8 * mm), cli, Spacer(1, 5 * mm), det, Spacer(1, 4 * mm), pie],
+    doc.build([cab, Spacer(1, 5 * mm), cli, Spacer(1, 5 * mm), det, Spacer(1, 4 * mm), pie],
               onFirstPage=numero_pagina, onLaterPages=numero_pagina)
     return buf.getvalue()
 
