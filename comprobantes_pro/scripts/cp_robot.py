@@ -335,7 +335,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
             return ("ya" if ya else "ok"), res, nuevo_xml, nuevo_json
         except Exception as e:  # noqa: BLE001
             r["obs"].append("error: " + type(e).__name__)
-            return "error", res
+            return "error", res, (str(e)[:90] if isinstance(e, S.SunatError) else type(e).__name__)   # solo el motivo, sin datos
 
     par = max(1, min(int(E.get("PARALELO") or 24), 32))
     with ThreadPoolExecutor(par) as ex:
@@ -347,6 +347,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
             st["no_electronico"] += 1
         elif estado == "error":
             st["errores"] += 1
+            st.setdefault("motivo", re.sub(r"\d{11}", "#", x[2] if len(x) > 2 else ""))
         else:
             st["ya"] += estado == "ya"
             st["xml"] += bool(x[2]) if len(x) > 2 else 0
@@ -355,7 +356,8 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
             st["sin_xml"] += "SUNAT no tiene el XML" in r["obs"]
             st["sin_json"] += "SUNAT no tiene los datos (JSON)" in r["obs"]
     log(f"  ⬇ archivos {nom} {periodo}: XML nuevos {st['xml']} · JSON nuevos {st['json']} · PDF armados {st['pdf']} · ya estaban {st['ya']} · "
-        f"sin XML {st['sin_xml']} · no electrónicos {st['no_electronico']} · errores {st['errores']} · {time.time() - t0:.0f}s")
+        f"sin XML {st['sin_xml']} · no electrónicos {st['no_electronico']} · errores {st['errores']}"
+        + (f" (motivo: {st['motivo']})" if st.get("motivo") else "") + f" · {time.time() - t0:.0f}s")
 
     # validez (Consulta Integrada) y SSCO
     if op.get("validar", True) and sun.validez_cred:

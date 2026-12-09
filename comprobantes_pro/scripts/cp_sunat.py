@@ -298,9 +298,11 @@ class Sunat:
         for i in range(1, intentos + 1):
             try:
                 r = self.s.get(url, timeout=60, headers={"Authorization": "Bearer " + self.tk_cpe()})
-            except requests.RequestException:
+            except requests.RequestException as e:
+                self.ult_cpe = f"red ({type(e).__name__})"
                 time.sleep(2 * i)
                 continue
+            self.ult_cpe = f"HTTP {r.status_code}"   # para decir por qué no respondió (solo el código, sin datos)
             if r.status_code == 401:
                 with self._lock:
                     self._tk.pop("cpe", None)
@@ -315,7 +317,7 @@ class Sunat:
         """→ bytes del XML del comprobante (sin la constancia R-), None si SUNAT no lo tiene, o lanza si no respondió."""
         r = self._cget(f"{CPE}/consultaxml/{emisor}-{tipo}-{serie}-{numero}")
         if r is None:
-            raise SunatError("sin respuesta")
+            raise SunatError("sin respuesta de controlcpe: " + str(getattr(self, "ult_cpe", "?")))
         if r.status_code != 200 or not r.content:
             return None
         try:
@@ -336,7 +338,7 @@ class Sunat:
         for p in palabras:
             r = self._cget(f"{CPE}/comprobantes/{p}/{emisor}-{serie}-{numero}")
             if r is None:
-                raise SunatError("sin respuesta")
+                raise SunatError("sin respuesta de controlcpe: " + str(getattr(self, "ult_cpe", "?")))
             if r.status_code == 200:
                 try:
                     d = r.json()
