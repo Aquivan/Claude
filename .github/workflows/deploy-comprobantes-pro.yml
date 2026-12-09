@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       accion:
-        description: "crear-proyecto (una vez), comparar o subir"
+        description: "crear-proyecto (una vez), comparar, subir o ejecutar (tarea remota)"
         required: true
         default: "comparar"
         type: choice
@@ -26,6 +26,15 @@ on:
           - comparar
           - subir
           - crear-proyecto
+          - ejecutar
+      tarea:
+        description: "Tarea remota (solo con accion=ejecutar). Ej.: ping, liq_armar"
+        required: false
+        default: "ping"
+      anio:
+        description: "Año para la tarea (ej.: 2026), si aplica"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -98,9 +107,13 @@ jobs:
 
       # La dirección de la aplicación web y el ID de la hoja se ponen al subir (no quedan en el repositorio).
       - name: Subir y publicar la aplicación web
-        if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion != 'comparar')
+        if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion == 'subir' || inputs.accion == 'crear-proyecto')
         run: |
           HOJA=$(python3 -c "import json;print((json.load(open('.clasp.json')).get('parentId') or [''])[0])")
+          # Clave de tareas remotas DERIVADA de la credencial de clasp (nunca sale del workflow). En el
+          # repositorio público queda SOLO su huella SHA-256 (irreversible). Así no hace falta ningún secret nuevo.
+          CLAVE=$(python3 -c "import hashlib,os;d=open(os.path.expanduser('~/.clasprc.json'),'rb').read();print(hashlib.sha256(b'kf-tareas-v1|'+d).hexdigest())")
+          SHA=$(CLAVE="$CLAVE" python3 -c "import hashlib,os;print(hashlib.sha256(os.environ['CLAVE'].encode()).hexdigest())")
           ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
           import json,sys
           t=sys.stdin.read()
@@ -108,7 +121,7 @@ jobs:
           except Exception: d=[]
           b=[x for x in d if (x.get('description') or '').startswith(('Comprobantes Pro', 'Kontaflux'))]
           print(b[0]['deploymentId'] if b else '')")
-          escribir() { printf "/**\n * ⚡ Kontaflux — ID de la aplicación web y de la hoja.\n * Este archivo lo REESCRIBE el workflow «Desplegar Kontaflux (hoja)» en cada despliegue; en el repositorio queda vacío.\n */\nvar CP_DEPLOYMENT_ID_ = '%s';\nvar CP_HOJA_ID_ = '%s';\n" "$1" "$HOJA" > CP_Despliegue.js; }
+          escribir() { printf "/**\n * ⚡ Kontaflux — ID de la aplicación web y de la hoja.\n * Este archivo lo REESCRIBE el workflow «Desplegar Kontaflux (hoja)» en cada despliegue; en el repositorio queda vacío.\n */\nvar CP_DEPLOYMENT_ID_ = '%s';\nvar CP_HOJA_ID_ = '%s';\nvar CP_TAREA_SHA_ = '%s';\n" "$1" "$HOJA" "$SHA" > CP_Despliegue.js; }
           [ -n "$ID" ] && echo "::add-mask::$ID"
           escribir "$ID"
           clasp push --force
@@ -125,6 +138,30 @@ jobs:
           N=$(clasp --json list-versions 2>/dev/null | grep -c '"versionNumber"' || true)
           echo "Versiones: $N de 200"
           if [ "${N:-0}" -ge 180 ]; then echo "::warning::El proyecto tiene $N versiones (Google permite 200)."; fi
+
+      - name: Ejecutar una tarea remota
+        if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && github.event_name == 'workflow_dispatch' && inputs.accion == 'ejecutar'
+        env:
+          TAREA: ${{ inputs.tarea }}
+          ANIO: ${{ inputs.anio }}
+        run: |
+          CLAVE=$(python3 -c "import hashlib,os;d=open(os.path.expanduser('~/.clasprc.json'),'rb').read();print(hashlib.sha256(b'kf-tareas-v1|'+d).hexdigest())")
+          DID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith(('Comprobantes Pro', 'Kontaflux'))]
+          print(b[0]['deploymentId'] if b else '')")
+          [ -n "$DID" ] || { echo "::error::No se halló la aplicación web publicada"; exit 1; }
+          echo "::add-mask::$DID"
+          URL="https://script.google.com/macros/s/$DID/exec"
+          BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'accion':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or ''}))")
+          echo "Ejecutando tarea '${TAREA:-ping}' (año '${ANIO}')…"
+          # Apps Script responde con un 302 al endpoint de resultado: hay que seguirlo como GET (sin --post302).
+          OUT=$(curl -sS -L -m 360 -H 'Content-Type: application/json' --data-binary "$BODY" "$URL")
+          echo "Respuesta (primeros 300): ${OUT:0:300}"
+          echo "$OUT" | python3 -c "import json,sys; t=sys.stdin.read(); o=(json.loads(t) if t.strip().startswith('{') else None); print('RESULTADO:', (json.dumps(o.get('res') or o, ensure_ascii=False) if o else 'NO-JSON (revisa URL/acceso)')); sys.exit(0 if (o and o.get('ok')) else 1)"
 
       - name: Limpiar credenciales
         if: always()

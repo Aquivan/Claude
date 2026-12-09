@@ -49,6 +49,7 @@ function doPost(e) {
   var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
+  if (d.accion === 'tarea') return salida(CP_tareaWeb_(d));   // puerta de tareas remotas (clave persistente, no llave de un solo uso)
   var pedido = CP_llaves_()[d.llave];
   if (!d.llave || !pedido) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
   var ruc = String(d.ruc || '');
@@ -94,6 +95,33 @@ function doPost(e) {
     console.error(x);
     return salida({ ok: false, error: String(x && x.message || x).slice(0, 300) });
   }
+}
+
+/* ============================================================ puerta de tareas remotas
+ * Permite ejecutar tareas de MANTENIMIENTO (no SUNAT, no borrar, no mover) desde fuera, sin la hoja
+ * abierta. Se cierra con una clave persistente: el repositorio público guarda SOLO su huella SHA-256
+ * (CP_TAREA_SHA_, la escribe el workflow desde el secret CP_TAREA_CLAVE); la clave en sí nunca va al repo.
+ * Solo corre tareas de una lista fija (whitelist). */
+function CP_sha256hex_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); }).join('');
+}
+
+function CP_tareaAuth_(clave) {
+  if (typeof CP_TAREA_SHA_ === 'undefined' || !CP_TAREA_SHA_) return false;   // puerta cerrada si no hay huella
+  if (!clave) return false;
+  return CP_sha256hex_(clave) === String(CP_TAREA_SHA_);
+}
+
+/** Ejecuta una tarea de la lista fija. Devuelve {ok, ...}. */
+function CP_tareaWeb_(d) {
+  if (!CP_tareaAuth_(d.clave)) return { ok: false, error: 'no autorizado' };
+  var t = String(d.tarea || '');
+  try {
+    if (t === 'ping') return { ok: true, pong: true, hoja: (typeof CP_HOJA_ID_ !== 'undefined' ? CP_HOJA_ID_ : ''), v: 1 };
+    if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea remota', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
+    return { ok: false, error: 'tarea desconocida: ' + t };
+  } catch (x) { return { ok: false, error: String(x && x.message || x).slice(0, 300) }; }
 }
 
 function CP_resumenTxt_(s) {

@@ -443,6 +443,16 @@ function CP_liqColaDrive_(anio) {
   return cola;
 }
 
+/** Igual que el menú pero SIN interfaz: lo usa la puerta de tareas remotas (CP_Web 'tarea').
+ *  No usa SpreadsheetApp.getUi() ni la hoja activa; escribe en los libros de liquidación por su id. */
+function CP_liqArmarHeadless(anio) {
+  anio = String(anio || '').replace(/\D/g, '');
+  if (anio.length !== 4) throw new Error('año inválido');
+  CP_guardarJson_('CP_LIQ_COLA', CP_liqColaDrive_(anio));
+  CP_liqTrabajar();
+  return { anio: anio, pendientes: CP_json_('CP_LIQ_COLA', []).length };
+}
+
 function CP_menuLiqArmar() {
   var ui = SpreadsheetApp.getUi(), anio = CP_anioPanel_();
   if (ui.alert('🧮 Armar liquidaciones ' + anio, 'Se arma la liquidación de IGV ' + anio + ' de cada empresa con los meses ya descargados (sin volver a SUNAT). ' +
