@@ -10,7 +10,9 @@
 var NOT_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
-  ['descargar', '⬇ Revisar ahora lo nuevo del Buzón SUNAT (todas las empresas)']
+  ['descargar', '⬇ Revisar ahora lo nuevo del Buzón SUNAT (todas las empresas)'],
+  ['diario_ver', '⏰ Ver a qué horas se actualiza sola la hoja (solo mira)'],
+  ['diario_activar', '⏰ Activar las 3 revisiones diarias (8, 13 y 17 h; rehace los horarios)']
 ];
 
 function NOT_tareaSha_(s) {
@@ -30,7 +32,19 @@ function NOT_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'notificaciones', v: 2,
     puerta: (typeof NOT_TAREA_SHA_ !== 'undefined' && NOT_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'descargar') { var cfg = NOT_leerConfig_(); NOT_despachar_(cfg, 'todas', cfg.bajarPdf, '', true); return { ok: true, res: 'Pedido enviado a GitHub (solo lo nuevo' + (cfg.bajarPdf ? ', con PDF' : '') + ')' }; }
+  if (t === 'diario_ver') return { ok: true, res: NOT_tareaHorarios_() };
+  if (t === 'diario_activar') {
+    NOT_desactivarDiario(true);
+    [8, 13, 17].forEach(function (h) { ScriptApp.newTrigger('NOT_actualizacionAutomatica').timeBased().everyDays(1).atHour(h).create(); });
+    return { ok: true, res: NOT_tareaHorarios_() };
+  }
   return { ok: false, error: 'tarea desconocida: ' + t };
+}
+
+/** Texto con los horarios diarios que tiene la hoja (disparadores de NOT_actualizacionAutomatica). */
+function NOT_tareaHorarios_() {
+  var n = ScriptApp.getProjectTriggers().filter(function (x) { return x.getHandlerFunction() === 'NOT_actualizacionAutomatica'; }).length;
+  return n ? n + ' revisión(es) diaria(s) activa(s)' + (n === 3 ? ' (8, 13 y 17 h)' : ' — use «Activar las 3 revisiones diarias» para tener las tres') : 'la actualización diaria está apagada';
 }
 
 /** Entrada de la puerta remota: revisa la clave y corre la tarea. Devuelve {ok, ...}. */
