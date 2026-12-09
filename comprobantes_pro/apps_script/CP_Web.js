@@ -117,6 +117,7 @@ function CP_tareaAuth_(clave) {
  *  [clave, qué hace, (pregunta para un dato), (nombre del dato)] */
 var CP_TAREAS_ = [
   ['ping', 'Revisar que la puerta de tareas responde'],
+  ['guias_prueba', '🚚 Probar el menú Guías SUNAT: pide al robot los últimos 15 días de todas las empresas'],
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
@@ -138,6 +139,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'kontaflux', hoja: (typeof CP_HOJA_ID_ !== 'undefined' && CP_HOJA_ID_) ? 'configurada' : 'falta', v: 2,   // sin el ID: los registros de GitHub son públicos
     puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)', cuenta: CP_huellaCuenta_(),
     raiz: (function () { try { var r = CP_raiz_(); return { duenio: CP_huellaTexto_(r.getOwner() ? r.getOwner().getEmail() : ''), compartida: r.getSharingAccess() + '' }; } catch (e) { return String(e.message).slice(0, 80); } })() };
+  if (t === 'guias_prueba') { var hg = new Date(); CP_grePedir_({ empresa: 'todas', desde: CP_greFecha_(new Date(hg.getTime() - 14 * 864e5)), hasta: CP_greFecha_(hg), modo: 'dias' }); return { ok: true, pedido: 'guías últimos 15 días (todas)' }; }
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);

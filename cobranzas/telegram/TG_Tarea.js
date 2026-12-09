@@ -12,7 +12,8 @@ var TG_TAREAS_ = [
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
   ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)'],
-  ['retencion_3', '🧾 Probar la consulta de retención 3% del bot (solo cuenta)']
+  ['retencion_3', '🧾 Probar la consulta de retención 3% del bot (solo cuenta)'],
+  ['guias_tg', '🚚 Probar el botón «Guías de remisión» del bot: pide el mes actual de todas las empresas']
 ];
 
 function TG_tareaSha_(s) {
@@ -34,6 +35,8 @@ function TG_tareaCorrer_(d) {
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
   if (t === 'fuentes_kf') return TG_tareaFuentesKf_();
   if (t === 'retencion_3') return TG_tareaRet3_(d);
+  if (t === 'guias_tg') { var p = TG_PROYECTOS_.guias, inp = p.inputs({ empresa: 'todas', desde: TG_mes_(0) }); TG_pedirProyecto_(TG_cfg_(TG_ss_()), p, inp);
+    return { ok: true, pedido: p.wf, modo: inp.modo, desde: inp.desde, hasta: inp.hasta, texto: TG_textoDescarga_({ proyecto: 'guias', empresa: 'todas', desde: TG_mes_(0) }) }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 
