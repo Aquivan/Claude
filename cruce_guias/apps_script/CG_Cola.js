@@ -28,6 +28,8 @@ function CG_seguir() { CG_quitar_('CG_seguir'); CG_trabajar(); }
 function CG_trabajar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;
+  // 🛟 respaldo: si Google corta este turno (más de 6 min), el siguiente igual arranca solo en 8 minutos
+  try { CG_quitar_('CG_seguir'); ScriptApp.newTrigger('CG_seguir').timeBased().after(8 * 60 * 1000).create(); } catch (e) {}
   var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false;
   try {
     var q = CG_cola_();
@@ -47,6 +49,7 @@ function CG_trabajar() {
       var m = new Date(Utilities.formatDate(new Date(Date.now() + 864e5), CG_.ZONA, "yyyy-MM-dd'T'00:20:00XXX"));
       ScriptApp.newTrigger('CG_seguir').timeBased().at(m).create();
     } else if (CG_cola_().length) CG_seguirLuego_();
+    else CG_quitar_('CG_seguir');   // nada en cola: se quita el respaldo
   } finally { lock.releaseLock(); }
 }
 
@@ -78,7 +81,7 @@ function CG_hacer_(t, hasta) {
   var carpeta = CG_carpetaEmpresa_(e), ind = CG_indice_(carpeta), av = { nuevas: 0, pendientes: 0 };
   if (!t.solo) {
     var cfgT = CG_cfg_();
-    av = CG_completarIndice_(ind, facturas, control, hasta - 60000, cfgT.topeXml);
+    av = CG_completarIndice_(ind, facturas, control, hasta - 100000, cfgT.topeXml);   // deja tiempo para guardar lo leído
     if (av.nuevas) CG_guardarIndice_(carpeta, ind);
     if (av.pendientes && av.tope) {
       CG_marcarEmpresa_(e, '⏸ ' + t.anio + ': se llegó al tope de ' + cfgT.topeXml + ' XML leídos hoy; faltan ' + av.pendientes + ' (sigue sola mañana temprano).');
