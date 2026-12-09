@@ -24,13 +24,22 @@ function CG_seguirLuego_(min) {
 }
 function CG_seguir() { CG_quitar_('CG_seguir'); CG_trabajar(); }
 
+/** 🛟 Si hay trabajo en cola y nada programado para seguir, lo programa (no borra lo que ya hay). Devuelve true si tuvo que hacerlo. */
+function CG_vigia_(min) {
+  if (!CG_cola_().length) return false;
+  if (ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'CG_seguir'; })) return false;
+  ScriptApp.newTrigger('CG_seguir').timeBased().after((min || 2) * 60 * 1000).create();
+  return true;
+}
+
 /** Atiende la cola hasta el tope de tiempo. */
 function CG_trabajar() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
+  // Otro turno está trabajando: antes este turno se perdía y la cola quedaba parada. Ahora deja programado el siguiente.
+  if (!lock.tryLock(5000)) { try { CG_vigia_(2); } catch (e) {} return; }
   // 🛟 respaldo: si Google corta este turno (más de 6 min), el siguiente igual arranca solo en 8 minutos
   try { CG_quitar_('CG_seguir'); ScriptApp.newTrigger('CG_seguir').timeBased().after(8 * 60 * 1000).create(); } catch (e) {}
-  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false, saltar = {}, hizo = false;
+  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false, saltar = {}, hizo = false, durMax = 0;
   try {   // ⏱ si el turno anterior lo cortó Google (más de 6 min), queda anotado en qué etapa
     var et = PropertiesService.getScriptProperties().getProperty('CG_ETAPA');
     if (et) { PropertiesService.getScriptProperties().deleteProperty('CG_ETAPA'); CG_log_('⏱ Turno cortado', '', 'Google cortó el turno anterior en: ' + et); }
@@ -40,10 +49,14 @@ function CG_trabajar() {
       // 🐙 las empresas que esperan a GitHub se saltan: mientras tanto se atiende a las demás
       var t = CG_cola_().filter(function (x) { return !saltar[x.ruc + '|' + x.anio]; })[0], r;
       if (!t) break;
+      // ⏱ una empresa grande tarda varios minutos: si ya no alcanza el tiempo del turno, sigue en el turno siguiente
+      // (antes podía empezarla tarde y Google cortaba el turno a los 6 min a medio reporte)
+      if (hizo && durMax && Date.now() + durMax > t0 + 330000) break;
+      var tj = Date.now();
       try { r = CG_hacer_(t, hasta); }
       catch (e) { r = { listo: true, error: e.message }; CG_log_('❌ Error', t.ruc + ' ' + t.anio, String(e.stack || e.message).slice(0, 400)); }
       if (r.esperar) { saltar[t.ruc + '|' + t.anio] = 1; continue; }
-      hizo = true;
+      hizo = true; durMax = Math.max(durMax, Date.now() - tj);
       if (r.tope) { manana = true; break; }
       if (!r.listo) break;
       var q = CG_cola_(), i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });

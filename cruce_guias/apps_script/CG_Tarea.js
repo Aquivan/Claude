@@ -100,6 +100,7 @@ function CG_tareaEstado_() {
   var pr = PropertiesService.getScriptProperties().getProperties();
   out.github = 'leerXml ' + (CG_cfg_().leerXml || '') + ' · token ' + (pr.CG_GITHUB_TOKEN ? 'sí' : 'no') + ' · esperando a GitHub: ' +
     Object.keys(pr).filter(function (k) { return /^CG_GHW_/.test(k); }).length;
+  try { if (CG_vigia_(1)) { out.reanudado = 'la cola estaba parada: se reanudó (sigue en 1 minuto)'; CG_log_('🛟 Cola reanudada', '', 'había ' + q.length + ' trabajo(s) en cola sin turno programado'); } } catch (e) {}
   out.trabajando = ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'CG_seguir'; });
   var p = ss.getSheetByName(CG_.H_PANEL);
   if (p && p.getLastRow() > 1) {
