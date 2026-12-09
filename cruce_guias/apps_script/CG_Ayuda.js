@@ -24,7 +24,7 @@ var CG_AYUDA_ = [
     '🚚 Sin factura (guías de proveedores sin compra y guías emitidas sin venta) · 📦 Otros traslados · 📖 Leyenda.\n' +
     'Las columnas «✔ Revisado» y «✍️ Nota» son suyas y no se borran al rehacer. Las guías tienen enlace a su PDF.'],
   ['Estados', '✅ Conforme · 🔎 Aproximada (unida por fecha y productos: revisar) · ⚠️ Revisar (algo no cuadra: lea Observaciones) · ' +
-    '❌ Falta guía · ➖ No requiere (servicio, anticipo, nota, consumo) · 🚫 Anulado.'],
+    '❌ Falta guía · ⏳ Sin guías del mes (ese mes no tiene ninguna guía descargada: descárguela primero) · ➖ No requiere (servicio, anticipo, nota, consumo) · 🚫 Anulado.'],
   ['Cómo une factura y guía', '1) 🎯 La factura cita la guía en su XML.  2) 🎯 La guía cita la factura («Documento relacionado»).  ' +
     '3) 🔎 Si no hay referencia: mismo proveedor o cliente, fecha cercana y productos parecidos; cada guía va a UNA sola factura (la más parecida) ' +
     'y una factura puede tener varias guías si fue entregada por partes.'],

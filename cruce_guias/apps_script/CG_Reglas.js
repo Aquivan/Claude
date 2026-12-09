@@ -358,7 +358,15 @@ function CG_cruzar_(ruc, facturas, guias, cfg, reglas) {
       otras.push(o);
     }
   });
-  return { filas: res, huerfanas: huerfanas, otras: otras };
+  // 6) meses SIN ninguna guía descargada: no se puede decir «falta guía» (lo más probable es que no se bajaron)
+  var conGuias = {};
+  guias.forEach(function (g) { if (g.fecha) conGuias[String(g.fecha).slice(0, 7)] = 1; });
+  res.forEach(function (R) {
+    if (!/^❌ Falta guía/.test(R.estado || '') || conGuias[String(R.F.fecha).slice(0, 7)]) return;
+    R.estado = '⏳ Sin guías del mes';
+    R.obs.unshift('⏳ Ese mes no tiene NINGUNA guía descargada (ni emitida ni recibida): primero descargue las guías del mes (🚚 Guías SUNAT) y vuelva a cruzar.');
+  });
+  return { filas: res, huerfanas: huerfanas, otras: otras, mesesSinGuias: Object.keys(periodos).filter(function (m) { return !conGuias[m]; }).sort() };
 }
 
 /** Observaciones y estado de una factura ya unida. */

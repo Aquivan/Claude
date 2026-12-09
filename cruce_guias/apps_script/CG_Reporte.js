@@ -27,6 +27,7 @@ var CG_ESTADOS_ = [
   ['⚠️ Revisar', '#FEF3C7', 'Hay guía, pero algo no cuadra: cantidades, motivo, destinatario, falta la guía del transportista, fechas, etc. Lea «Observaciones».'],
   ['❌ Falta guía', '#FDE2E1', 'Es venta o compra de bienes y no se encontró ninguna guía. Es lo primero que hay que resolver.'],
   ['❌ Guía con problemas', '#FDE2E1', 'La guía está de baja en SUNAT u otro problema grave.'],
+  ['⏳ Sin guías del mes', '#E0E7FF', 'Ese mes no tiene ninguna guía descargada: no se puede saber si falta. Descargue las guías del mes (🚚 Guías SUNAT) y vuelva a cruzar.'],
   ['➖ No requiere', '#F1F5F9', 'Servicio, anticipo, nota de crédito/débito, consumo al paso u otro comprobante que no lleva guía.'],
   ['🚫 Anulado', '#E5E7EB', 'El comprobante está anulado o no existe en SUNAT.']
 ];
@@ -173,6 +174,10 @@ function CG_resumen_(h, e, anio, res, L) {
   h.getRange('A2').setValue('RUC ' + e.ruc + ' · actualizado ' + CG_ahora_() + ' · fuentes: ' + [L.compra ? '📊 Compras' : '', L.venta ? '📊 Ventas' : '',
     L.guias.length ? '🚚 Guías (' + L.guias.map(function (x) { return x.anio; }).join(', ') + ')' : '⚠️ sin libro de guías'].filter(String).join(' · ')).setFontColor('#64748B');
   var est = CG_ESTADOS_.map(function (x) { return x[0]; }), fila = 4;
+  if (res.mesesSinGuias && res.mesesSinGuias.length) {
+    h.getRange('A3').setValue('⚠️ Meses sin ninguna guía descargada: ' + res.mesesSinGuias.join(', ') + ' → descárguelas en 🚚 Guías SUNAT y vuelva a cruzar (esas facturas salen «⏳ Sin guías del mes», no «Falta guía»).')
+      .setFontColor('#B45309').setFontWeight('bold');
+  }
   // 1) semáforo compras / ventas
   var tab = [['Estado', 'Compras', 'Ventas', 'Total']];
   est.forEach(function (s) {
