@@ -80,6 +80,7 @@ function CP_grpVista_(lib, datos) {
   if (!nueva && String(h.getRange('A1').getValue()).indexOf('·') < 0) nueva = true;
   if (!nueva && String(h.getRange('A1').getNote() || '').charAt(0) !== '*') nueva = true;   // pestaña de antes de «☑ Varias»: se rearma una vez
   if (nueva) {
+    try { h.setFrozenRows(0); h.setFrozenColumns(0); } catch (e) {}   // al rearmar: sin inmovilizar, si no Sheets no deja combinar
     h.clear(); h.setConditionalFormatRules([]);
     try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
     CP_recortar_(h, Math.max(200, (datos || []).length + 10), 26);
