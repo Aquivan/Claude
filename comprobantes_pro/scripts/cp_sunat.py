@@ -259,6 +259,9 @@ class Sunat:
                     out[ver] = {"crudo": crudo, "filas": filas_de(crudo, CAB_VENTAS if libro == "venta" else None)}
                     break
                 except SunatError as e:
+                    if "SIN_ARCHIVO" in str(e) and intento < 2:   # «Error 500» al bajar: puede ser vacío o un tropiezo de SUNAT → se pide de nuevo
+                        time.sleep(8)
+                        continue
                     if self._vacio(e):
                         out[ver] = {"crudo": [], "filas": []}
                         break
@@ -269,6 +272,19 @@ class Sunat:
                         raise
                     time.sleep(5)
         reg, pro = out["registro"], out["propuesta"]
+        if pres and reg is not None and not reg["filas"] and pro and pro["filas"]:
+            # Probado (09/12/2026): SUNAT a veces da el registro presentado «vacío» y minutos después completo. Si la propuesta
+            # tiene comprobantes, se vuelve a pedir el registro antes de creer que se presentó sin comprobantes.
+            for _ in range(2):
+                time.sleep(15)
+                try:
+                    crudo = self._reporte(periodo, libro, True)
+                    f = filas_de(crudo, CAB_VENTAS if libro == "venta" else None)
+                    if f:
+                        out["registro"] = reg = {"crudo": crudo, "filas": f}
+                        break
+                except SunatError:
+                    pass
         if reg and reg["filas"]:
             out["filas"], out["modo"] = reg["filas"], "registro"
         elif pro and pro["filas"]:
