@@ -150,19 +150,20 @@ function CG_guardarIndice_(carpeta, ind) {
   ind._archivo = a;
 }
 
-/** Baja varios archivos de Drive a la vez → {id: texto} (los que fallan quedan fuera). */
-function CG_bajarVarios_(ids) {
-  var tk = ScriptApp.getOAuthToken(), out = {};
-  for (var i = 0; i < ids.length; i += 25) {
-    var parte = ids.slice(i, i + 25);
-    var rs = UrlFetchApp.fetchAll(parte.map(function (id) {
-      return { url: 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', headers: { Authorization: 'Bearer ' + tk }, muteHttpExceptions: true };
-    }));
-    rs.forEach(function (r, j) {
-      if (r.getResponseCode() !== 200) return;
-      var u = r.getContentText('UTF-8');
-      out[parte[j]] = u.indexOf('�') < 0 ? u : r.getContentText('ISO-8859-1');
-    });
+/**
+ * Lee varios archivos de Drive → {id: texto} (los que fallan quedan fuera).
+ * Se leen directo con DriveApp, NO con conexiones a internet (UrlFetchApp): esas tienen un tope diario por cuenta
+ * (~20 000) que comparten TODAS las hojas (Notificaciones, Detracciones, Kontaflux…) y la primera lectura de una
+ * empresa grande (miles de XML) lo agotaba.
+ */
+function CG_bajarVarios_(ids, hasta) {
+  var out = {};
+  for (var i = 0; i < ids.length; i++) {
+    if (hasta && Date.now() > hasta) break;
+    try {
+      var b = DriveApp.getFileById(ids[i]).getBlob(), u = b.getDataAsString('UTF-8');
+      out[ids[i]] = u.indexOf('\uFFFD') < 0 ? u : b.getDataAsString('ISO-8859-1');
+    } catch (e) { out[ids[i]] = null; }
   }
   return out;
 }
@@ -247,8 +248,9 @@ function CG_completarIndice_(ind, facturas, control, hasta) {
   var hechas = 0;
   for (var i = 0; i < faltan.length; i += 50) {
     if (Date.now() > hasta) break;
-    var lote = faltan.slice(i, i + 50), txt = CG_bajarVarios_(lote.map(function (x) { return x.id; }));
+    var lote = faltan.slice(i, i + 50), txt = CG_bajarVarios_(lote.map(function (x) { return x.id; }), hasta);
     lote.forEach(function (x) {
+      if (!(x.id in txt)) return;   // se acabó el tiempo del turno: sigue en el próximo
       var s = txt[x.id];
       hechas++;
       if (s == null) {   // no se pudo bajar: queda anotado (🧹 Borrar lo leído lo vuelve a intentar)
