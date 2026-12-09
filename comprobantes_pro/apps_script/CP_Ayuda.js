@@ -21,7 +21,7 @@ var CP_AYUDA_ = [
     '(comprobantes agregados, quitados o con otro importe) · 🟡 solo propuesta (aún no presentado) · ⚠️ presentado sin comprobantes · ⚪ sin movimiento. ' +
     'Se ve en el panel, en la liquidación (pestaña 🗂️ SIRE) y en el consolidado. Se apaga en ⚙️ Opciones.'],
   ['🧮 Liquidación de IGV', 'Un libro por empresa y año («🧮 Liquidación IGV AAAA · Empresa», en la carpeta del año) que se llena solo al descargar. Doce meses con: ventas gravadas y no gravadas, ' +
-    'IGV débito; compras gravadas, IGV crédito y la parte del IGV DGNG según la prorrata; IGV del mes, saldo a favor que viene y que pasa; percepciones y retenciones ' +
+    'IGV débito (y a la vista: IGV débito del mes / de otros meses); compras gravadas, IGV crédito (y a la vista: IGV crédito del mes / de otros meses: «de otros meses» = comprobantes emitidos en meses anteriores y anotados en este) y la parte del IGV DGNG según la prorrata; IGV del mes, saldo a favor que viene y que pasa; percepciones y retenciones ' +
     '(se escriben a mano, celdas amarillas); IGV a pagar; renta a cuenta (ingresos × coeficiente) y TOTAL A PAGAR. Todo es fórmula. El detalle (exportación, exonerado, ' +
     'inafecto, del mes / de meses anteriores, DGNG, DNG, otros cargos, cantidad) se abre con los botones [+] de arriba. ⚙️ Parámetros: saldo a favor inicial, prorrata, ' +
     'percepciones iniciales y coeficiente.'],
@@ -59,7 +59,8 @@ var CP_AYUDA_ = [
   ['↩️ Deshacer un mes', 'Muestra lo que se va a borrar y pide confirmación: la carpeta del mes va a la papelera de Drive (30 días) y sus filas salen del libro.'],
   ['Seguridad', 'Las claves se guardan en Propiedades del script, nunca en la hoja ni en GitHub. El robot de GitHub usa una llave de un solo uso (8 horas) ' +
     'y en su registro solo aparecen cantidades. Los archivos quedan solo en Drive.'],
-  ['Si algo falla', '🩺 Estado y registro muestra lo último que pasó. ⚙️ Configuración → 🧪 Probar conexión revisa GitHub, la aplicación web y las claves.']
+  ['Si algo falla', '🩺 Estado y registro muestra lo último que pasó. ⚙️ Configuración → 🧪 Probar conexión revisa GitHub, la aplicación web y las claves.'],
+  ['🔧 Tareas de mantenimiento', '⚙️ Configuración → 🔧 Tareas de mantenimiento… corre desde la hoja las mismas tareas que el soporte puede correr a distancia: revisar que la puerta responde, 🧮 armar las liquidaciones de un año con lo ya descargado (rehace también el diseño de las pestañas), o 🩺 un diagnóstico de la liquidación (solo mira). No borra ni mueve nada.']
 ];
 
 function CP_menuAyuda() {

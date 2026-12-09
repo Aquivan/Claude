@@ -58,6 +58,7 @@ function onOpen() {
     .addItem('⏸ Desactivar descarga mensual', 'DEC_desactivarMensual')
     .addItem('🔑 Guardar token de GitHub', 'DEC_guardarToken')
     .addItem('🔌 Probar conexión con GitHub', 'DEC_probarConexion')
+    .addItem('🔧 Tareas de mantenimiento…', 'DEC_menuTareas')
     .addSeparator()
     .addItem('❓ Ayuda', 'DEC_menuAyuda')
     .addToUi();

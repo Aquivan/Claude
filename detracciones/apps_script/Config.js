@@ -45,6 +45,7 @@ function onOpen() {
     .addSeparator()
     .addItem('🔑 Guardar token de GitHub', 'DET_guardarToken')
     .addItem('🔌 Probar conexión', 'DET_probarConexion')
+    .addItem('🔧 Tareas de mantenimiento…', 'DET_menuTareas')
     .addToUi();
 }
 

@@ -71,7 +71,8 @@ var AYU_SECCIONES_ = [
     '• En Telegram, el aviso **💳 voucher(s) nuevo(s)** trae el botón **🔎 Identificar RUC de los proveedores**: busca el RUC de ESOS vouchers (alias, SIRE, otros vouchers, padrón SUNAT e internet) y ofrece escribirlo con ✅ (se puede deshacer).',
     '• 🔎 **RUC por nombre**: encuentra el RUC de un nombre (en sus facturas y en el padrón) y lo recuerda como alias.',
     '• ♻️ **Respaldos**: guarda o restaura lo que se escribió a mano.',
-    '• ⚙️ **Instalar / reparar**: si algo se ve raro, vuelve a armar la hoja sin borrar datos.'
+    '• ⚙️ **Instalar / reparar**: si algo se ve raro, vuelve a armar la hoja sin borrar datos.',
+    '• 🔧 **Tareas de mantenimiento…**: revisa que la puerta de tareas del soporte responde (la misma que se usa a distancia). No cambia nada.'
   ] },
   { id: 'ia', e: '🧠', t: 'Asistente IA en la hoja (inteligencia artificial)', p: [
     'La **IA** (inteligencia artificial, Gemini de Google) lee textos, fotos y PDF, entiende preguntas en español y **propone**. La hoja revisa con reglas fijas lo que la IA dice antes de mostrarlo, y **nada se escribe sin que usted lo apruebe**.',

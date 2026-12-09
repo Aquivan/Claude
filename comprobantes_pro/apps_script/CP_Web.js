@@ -113,16 +113,51 @@ function CP_tareaAuth_(clave) {
   return CP_sha256hex_(clave) === String(CP_TAREA_SHA_);
 }
 
-/** Ejecuta una tarea de la lista fija. Devuelve {ok, ...}. */
+/** La lista fija de tareas: la usan la puerta remota (con clave) y el menú 🔧 de la hoja (sin clave).
+ *  [clave, qué hace, (pregunta para un dato), (nombre del dato)] */
+var CP_TAREAS_ = [
+  ['ping', 'Revisar que la puerta de tareas responde'],
+  ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio']
+];
+
+/** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
+function CP_tareaCorrer_(d) {
+  var t = String((d && d.tarea) || '');
+  if (t === 'ping') return { ok: true, pong: true, hoja: (typeof CP_HOJA_ID_ !== 'undefined' ? CP_HOJA_ID_ : ''), v: 2,
+    puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
+  if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
+  if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
+  return { ok: false, error: 'tarea desconocida: ' + t };
+}
+
+/** Entrada de la puerta remota: revisa la clave y corre la tarea. Devuelve {ok, ...}. */
 function CP_tareaWeb_(d) {
   if (!CP_tareaAuth_(d.clave)) return { ok: false, error: 'no autorizado' };
-  var t = String(d.tarea || '');
-  try {
-    if (t === 'ping') return { ok: true, pong: true, hoja: (typeof CP_HOJA_ID_ !== 'undefined' ? CP_HOJA_ID_ : ''), v: 1 };
-    if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea remota', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
-    if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
-    return { ok: false, error: 'tarea desconocida: ' + t };
-  } catch (x) { return { ok: false, error: String(x && x.message || x).slice(0, 300) }; }
+  try { return CP_tareaCorrer_(d); } catch (x) { return { ok: false, error: String(x && x.message || x).slice(0, 300) }; }
+}
+
+/** 🔧 Menú «Tareas de mantenimiento…»: las mismas tareas de la puerta remota, desde la hoja (sin clave). */
+function CP_menuTareas() {
+  var ui = SpreadsheetApp.getUi(), lista = CP_TAREAS_;
+  var r = ui.prompt('🔧 Tareas de mantenimiento · Kontaflux',
+    lista.map(function (y, i) { return (i + 1) + '. ' + y[1]; }).join('\n') + '\n\nEscriba el número (vacío = 1):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var n = parseInt(r.getResponseText(), 10) || 1;
+  if (n < 1 || n > lista.length) { ui.alert('Ese número no está en la lista.'); return; }
+  var x = lista[n - 1], d = { tarea: x[0] };
+  if (x[2]) {
+    var r2 = ui.prompt('🔧 ' + x[1], x[2], ui.ButtonSet.OK_CANCEL);
+    if (r2.getSelectedButton() !== ui.Button.OK) return;
+    d[x[3]] = String(r2.getResponseText() || '').trim() || String(CP_anioPanel_());
+  }
+  var res;
+  try { res = CP_tareaCorrer_(d); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 300) }; }
+  var cuerpo = res && (res.res || res) || {};
+  var lineas = Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
+    var v = cuerpo[k]; return '• ' + k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v);
+  });
+  ui.alert('🔧 Tareas de mantenimiento · Kontaflux', (res && res.ok ? '✅ Listo: ' : '❌ No se pudo: ') + x[1] + '\n\n' + lineas.join('\n').slice(0, 1500), ui.ButtonSet.OK);
 }
 
 /** Diagnóstico de la liquidación (sin nombres ni RUC, para no dejar datos de clientes en los registros).

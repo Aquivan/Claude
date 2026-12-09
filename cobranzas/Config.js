@@ -83,6 +83,7 @@ function onOpen() {
       .addItem('♻️ Restaurar un respaldo', 'menuRestaurarRespaldo'))
     .addSeparator()
     .addItem('⚙️ Instalar / reparar', 'menuInstalar')
+    .addItem('🔧 Tareas de mantenimiento…', 'TG_menuTareas')
     .addSeparator()
     .addItem('❓ Ayuda: cómo se usa todo (paso a paso)', 'AYU_menuAbrir')
     .addToUi();

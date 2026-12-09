@@ -302,6 +302,7 @@ var DEC_AYUDA_ = [
   ['Constancia y detalle', 'Constancia = el comprobante de presentación (tributos y monto). Detalle = la declaración completa con todas sus casillas, el PDF oficial de SUNAT «Detalle de la declaración»; SUNAT lo da para el PDT 621 y el 626 (para el PLAME presentado con el PDT no lo da, pero sus casillas sí están en la hoja). Ambos quedan en la misma carpeta del mes en Drive.'],
   ['Primera vez', '1) Menú 📑 Declaraciones → 🔑 Guardar token de GitHub (el mismo de las otras hojas). 2) 🧰 Preparar la hoja (activa la descarga mensual). 3) ⬇ Pedir a SUNAT lo nuevo, o elegir periodos (por ejemplo 202601-202610).'],
   ['Si algo falla', '🔎 Estado de la última descarga dice qué pasó por empresa. «SUNAT lenta» se arregla pidiendo de nuevo más tarde. Las que ya llegaron no se vuelven a bajar.'],
+  ['🔧 Tareas de mantenimiento', 'Menú 📑 Declaraciones → 🔧 Tareas de mantenimiento… revisa que la puerta de tareas del soporte responde (la misma que se usa a distancia). No cambia nada.'],
 ];
 
 function DEC_hojaAyuda_(ss) {

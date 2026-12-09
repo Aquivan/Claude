@@ -43,6 +43,7 @@ function onOpen() {
     .addItem('3. Probar envío (Hello World)', 'WA_menuProbar')
     .addSeparator()
     .addItem('Estado', 'WA_menuEstado')
+    .addItem('🔧 Tareas de mantenimiento…', 'WA_menuTareas')
     .addItem('⚡ Procesar al instante (sin esperar 10 min)', 'WA_menuInstante')
     .addItem('Números autorizados', 'WA_menuNumeros')
     .addItem('🏷 Preguntar de quién son los vouchers (sí/no)', 'WA_menuPreguntarNombre')
