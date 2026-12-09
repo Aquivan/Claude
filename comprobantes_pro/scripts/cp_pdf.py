@@ -53,10 +53,11 @@ def _etq(titulo, valor):
 
 
 def armar(d):
-    """d: datos de cp_modelo.datos_pdf → bytes del PDF (formato tipo Darwin, sin QR; CP_PDF_ESTILO=sobrio = el anterior)."""
-    if (os.environ.get("CP_PDF_ESTILO") or "").strip().lower() == "sobrio":
-        return armar_sobrio(d)
-    return armar_darwin(d)
+    """d: datos de cp_modelo.datos_pdf → bytes del PDF. Por defecto el diseño propio (azul), SIN QR y con TODOS los totales
+    listados como Darwin IA (09/12/2026, a pedido). CP_PDF_ESTILO=darwin = copia del formato Darwin; CP_PDF_QR=si = con QR."""
+    if (os.environ.get("CP_PDF_ESTILO") or "").strip().lower() == "darwin":
+        return armar_darwin(d)
+    return armar_sobrio(d)
 
 
 MONEDAS = {"PEN": "SOLES", "USD": "DÓLARES AMERICANOS", "EUR": "EUROS"}
@@ -127,10 +128,10 @@ def _totales_darwin(totales):
     return out
 
 
-def _anchos_darwin(items):
+def _anchos_darwin(items, letra=7.2, relleno=7):
     """Anchos de columna según lo que traen los productos: la descripción se queda con todo el espacio que sobra."""
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    med = lambda textos, minimo, maximo: max(minimo, min(maximo, max([stringWidth(str(t or ""), "Helvetica", 7.2) + 7 for t in textos] or [0])))  # noqa: E731
+    med = lambda textos, minimo, maximo: max(minimo, min(maximo, max([stringWidth(str(t or ""), "Helvetica", letra) + relleno for t in textos] or [0])))  # noqa: E731
     cant = med([_q(i.get("cant")) for i in items] + ["CANTIDAD"], 12 * mm, 20 * mm)
     um = med([i.get("um") for i in items], 11 * mm, 24 * mm)
     cod = med([i.get("cod") for i in items], 12 * mm, 26 * mm)
@@ -264,8 +265,8 @@ def armar_sobrio(d):
     # ── datos del cliente y del documento (etiquetas en gris, en rejilla)
     tdoc = {"6": "RUC", "1": "DNI", "4": "C.E.", "7": "Pasaporte"}.get(str(d.get("cli_tipodoc")), "Documento")
     fila1 = [_etq("Cliente", _e(d.get("cliente"))), _etq(tdoc, _e(d.get("cli_doc"))), _etq("Fecha de emisión", _e(dmy(d.get("fecha")))),
-             _etq("Moneda", _e(d.get("moneda")))]
-    fila2 = [_etq("Forma de pago", _e(d.get("forma") or "—")), _etq("Vencimiento", _e(dmy(d.get("vence")) or "—")), "", ""]
+             _etq("Moneda", _e(MONEDAS.get(str(d.get("moneda") or "").upper(), d.get("moneda") or "")))]
+    fila2 = [_etq("Forma de pago", _e(d.get("forma") or ("Crédito" if d.get("cuotas") else "—"))), _etq("Vencimiento", _e(dmy(d.get("vence")) or "—")), "", ""]
     filas = [fila1, fila2]
     if d.get("motivo"):
         filas.append([_etq("Motivo de la nota", _e(d["motivo"])), "", "", ""])
@@ -285,7 +286,8 @@ def armar_sobrio(d):
     for i, it in enumerate(d.get("items") or [], 1):
         tab.append([str(i), _q(it.get("cant")), Paragraph(_e(it.get("um")), pc), Paragraph(_e(it.get("cod")), pc),
                     Paragraph(_e(it.get("desc")), pc), _m(it.get("vu")), _m(it.get("pu")), _m(it.get("valor"))])
-    det = Table(tab, colWidths=[7 * mm, 15 * mm, 17 * mm, 19 * mm, 67 * mm, 19 * mm, 19 * mm, 19 * mm], repeatRows=1)
+    an = _anchos_darwin(d.get("items") or [], 7.6, 13)
+    det = Table(tab, colWidths=[7 * mm] + an[:3] + [an[3] - 7 * mm] + an[4:], repeatRows=1)
     st = [("FONT", (0, 0), (-1, -1), "Helvetica", 7.6), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7),
           ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("BACKGROUND", (0, 0), (-1, 0), ACENTO),
           ("ALIGN", (5, 0), (-1, -1), "RIGHT"), ("ALIGN", (0, 0), (1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -297,14 +299,15 @@ def armar_sobrio(d):
 
     # ── pie: QR + son / observaciones / detracción / cuotas (izq.) · totales (der.)
     izq = []
-    if d.get("qr"):
+    if d.get("qr") and (os.environ.get("CP_PDF_QR") or "").strip().lower() == "si":   # sin QR (a pedido); CP_PDF_QR=si lo pone
         w = QrCodeWidget(d["qr"])
         b = w.getBounds()
         dib = Drawing(24 * mm, 24 * mm, transform=[24 * mm / (b[2] - b[0]), 0, 0, 24 * mm / (b[3] - b[1]), 0, 0])
         dib.add(w)
         izq.append(dib)
-    if d.get("son"):
-        izq.append(Paragraph(f"<b>SON:</b> {_e(d['son'])}", _p))
+    son = en_letras(d.get("total"), d.get("moneda")) or str(d.get("son") or "")
+    if son:
+        izq.append(Paragraph(f"<b>SON:</b> {_e(son)}", _p))
     det_ = d.get("det")
     if det_ and (det_.get("pct") or det_.get("monto")):
         txt = "<b>Operación sujeta a detracción</b> (SPOT)"
@@ -323,14 +326,14 @@ def armar_sobrio(d):
         izq += [Spacer(1, 2 * mm), tc]
     if d.get("nota"):
         izq += [Spacer(1, 2 * mm), Paragraph(f"<b>Observaciones:</b> {_e(d['nota'])}", _pg)]
-    tot = [[k, _m(v)] for k, v in d.get("totales") or [] if v]
+    tot = [[k.rstrip(":"), _m(v)] for k, v in _totales_darwin(d.get("totales"))]   # los 10, aunque estén en 0.00
     tot.append([f"IMPORTE TOTAL {_e(d.get('moneda') or '')}", _m(d.get("total"))])
     tt = Table(tot, colWidths=[40 * mm, 28 * mm])
     tt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8), ("TEXTCOLOR", (0, 0), (0, -2), GRIS),
                             ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9.5), ("TEXTCOLOR", (0, -1), (-1, -1), colors.white),
                             ("BACKGROUND", (0, -1), (-1, -1), ACENTO), ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-                            ("LINEBELOW", (0, 0), (-1, -2), 0.25, LINEA), ("TOPPADDING", (0, 0), (-1, -1), 2.2),
-                            ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2), ("TOPPADDING", (0, -1), (-1, -1), 4), ("BOTTOMPADDING", (0, -1), (-1, -1), 4)]))
+                            ("LINEBELOW", (0, 0), (-1, -2), 0.25, LINEA), ("TOPPADDING", (0, 0), (-1, -1), 1.2),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 1.4), ("TOPPADDING", (0, -1), (-1, -1), 4), ("BOTTOMPADDING", (0, -1), (-1, -1), 4)]))
     pie = Table([[izq or "", tt]], colWidths=[ANCHO - 70 * mm, 70 * mm])
     pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0), ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
     h.append(pie)
