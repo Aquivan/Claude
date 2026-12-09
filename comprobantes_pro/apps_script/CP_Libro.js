@@ -19,7 +19,7 @@ var CP_COLS_ = [
   ['📦 Productos', 340], ['Ítems', 46, '0'], ['Vence', 82, 'dd/mm/yyyy'], ['Forma de pago', 104], ['Detracción (bien)', 170],
   ['Det. %', 54, '0.0#'], ['Det. S/', 80, '#,##0.00'], ['Doc. modificado', 130], ['📄 PDF', 62], ['🧾 XML', 62], ['Archivos', 130],
   ['N/C aplicadas S/', 104, '#,##0.00;[Red]-#,##0.00'], ['Neto S/', 104, '#,##0.00;[Red]-#,##0.00'], ['Det. neta S/', 92, '#,##0.00'],
-  ['📋 Registro SIRE', 190], ['✔ Validez SUNAT', 200], ['⚠ SSCO', 150], ['Observaciones', 220], ['Período', 64, '@'],
+  ['📋 Registro SIRE', 190], ['✔ Validez SUNAT', 200], ['⚠ SSCO', 150], ['🧾 Retención 3%', 240], ['Ret. 3% S/', 86, '#,##0.00;[Red]-#,##0.00;""'], ['Observaciones', 220], ['Período', 64, '@'],
   ['Clave', 60, '@'], ['Clave modificado', 60, '@'], ['Detalle productos', 60], ['Motivo', 60], ['ID PDF', 60, '@'], ['ID XML', 60, '@']
 ];
 var CP_C_ = {};
@@ -274,6 +274,7 @@ function CP_escribirMes_(paq) {
   var todas = viejas.concat(nuevas).sort(CP_orden_);
   CP_reponerLinks_(todas);
   CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1, lib));
+  try { CP_retencion_(todas, ruc, lib); } catch (eR) { console.warn('Retención 3%: ' + eR.message); }   // 🧾 CP_Retencion.js
   CP_volcar_(h, todas, nc);
   CP_productosCelda_(h, todas);
 
@@ -428,6 +429,7 @@ function CP_rehacerLibro_(ruc, anio, lib) {
   if (!libro) return null;
   var h = libro.getSheetByName('🧾 Comprobantes'), todas = CP_leer_(h, CP_COLS_.length).sort(CP_orden_);
   CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1, lib));
+  try { CP_retencion_(todas, ruc, lib); } catch (eR) { console.warn('Retención 3%: ' + eR.message); }   // 🧾 CP_Retencion.js
   CP_reponerLinks_(todas);
   CP_volcar_(h, todas, CP_COLS_.length);
   CP_productosCelda_(h, todas);

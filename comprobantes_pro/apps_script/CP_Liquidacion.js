@@ -320,6 +320,7 @@ function CP_liqMes_(paq) {
   // descarga; si el mes es viejo (sin ese detalle), al menos ✅ Aceptado / 🔵 Propuesta según «modo».
   if (paq.sire) CP_liqSireFila_(libro, periodo, lb, paq.sire);
   else CP_liqSireFila_(libro, periodo, lb, { estado: paq.modo === 'registro' ? '✅ Aceptado' : paq.modo === 'propuesta' ? '🔵 Propuesta (mes sin presentar)' : '' });
+  try { CP_liqRetenciones_(libro, ruc, anio); } catch (eR) { try { CP_log_('⚠️ Liquidación', CP_empresa_(ruc).nombre, 'CRE recibidos: ' + eR.message); } catch (z) {} }   // 🧾 CP_Retencion.js
   SpreadsheetApp.flush();
   CP_liqMarcarEditados_(libro.getSheetByName(CP_LIQ_H_.LIQ));
   CP_liqGuardarResultados_(ruc, anio, libro);

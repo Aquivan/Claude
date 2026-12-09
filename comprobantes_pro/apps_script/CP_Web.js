@@ -120,7 +120,8 @@ var CP_TAREAS_ = [
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
-  ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)']
+  ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
+  ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio']
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
@@ -140,6 +141,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
+  if (t === 'retencion') return CP_tareaRetencion_(d);
   if (t === 'grupo') {
     var t0 = Date.now(), r1 = CP_grpActualizar_('compra', null, null, t0), r2 = CP_grpActualizar_('venta', null, null, t0), ss = CP_ss_();
     var chk = function (lib) { var h = ss.getSheetByName(CP_GRP_[lib].vista); return h ? { varias: String(h.getRange('A7').getFormula()).indexOf('Varias') > 0,
@@ -186,6 +188,25 @@ function CP_tareaDescargarMes_(d) {
     opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true, libros: c.libros } });
   try { CP_log_('🔧 Tarea', 'descargar', pers[0] + (pers.length > 1 ? '–' + pers[pers.length - 1] : '') + ' · ' + emp.length + ' empresa(s)'); } catch (x) {}
   return { ok: msg.indexOf('❌') !== 0, periodo: pers[0], hasta: pers[pers.length - 1], meses: pers.length, empresas: emp.length, res: msg.split('\n')[0] };
+}
+
+/** 🧾 Padrones al día, libros rehechos (columna de retención) y pestaña «🧾 Retención 3%». Por tiempo: lo que falte sigue en otra vuelta. */
+function CP_tareaRetencion_(d) {
+  var anio = String((d && d.anio) || new Date().getFullYear()).replace(/\D/g, '').slice(0, 4), t0 = Date.now();
+  var pad = CP_rtnPadronActualizar_(), hechos = 0, faltan = 0, err = [];
+  var hecho = CP_json_('CP_RTN_HECHOS_' + anio, {});
+  CP_empresas_(false).forEach(function (e) {
+    ['compra', 'venta'].forEach(function (lib) {
+      var k = e.ruc + lib;
+      if (hecho[k] && Date.now() - hecho[k] < 6 * 3600e3) return;
+      if (Date.now() - t0 > 240000) { faltan++; return; }
+      try { if (CP_rehacerLibro_(e.ruc, anio, lib)) hechos++; hecho[k] = Date.now(); } catch (x) { err.push(String(x.message).slice(0, 80)); }
+    });
+  });
+  CP_guardarJson_('CP_RTN_HECHOS_' + anio, hecho);
+  var r = faltan ? null : CP_rtnResumen_(anio);
+  try { CP_log_('🧾 Tarea', 'retención', anio + ' · libros ' + hechos + (faltan ? ' · faltan ' + faltan : '')); } catch (x) {}
+  return { ok: !err.length, padrones: pad.replace(/\d{11}/g, '…'), libros: hechos, faltan: faltan, errores: err.slice(0, 3), resumen: r };
 }
 
 /** Entrada de la puerta remota: revisa la clave y corre la tarea. Devuelve {ok, ...}. */

@@ -35,6 +35,10 @@ var CP_AYUDA_ = [
     'Los libros que ya existían reciben la columna solos (no se pierde nada); se llena al volver a descargar cada mes.'],
   ['✏️ Editar la liquidación', 'Puede escribir encima de cualquier cifra: la celda se pone naranja, la fila dice «✏️ editado» y la nota guarda la fórmula original. ' +
     'Lo escrito se respeta aunque se vuelva a descargar. Para deshacer: 🧮 Liquidación IGV → ↩️ Volver a la fórmula (muestra la lista y pide confirmación).'],
+  ['🧾 Retención 3%', 'Columna nueva en 🧾 Comprobantes de cada libro: en COMPRAS dice «🟠 Retener S/ x» cuando la empresa es agente de retención y la factura pasa de S/ 700 (o «No · motivo»: el proveedor es agente de retención o buen contribuyente, tiene detracción, es boleta o no llega al mínimo); en VENTAS dice «🔵 El cliente retiene S/ x» cuando el cliente es agente de retención. ' +
+    'Usa los padrones públicos de SUNAT (agentes de retención, buenos contribuyentes y agentes de percepción), que se ponen al día solos cada 7 días. La pestaña «🧾 Retención 3%» resume por empresa, por mes y quién retiene a quién. ' +
+    'En la 🧮 Liquidación aparece la pestaña «🧾 CRE recibidos» con las constancias de retención que le hicieron a la empresa, y la fila de retenciones se llena sola (si usted escribió un número a mano, se respeta). ' +
+    'Menú 🧮 Liquidación IGV → 🧾 Retención 3% → Actualizar. Se apaga y se vuelve a encender en el mismo submenú.'],
   ['🧮 Consolidado IGV', 'Pestaña con todas las empresas: ventas, compras, débito, crédito, IGV del mes, saldo a favor, IGV a pagar, renta, total y el estado del SIRE, para el mes elegido ' +
     '(o todo el año), con el total del grupo y enlaces. Abajo, el total a pagar de cada empresa por mes, más rojo cuanto mayor. Se pone al día al terminar cada descarga; ' +
     'con 🧮 Liquidación IGV → Consolidado (actualizar) se vuelven a leer las liquidaciones (con lo editado a mano).'],
