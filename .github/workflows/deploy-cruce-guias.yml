@@ -172,7 +172,7 @@ jobs:
           BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'accion':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or ''}))")
           echo "Ejecutando tarea '${TAREA:-ping}'…"
           OUT=$(curl -sS -L -m 360 -H 'Content-Type: application/json' --data-binary "$BODY" "$URL")
-          echo "$OUT" | python3 -c "import json,sys; t=sys.stdin.read(); o=(json.loads(t) if t.strip().startswith('{') else None); print('RESULTADO:', (json.dumps(o.get('res') or o, ensure_ascii=False) if o else 'NO-JSON: ' + ('falta autorizar el proyecto (abra la hoja una vez y acepte los permisos)' if 'utoriza' in t or 'uthoriz' in t else t[:200].replace(chr(10),' ')))); sys.exit(0 if (o and o.get('ok')) else 1)"
+          echo "$OUT" | python3 -c "import json,sys; t=sys.stdin.read(); o=(json.loads(t) if t.strip().startswith('{') else None); print('RESULTADO:', (json.dumps(o.get('res') or o, ensure_ascii=False) if o else 'NO-JSON: ' + ('falta autorizar el proyecto (abra la hoja una vez y acepte los permisos)' if 'utoriza' in t or 'uthoriz' in t else 'página de Google: ' + (__import__('re').search(r'<title>(.*?)</title>', t, 16) or [0, t[:120]])[1]))); sys.exit(0 if (o and o.get('ok')) else 1)"
 
       - name: Limpiar credenciales
         if: always()
