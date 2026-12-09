@@ -42,6 +42,8 @@ function doPost(e) {
     // 🧾 Comprobantes directo (facturas XML/JSON/PDF + guías recibidas) solo con Apps Script — prueba: ComprobantesDirecto.js
     if (body.accion === 'cprd') return ContentService.createTextOutput(JSON.stringify(CPRD_puente_(body))).setMimeType(ContentService.MimeType.JSON);
     if (body.accion === 'gre') return ContentService.createTextOutput(JSON.stringify(GRE_puente_(body))).setMimeType(ContentService.MimeType.JSON);
+    // 🔧 Puerta de tareas remotas (mantenimiento/diagnóstico), con su propia clave (SHA-256): SIR_Tarea.js
+    if (body.accion === 'tarea') return ContentService.createTextOutput(JSON.stringify(SIR_tareaWeb_(body))).setMimeType(ContentService.MimeType.JSON);
     var secretoEsperado = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
 
     if (!secretoEsperado) {
