@@ -14,6 +14,53 @@ ruc = e["SUNAT_RUC"]
 sun = S.Sunat(ruc, e["SUNAT_USUARIO"], e["SUNAT_CLAVE"], e["SIRE_CLIENT_ID"], e["SIRE_CLIENT_SECRET"])
 periodo = e.get("PERIODO") or "202611"
 
+if e.get("MODO") == "permisos":   # ¿por qué controlcpe dice «no autorizado»? Solo códigos y sí/no (nada de datos)
+    import base64 as _b64
+    import hashlib as _h
+    import json as _js
+    import re as _re
+    print("huella de la credencial de API (para ver si dos empresas usan la MISMA):", _h.sha256(e["SIRE_CLIENT_ID"].encode()).hexdigest()[:8])
+
+    def _claims(tk):
+        try:
+            p = tk.split(".")[1]
+            return _js.loads(_b64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
+        except Exception:  # noqa: BLE001
+            return {}
+    muestra = []
+    for lib in ("compra", "venta"):
+        try:
+            fl, _md = sun.sire(periodo, lib)
+        except Exception as x:  # noqa: BLE001
+            print(lib, "SIRE:", type(x).__name__); fl = []
+        for f in fl:
+            tp = ("0" + S.col(f, r"^tipo cp").lstrip("0"))[-2:]
+            if tp == "01":
+                em = S.col(f, r"^nro doc identidad") if lib == "compra" else ruc
+                muestra.append((lib, em, S.col(f, r"^serie"), S.col(f, r"^nro cp o doc|^nro cp|^nro cp inicial")))
+                break
+    print("comprobantes de prueba:", [m[0] for m in muestra])
+    alcances = [("actual (consultaxml)", S.CPE + "/consultaxml"), ("controlcpe", S.CPE), ("api-cpe", "https://api-cpe.sunat.gob.pe"),
+                ("comprobantes", S.CPE + "/comprobantes"), ("sire", "https://api-sire.sunat.gob.pe")]
+    for nombre, scope in alcances:
+        sun._tk.pop("prueba", None)
+        try:
+            tk = sun._token("prueba", scope)
+        except Exception as x:  # noqa: BLE001
+            print(f"[{nombre}] permiso: NO ({_re.sub(r'[0-9]{8,}', '#', str(x))[:90]})"); continue
+        cl = _claims(tk)
+        txt = _js.dumps(cl)
+        print(f"[{nombre}] permiso: sí · campos del permiso: {sorted(cl.keys())[:14]} · ¿lleva el RUC de la empresa?: {'sí' if ruc in txt else 'no'}"
+              + f" · ¿lleva el ID de la credencial?: {'sí' if e['SIRE_CLIENT_ID'] in txt else 'no'}")
+        for lib, em, se, nu in muestra:
+            for que, url in (("XML", f"{S.CPE}/consultaxml/{em}-01-{se}-{nu}"), ("JSON", f"{S.CPE}/comprobantes/factura/{em}-{se}-{nu}")):
+                try:
+                    r = sun.s.get(url, timeout=40, headers={"Authorization": "Bearer " + tk})
+                    print(f"    {lib} {que}: HTTP {r.status_code}" + (f" · {_re.sub(r'[0-9]{4,}', '#', r.text[:120])}" if r.status_code != 200 else ""))
+                except Exception as x:  # noqa: BLE001
+                    print(f"    {lib} {que}: {type(x).__name__}")
+    sys.exit(0)
+
 if e.get("MODO") == "tipos":   # recorre meses: cuántos de cada tipo, liquidaciones (04) y la columna Detracción
     import collections as C
     tot = C.Counter(); det = C.Counter(); est = C.Counter()
