@@ -133,6 +133,7 @@ function DET_Sesion_() {
       }
       guardar(u, r);
       self.ultima = u;
+      if (self.traza) self.traza.push(r.getResponseCode() + ' ' + String(uPedir).replace(/^https?:\/\/([^\/?#]+)([^?#]*).*/, '$1$2').replace(/\d{6,}/g, '#').slice(0, 70) + (uPedir !== u ? ' (largo ' + u.length + ', en el cuerpo)' : ''));
       var loc = r.getAllHeaders()['Location'] || r.getAllHeaders()['location'];
       var st = r.getResponseCode();
       if (!(st >= 300 && st < 400 && loc) || seguir === false) return { st: st, txt: r.getContentText('UTF-8'), loc: loc ? String(loc) : '', url: u };
@@ -146,8 +147,9 @@ function DET_Sesion_() {
 }
 
 /** Entra a SOL y a la Plataforma Única. Devuelve {s: sesión, idc: idCache}. Lanza error con un motivo claro. */
-function DET_solEntrar_(ruc, cred) {
+function DET_solEntrar_(ruc, cred, traza) {
   var S = DET_SOL_, s = DET_Sesion_();
+  if (traza) s.traza = traza;
   var form = function (o) { return o; };
   s.pedir(S.sec + '/loginMenuSol?lang=es-PE&showDni=true&showLanguages=false&originalUrl=' + S.orig + '&state=' + S.state);
   var r = s.pedir(S.sec + '/j_security_check', form({ tipo: '2', dni: '', custom_ruc: ruc, j_username: cred.u, j_password: cred.c, captcha: '', originalUrl: S.orig, state: S.state }));
@@ -173,6 +175,7 @@ function DET_solEntrar_(ruc, cred) {
     s.pedir(loc);   // servletAcceso: deja la cookie de la plataforma
     s.pedir(S.plat + '/app/recaudacion/tributaria/internet/html/carrito.html', null, { Referer: loc });
   }
+  if (traza) traza.push('armadura OAuth: ' + (m ? 'sí' : 'no') + ' · idCache: ' + (idc ? 'sí (' + idc.length + ')' : 'no') + ' · execute→Location: ' + (ex.loc ? 'sí' : 'no'));
   if (!idc || s.ultima.indexOf('plataformaunica') < 0) throw new Error('no se pudo entrar a la Plataforma Única de SUNAT');
   return { s: s, idc: idc };
 }
@@ -352,7 +355,8 @@ function DET_motorProbar_(periodo, n) {
   var ruc = rucs[Math.max(0, (parseInt(n, 10) || 1) - 1)] || rucs[0], t0 = Date.now(), pasos = [];
   var per = String(periodo || '').replace(/\D/g, '') || Utilities.formatDate(new Date(), 'America/Lima', 'yyyyMM');
   try {
-    var x = DET_solEntrar_(ruc, DET_solCred_(ruc));
+    var traza = [];
+    var x = DET_solEntrar_(ruc, DET_solCred_(ruc), traza);
     pasos.push('SOL y Plataforma Única: OK (' + Math.round((Date.now() - t0) / 1000) + ' s)');
     if (x.s.largas) pasos.push('direcciones largas enviadas en el cuerpo: ' + x.s.largas);
     var a = +per.slice(0, 4), m = +per.slice(4, 6), ult = new Date(a, m, 0).getDate();
@@ -360,7 +364,7 @@ function DET_motorProbar_(periodo, n) {
     Object.keys(DET_TIPOS_).forEach(function (tipo) { var r = DET_solConsultar_(x, ini, fin, '1', tipo); cuenta += r.length; pasos.push(DET_TIPOS_[tipo] + ': ' + r.length); });
     return { ok: true, periodo: per, empresas_con_clave: rucs.length, depositos: cuenta, pasos: pasos, segundos: Math.round((Date.now() - t0) / 1000) };
   } catch (e) {
-    return { ok: false, periodo: per, empresas_con_clave: rucs.length, pasos: pasos, error: String(e.message).slice(0, 200) };
+    return { ok: false, periodo: per, empresas_con_clave: rucs.length, pasos: pasos, error: String(e.message).slice(0, 200), traza: (typeof traza !== 'undefined' ? traza : []).slice(-30) };
   }
 }
 
