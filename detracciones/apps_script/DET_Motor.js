@@ -169,13 +169,27 @@ function DET_solEntrar_(ruc, cred, traza) {
   s.pedir(S.menu2, form({ action: 'prevApp' }));
   var mm = tMenu.match(/\bidCache\s*=\s*["'](eyJ[A-Za-z0-9_.\-]+)["']/) || tMenu.match(/(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,})/);
   var idc = mm ? mm[1] : '';
-  var ex = s.pedir(S.menu2 + '?action=execute&code=' + S.opcion + (idc ? '&idCache=' + idc : '') + '&s=ww1', null, null, false);
-  if (ex.loc) {
-    var loc = /^https?:/.test(ex.loc) ? ex.loc : S.plat + ex.loc;
-    s.pedir(loc);   // servletAcceso: deja la cookie de la plataforma
-    s.pedir(S.plat + '/app/recaudacion/tributaria/internet/html/carrito.html', null, { Referer: loc });
+  // execute: el navegador manda el idCache en la dirección (≈2 100 caracteres) y SUNAT responde 302 → servletAcceso.
+  // Apps Script no abre direcciones de más de ~2 000 caracteres, así que se prueban, en orden, formas equivalentes:
+  //   1) sin idCache en la dirección (la sesión ya lo conoce);  2) con idCache en el cuerpo (POST).
+  var ex = null, como = '', intentos = [
+    ['sin idCache', function () { return s.pedir(S.menu2 + '?action=execute&code=' + S.opcion + '&s=ww1', null, null, false); }],
+    ['idCache en el cuerpo', function () { return s.pedir(S.menu2, { action: 'execute', code: S.opcion, idCache: idc, s: 'ww1' }, null, false); }]
+  ];
+  for (var i = 0; i < intentos.length && !(ex && ex.loc); i++) {
+    var e1 = intentos[i][1]();
+    var enCuerpo = !e1.loc && (e1.txt.match(/["'](https?:\/\/e-plataformaunica[^"'\s<>]*servletAcceso[^"'\s<>]*)["']/) || e1.txt.match(/["']([^"'\s<>]*servletAcceso[^"'\s<>]*)["']/));
+    if (enCuerpo) e1.loc = enCuerpo[1].replace(/&amp;/g, '&');
+    if (traza) traza.push('execute ' + intentos[i][0] + ': ' + e1.st + (e1.loc ? ' → servletAcceso (' + e1.loc.length + ')' : ' · sin salida') + (enCuerpo ? ' [tomado del cuerpo]' : ''));
+    if (e1.loc) { ex = e1; como = intentos[i][0]; }
   }
-  if (traza) traza.push('armadura OAuth: ' + (m ? 'sí' : 'no') + ' · idCache: ' + (idc ? 'sí (' + idc.length + ')' : 'no') + ' · execute→Location: ' + (ex.loc ? 'sí' : 'no'));
+  if (ex && ex.loc) {
+    var loc = /^https?:/.test(ex.loc) ? ex.loc : S.plat + ex.loc;
+    var sa = s.pedir(loc);   // servletAcceso: deja la cookie de la plataforma (si es muy larga, va en el cuerpo)
+    if (traza) traza.push('servletAcceso: ' + sa.st);
+    s.pedir(S.plat + '/app/recaudacion/tributaria/internet/html/carrito.html', null, { Referer: loc.length < 1500 ? loc : S.plat + '/' });
+  }
+  if (traza) traza.push('armadura OAuth: ' + (m ? 'sí' : 'no') + ' · idCache: ' + (idc ? 'sí (' + idc.length + ')' : 'no') + ' · forma: ' + (como || 'ninguna'));
   if (!idc || s.ultima.indexOf('plataformaunica') < 0) throw new Error('no se pudo entrar a la Plataforma Única de SUNAT');
   return { s: s, idc: idc };
 }
