@@ -1,7 +1,7 @@
 /**
  * ⚡ Kontaflux — CP_Grupo.js: 🛒 Compras · Grupo y 💰 Ventas · Grupo (todas las empresas en una sola pestaña).
  *
- * Arriba se elige Empresa («Todas» o una), Año, Mes («Todo el año» o uno) y Registro SIRE; la tabla cambia sola con
+ * Arriba se elige Empresa («Todas», una, o «☑ Varias» = las marcadas en la fila 5), Año, Mes («Todo el año» o uno) y Registro SIRE; la tabla cambia sola con
  * fórmulas (FILTER) sobre una pestaña oculta (_GCompras / _GVentas) que el script llena leyendo el libro de cada empresa.
  * Se pone al día al terminar la descarga de cada empresa y con el menú «🗂️ Compras y ventas del grupo (actualizar)».
  * Solo lee los libros: no cambia nada en ellos. Se apaga en ⚙️ Opciones.
@@ -68,7 +68,8 @@ function CP_grpActualizar_(lib, rucs, anios, t0) {
 /** La pestaña visible: selectores arriba y la tabla con fórmulas. Solo se rearma si falta (los selectores se conservan). */
 function CP_grpVista_(lib, datos) {
   var g = CP_GRP_[lib], ss = CP_ss_(), h = ss.getSheetByName(g.vista), D = g.datos + '!';
-  var empresas = ['Todas'].concat(CP_empresas_(false).map(function (e) { return e.nombre; }));
+  var nombres = CP_empresas_(false).map(function (e) { return e.nombre; });
+  var empresas = ['Todas', CP_GRP_VARIAS_].concat(nombres);
   var anios = {}; (datos || []).forEach(function (f) { if (f[2]) anios[f[2]] = 1; });
   var listaAnios = Object.keys(anios).sort().reverse();
   if (!listaAnios.length) listaAnios = [CP_mesAtras_(1).slice(0, 4)];
@@ -77,6 +78,7 @@ function CP_grpVista_(lib, datos) {
   if (nueva) h = ss.insertSheet(g.vista, Math.min(3, ss.getSheets().length));
   var regla = function (lista) { return SpreadsheetApp.newDataValidation().requireValueInList(lista, true).setAllowInvalid(false).build(); };
   if (!nueva && String(h.getRange('A1').getValue()).indexOf('·') < 0) nueva = true;
+  if (!nueva && String(h.getRange('A1').getNote() || '').charAt(0) !== '*') nueva = true;   // pestaña de antes de «☑ Varias»: se rearma una vez
   if (nueva) {
     h.clear(); h.setConditionalFormatRules([]);
     try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
@@ -89,8 +91,7 @@ function CP_grpVista_(lib, datos) {
     h.getRange('B3:E3').merge(); h.getRange('I3:J3').merge(); h.getRange('L3:N3').merge();
     h.getRange('B3').setValue('Todas'); h.getRange('G3').setValue(+listaAnios[0]); h.getRange('I3').setValue('Todo el año'); h.getRange('L3').setValue('Todos');
     ['B3', 'G3', 'I3', 'L3'].forEach(function (a) { h.getRange(a).setFontWeight('bold').setFontSize(11).setBackground('#EEF2FF').setFontColor('#3730A3').setHorizontalAlignment('center'); });
-    h.getRange('P2:Z3').merge().setValue('Elija arriba y la tabla cambia sola. Para ver VARIAS empresas: deje «Todas» y use el botón de filtro ▾ de la columna Empresa.')
-      .setFontColor(CP_.GRIS).setFontSize(8).setWrap(true);
+    h.getRange('P2:Z3').merge().setFontColor(CP_.GRIS).setFontSize(8).setWrap(true);
     h.setRowHeight(3, 28);
     // resumen de lo que se ve
     h.getRange('A4:Z4').merge().setFormula('="🧾 "&TEXT(COUNTA(A7:A),"#,##0")&" comprobantes   ·   Base S/ "&TEXT(SUM(I7:I),"#,##0.00")&"   ·   IGV S/ "&TEXT(SUM(J7:J),"#,##0.00")' +
@@ -103,10 +104,10 @@ function CP_grpVista_(lib, datos) {
     h.setRowHeight(6, 34);
     [180, 64, 82, 110, 104, 96, 240, 44, 100, 90, 90, 100, 104, 104, 170, 80, 200, 180, 120, 120, 40, 40, 40, 64, 64, 70].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
     h.hideColumns(21, 3);
-    // la tabla: una sola fórmula
-    var cond = '((($B$3="Todas")+(' + D + '$A$2:$A=$B$3))>0)*((' + D + '$C$2:$C&"")=($G$3&""))*((($I$3="Todo el año")+IFERROR(' + D + '$D$2:$D=MATCH($I$3,{"' + CP_.MESES.slice(1).join('","') + '"},0),FALSE))>0)' +
+    // la tabla: una sola fórmula (se escribe en CP_grpVarias_, abajo)
+    var cond = '*((' + D + '$C$2:$C&"")=($G$3&""))*((($I$3="Todo el año")+IFERROR(' + D + '$D$2:$D=MATCH($I$3,{"' + CP_.MESES.slice(1).join('","') + '"},0),FALSE))>0)' +
       '*((($L$3="Todos")+ISNUMBER(SEARCH(LEFT($L$3,FIND(" ",$L$3)-1),' + D + '$T$2:$T)))>0)';
-    h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$W,' + D + '$X$2:$Z},' + D + '$A$2:$A<>"",' + cond + '),"Sin comprobantes con lo elegido")');
+    h.getRange('A1').setNote(cond);   // resto de la condición (año, mes, SIRE): la usa CP_grpVarias_
     h.getRange('X7').setFormula('=ARRAYFORMULA(IF(U7:U="",,HYPERLINK(U7:U,"📄 PDF")))');
     h.getRange('Y7').setFormula('=ARRAYFORMULA(IF(V7:V="",,HYPERLINK(V7:V,"🧾 XML")))');
     h.getRange('Z7').setFormula('=ARRAYFORMULA(IF(W7:W="",,HYPERLINK(W7:W,"📊 Abrir")))');
@@ -133,10 +134,42 @@ function CP_grpVista_(lib, datos) {
   }
   // listas al día (las empresas y los años cambian)
   h.getRange('B3').setDataValidation(regla(empresas));
+  try { CP_grpVarias_(h, D, nombres); } catch (e) { console.warn('grupo varias: ' + e.message); }
   h.getRange('G3').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(listaAnios, true).setAllowInvalid(true).build());
   h.getRange('I3').setDataValidation(regla(meses));
   h.getRange('L3').setDataValidation(regla(sire));
   if (empresas.indexOf(String(h.getRange('B3').getValue())) < 0) h.getRange('B3').setValue('Todas');
+}
+
+/* ============================================================ ☑ varias empresas */
+
+var CP_GRP_VARIAS_ = '☑ Varias (marcar en la fila 5)';
+
+/** Fila 5: una casilla por empresa (hasta 8). Con «☑ Varias» arriba, la tabla muestra solo las marcadas. Las marcas se conservan
+ *  al ponerse al día. También (re)escribe la fórmula de la tabla, así las pestañas ya hechas reciben la opción sin rearmarse. */
+function CP_grpVarias_(h, D, nombres) {
+  var MAX = 8, previas = {};
+  var f5 = h.getRange(5, 1, 1, 24).getValues()[0];
+  for (var i = 0; i < MAX; i++) if (f5[i * 3 + 1]) previas[String(f5[i * 3 + 1])] = f5[i * 3] === true;
+  var r5 = h.getRange(5, 1, 1, 24);
+  try { r5.breakApart(); } catch (e) {}
+  r5.clearContent().clearDataValidations().setBackground('#F8FAFC').setFontSize(8).setFontColor('#334155');
+  var lista = nombres.slice(0, MAX);
+  lista.forEach(function (n, i) {
+    var c = 1 + i * 3;
+    h.getRange(5, c).insertCheckboxes().setValue(previas[n] === true).setHorizontalAlignment('right');
+    h.getRange(5, c + 1, 1, 2).merge().setValue(n).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP).setHorizontalAlignment('left');
+  });
+  h.setRowHeight(5, 24);
+  var cas = [], nom = [];
+  lista.forEach(function (n, i) { cas.push('$' + String.fromCharCode(65 + i * 3) + '$5'); nom.push('$' + String.fromCharCode(66 + i * 3) + '$5'); });
+  var marcadas = lista.length ? 'ISNUMBER(MATCH(' + D + '$A$2:$A,{' + lista.map(function (n, i) { return 'IF(' + cas[i] + ',' + nom[i] + ',"§")'; }).join(',') + '},0))' : 'FALSE';
+  var emp = '((($B$3="Todas")+(' + D + '$A$2:$A=$B$3)+(($B$3="' + CP_GRP_VARIAS_ + '")*' + marcadas + '))>0)';
+  var resto = String(h.getRange('A1').getNote() || '');
+  if (resto.charAt(0) !== '*') return;   // pestaña de antes: se rearma en la próxima puesta al día
+  h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$W,' + D + '$X$2:$Z},' + D + '$A$2:$A<>"",' + emp + resto + '),"Sin comprobantes con lo elegido")');
+  h.getRange('P2').setValue('Elija arriba y la tabla cambia sola. Para ver VARIAS empresas: en EMPRESA elija «☑ Varias» y marque las casillas de la fila 5.' +
+    (nombres.length > MAX ? ' (Casillas para las primeras ' + MAX + '; para las demás use el filtro ▾ de la columna Empresa.)' : ''));
 }
 
 /* ============================================================ menú y robot */

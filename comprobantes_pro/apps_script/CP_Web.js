@@ -119,7 +119,8 @@ var CP_TAREAS_ = [
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
-  ['descargar_mes', '⬇️ Descargar un mes con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611; vacío = mes anterior)', 'anio']
+  ['descargar_mes', '⬇️ Descargar un mes con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611; vacío = mes anterior)', 'anio'],
+  ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)']
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
@@ -130,6 +131,13 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
+  if (t === 'grupo') {
+    var t0 = Date.now(), r1 = CP_grpActualizar_('compra', null, null, t0), r2 = CP_grpActualizar_('venta', null, null, t0), ss = CP_ss_();
+    var chk = function (lib) { var h = ss.getSheetByName(CP_GRP_[lib].vista); return h ? { varias: String(h.getRange('A7').getFormula()).indexOf('Varias') > 0,
+      casillas: h.getRange(5, 1, 1, 24).getValues()[0].filter(function (v) { return v === true || v === false; }).length } : null; };
+    try { CP_log_('🔧 Tarea', 'grupo', 'compras ' + r1.filas + ' · ventas ' + r2.filas); } catch (x) {}
+    return { ok: true, compras: r1.filas, ventas: r2.filas, completo: r1.completo && r2.completo, vistaCompras: chk('compra'), vistaVentas: chk('venta') };
+  }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 
