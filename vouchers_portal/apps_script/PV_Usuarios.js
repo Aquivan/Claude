@@ -106,6 +106,7 @@ function doPost(e) {
   var q;
   try { q = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
   try {
+    if (q.f === 'tarea') return salida(PV_tareaWeb_(q));   // 🔧 puerta de tareas remotas (PV_Tarea.js)
     var a = q.args || [];
     if (q.f === 'PV_entrar') return salida({ ok: true, r: PV_entrar(a[0], a[1], a[2]) });
     if (q.f === 'PV_entrarTelegram') return salida({ ok: true, r: PV_entrarTelegram(a[0]) });

@@ -4,3 +4,4 @@
  */
 var PV_URL_ = '';
 var PV_PUENTE_URL_ = '';
+var PV_TAREA_SHA_ = '';   // huella de la clave de tareas remotas; la escribe el workflow (en el repo queda vacía)

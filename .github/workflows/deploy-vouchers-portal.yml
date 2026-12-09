@@ -30,6 +30,23 @@ on:
           - comparar
           - subir
           - crear-proyecto
+          - ejecutar
+      tarea:
+        description: "Tarea remota (solo con accion=ejecutar). Ej.: ping"
+        required: false
+        default: "ping"
+      anio:
+        description: "Año para la tarea (si aplica)"
+        required: false
+        default: ""
+      idx:
+        description: "Número (solo diagnóstico); vacío = todo"
+        required: false
+        default: ""
+      correr:
+        description: "1 = corre de verdad; vacío = solo mira"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -94,6 +111,8 @@ jobs:
       - name: Direcciones del portal y de la hoja de Vouchers
         id: dir
         if: hashFiles('vouchers_portal/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion == 'subir' || inputs.accion == 'crear-proyecto')
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
           leer() { python3 -c "
           import json,sys
@@ -111,7 +130,10 @@ jobs:
           [ -z "$HOJA" ] && echo "::warning::No encontré la aplicación web de la hoja de Vouchers: 🔁 Releer y ⚡ Procesar no funcionarán en el portal."
           echo "portal=$PORTAL" >> "$GITHUB_OUTPUT"
           URLH=""; [ -n "$HOJA" ] && URLH="https://script.google.com/macros/s/$HOJA/exec"
-          printf "/**\n * 🌐 Direcciones de las aplicaciones web (este portal y el puente de la hoja de Vouchers).\n * Este archivo lo REESCRIBE el workflow «Desplegar Portal de Vouchers» en cada despliegue; en el repositorio queda vacío.\n */\nvar PV_URL_ = '%s';\nvar PV_PUENTE_URL_ = '%s';\n" "$PORTAL" "$URLH" > PV_Despliegue.js
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"
+          SHA2=$(CLAVE="$CLAVE" python3 -c "import hashlib,os;print(hashlib.sha256(os.environ['CLAVE'].encode()).hexdigest())")
+          printf "/**\n * 🌐 Direcciones de las aplicaciones web (este portal y el puente de la hoja de Vouchers).\n * Este archivo lo REESCRIBE el workflow «Desplegar Portal de Vouchers» en cada despliegue; en el repositorio queda vacío.\n */\nvar PV_URL_ = '%s';\nvar PV_PUENTE_URL_ = '%s';\nvar PV_TAREA_SHA_ = '%s';\n" "$PORTAL" "$URLH" "$SHA2" > PV_Despliegue.js
 
       - name: Subir y publicar el portal
         if: hashFiles('vouchers_portal/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion == 'subir' || inputs.accion == 'crear-proyecto')
@@ -142,6 +164,32 @@ jobs:
           echo "::notice title=Portal publicado::El enlace lo ve el administrador en el portal (👥 Usuarios). Primera vez: abra https://script.google.com/d/$SID/edit, elija doGet y pulse Ejecutar para dar permisos."
           N=$(clasp --json list-versions 2>/dev/null | grep -c '"versionNumber"' || true)
           echo "Versiones del proyecto del portal: $N de 200"
+
+      - name: Ejecutar una tarea remota
+        if: hashFiles('vouchers_portal/apps_script/.clasp.json') != '' && github.event_name == 'workflow_dispatch' && inputs.accion == 'ejecutar'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          TAREA: ${{ inputs.tarea }}
+          ANIO: ${{ inputs.anio }}
+          IDX: ${{ inputs.idx }}
+          CORRER: ${{ inputs.correr }}
+        run: |
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          DID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Portal Vouchers')]
+          print(b[0]['deploymentId'] if b else '')")
+          [ -n "$DID" ] || { echo "::error::No se halló la aplicación web del portal"; exit 1; }
+          echo "::add-mask::$DID"
+          URL="https://script.google.com/macros/s/$DID/exec"
+          BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'f':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or '','idx':os.environ.get('IDX') or '','correr':os.environ.get('CORRER') or ''}))")
+          echo "Ejecutando tarea '${TAREA:-ping}'…"
+          OUT=$(curl -sS -L -m 360 -H 'Content-Type: application/json' --data-binary "$BODY" "$URL")
+          echo "Respuesta (primeros 300): ${OUT:0:300}"
+          echo "$OUT" | python3 -c "import json,sys; t=sys.stdin.read(); o=(json.loads(t) if t.strip().startswith('{') else None); print('RESULTADO:', (json.dumps(o.get('res') or o, ensure_ascii=False) if o else 'NO-JSON (revisa URL/acceso)')); sys.exit(0 if (o and o.get('ok')) else 1)"
 
       - name: Limpiar credenciales
         if: always()
