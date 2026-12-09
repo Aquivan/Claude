@@ -93,7 +93,7 @@ function TG_tareaFuentesKf_() {
       var ta = Date.now(), da = [];
       g.ant.forEach(function (l) { leerLiquidacionAntigua_(l, da); });
       fila.seg_antigua = Math.round((Date.now() - ta) / 1000);
-      var mk = mapa(dk), ma = mapa(da), comun = 0, soloKf = 0, soloAnt = 0, difTotal = 0, difEstado = 0, porTipoSoloAnt = {}, porMesSoloAnt = {};
+      var mk = mapa(dk), ma = mapa(da), comun = 0, soloKf = 0, soloAnt = 0, difTotal = 0, difEstado = 0, porTipoSoloAnt = {}, porMesSoloAnt = {}, porEstSoloAnt = {};
       Object.keys(mk).forEach(function (c) {
         if (!ma[c]) { soloKf++; return; }
         comun++;
@@ -101,7 +101,8 @@ function TG_tareaFuentesKf_() {
         if (mk[c].estadoSire && ma[c].estadoSire && mk[c].estadoSire.slice(0, 2) !== ma[c].estadoSire.slice(0, 2)) difEstado++;
       });
       Object.keys(ma).forEach(function (c) { if (!mk[c]) { soloAnt++; var tp = normTipo_(ma[c].tipo) + (ma[c].receptorRuc === ruc ? ' compra' : ' venta'); porTipoSoloAnt[tp] = (porTipoSoloAnt[tp] || 0) + 1;
-        var fm = ma[c].fecha instanceof Date ? Utilities.formatDate(ma[c].fecha, 'America/Lima', 'yyyy-MM') : String(ma[c].fecha || '').slice(0, 7); porMesSoloAnt[fm] = (porMesSoloAnt[fm] || 0) + 1; } });
+        var fm = ma[c].fecha instanceof Date ? Utilities.formatDate(ma[c].fecha, 'America/Lima', 'yyyy-MM') : String(ma[c].fecha || '').slice(0, 7); porMesSoloAnt[fm] = (porMesSoloAnt[fm] || 0) + 1; var es = String(ma[c].estadoSire || '(vacío)').slice(0, 14); porEstSoloAnt[es] = (porEstSoloAnt[es] || 0) + 1; } });
+      fila.solo_antigua_por_estado = porEstSoloAnt;
       fila.solo_antigua_por_mes = porMesSoloAnt;
       var juntos = leerDocumentosSire_(cfg, g.kf.concat(g.ant.map(function (l) { return { ruc: l.ruc, anio: l.anio, id: l.id, complemento: g.kf.length > 0 }; })));
       fila.juntos_unicos = Object.keys(mapa(juntos)).length;
