@@ -226,7 +226,10 @@ function CP_liqHojaLiq_(h, ruc, anio) {
   h.getRange(F0, I.pagar, 13, 1).setFontWeight('bold');
   h.getRange(4, 1, 15, n).setBorder(true, true, true, true, true, true, CP_.LINEA, SpreadsheetApp.BorderStyle.SOLID);
   try { h.setRowHeightsForced(F0, 13, 24); } catch (e) {}
-  h.setFrozenRows(5); h.setFrozenColumns(2);
+  h.setFrozenRows(5);
+  // El título va combinado a todo lo ancho; eso impide inmovilizar columnas (Sheets no deja partir una celda
+  // combinada). Se intenta igual, pero si falla NO debe tumbar el armado de la hoja ni la escritura de _Datos.
+  try { h.setFrozenColumns(2); } catch (e) { try { CP_log_('🧮 Liquidación', '', 'no se inmovilizaron columnas: ' + e.message); } catch (z) {} }
 
   // colores: ✏️ editado, a pagar, saldo a favor, estado SIRE
   var forms = [], R = function (k, filas) { return h.getRange(F0, I[k], filas || 12, 1); };
