@@ -14,6 +14,32 @@ ruc = e["SUNAT_RUC"]
 sun = S.Sunat(ruc, e["SUNAT_USUARIO"], e["SUNAT_CLAVE"], e["SIRE_CLIENT_ID"], e["SIRE_CLIENT_SECRET"])
 periodo = e.get("PERIODO") or "202611"
 
+if e.get("MODO") == "versiones":   # registro aceptado vs propuesta de un mes: estado, archivos y cantidad de filas (sin datos)
+    import re as _re
+    for lib in ("compra", "venta"):
+        for nom, ofi in (("registro", True), ("propuesta", False)):
+            t0 = time.time()
+            try:
+                tk = sun._pedir(periodo, lib, ofi)
+                arch = sun._esperar(tk, periodo)
+                info = []
+                for a in arch:
+                    try:
+                        b = sun._bajar(a, lib)
+                        info.append(f"{len(b)} bytes")
+                    except Exception as x:  # noqa: BLE001
+                        info.append(_re.sub(r"[0-9]{8,}", "#", str(x))[:120])
+                filas = 0
+                try:
+                    filas = len(S.filas_de([sun._bajar(a, lib) for a in arch], S.CAB_VENTAS if lib == "venta" else None))
+                except Exception:  # noqa: BLE001
+                    pass
+                print(f"{lib} {periodo} {nom}: archivos {len(arch)} · {info} · filas {filas} · {time.time() - t0:.0f}s")
+            except Exception as x:  # noqa: BLE001
+                print(f"{lib} {periodo} {nom}: {_re.sub(r'[0-9]{8,}', '#', str(x))[:200]} · {time.time() - t0:.0f}s")
+        print(f"{lib} {periodo} presentado: {sun._presentado(periodo, lib)}")
+    sys.exit(0)
+
 if e.get("MODO") == "vacios":   # ¿qué dice SUNAT en un mes que da «error 500»? Estado del periodo y respuesta cruda (sin números)
     import re as _re
     for lib in ("compra", "venta"):
