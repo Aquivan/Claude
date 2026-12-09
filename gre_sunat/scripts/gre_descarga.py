@@ -168,7 +168,7 @@ def listar(tk, ruc, ini, fin, a_la_vez=6):
 RELLENADOS = [0, 0]   # [pedidos, guías encontradas]
 
 
-def rellenar_huecos(tk, ruc, todas, tope=4000):
+def rellenar_huecos(tk, ruc, todas, tope=None):
     """Días con más de 100 guías en una misma franja y serie: SUNAT no las entrega todas. Las guías propias van
     numeradas seguidas, así que los números que faltan entre dos guías vistas se piden UNO POR UNO (serie + número),
     entre las fechas de esas dos guías. Se puede apagar con GRE_HUECOS=no."""
@@ -198,6 +198,13 @@ def rellenar_huecos(tk, ruc, todas, tope=4000):
             if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 30:
                 continue
             pedidos += [(cod, serie, n, a, b) for n in range(n1 + 1, n2)]
+    if tope is None:   # tope de números a pedir uno por uno (GRE_HUECOS_TOPE; por defecto 15000)
+        try:
+            tope = int(os.environ.get("GRE_HUECOS_TOPE") or 15000)
+        except ValueError:
+            tope = 15000
+    if len(pedidos) > tope:
+        print(f"⚠️ huecos: {len(pedidos)} números por pedir; se piden {tope} (el resto en la próxima corrida)", flush=True)
     pedidos = pedidos[:tope]
     if not pedidos:
         return
