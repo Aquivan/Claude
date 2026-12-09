@@ -11,7 +11,8 @@ var TG_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
-  ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)']
+  ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)'],
+  ['retencion_3', '🧾 Probar la consulta de retención 3% del bot (solo cuenta)']
 ];
 
 function TG_tareaSha_(s) {
@@ -32,6 +33,7 @@ function TG_tareaCorrer_(d) {
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
   if (t === 'fuentes_kf') return TG_tareaFuentesKf_();
+  if (t === 'retencion_3') return TG_tareaRet3_(d);
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 
@@ -172,4 +174,15 @@ function TG_tareaMenu_(lista, correr, nombre) {
   var msg = (res && res.ok ? '✅ Listo: ' : '❌ No se pudo: ') + x[1] + '\n\n' + lineas.join('\n').slice(0, 1500);
   if (ui) ui.alert('🔧 Tareas de mantenimiento · ' + nombre, msg, ui.ButtonSet.OK); else Logger.log(msg);
   return res;
+}
+
+/** 🧾 Prueba de la herramienta retencion_3 (la que usa la IA del bot). Solo números por empresa (n.º de orden): sin nombres ni RUC. */
+function TG_tareaRet3_(d) {
+  var c = TG_ctxDatos_(TG_ss_()), anio = parseInt(d && d.anio, 10) || new Date().getFullYear(), out = [], t0 = Date.now();
+  c.cfg.grupo.forEach(function (ruc, i) {
+    var r = TGH_.retencion_3(c, { empresa: ruc, anio: anio, max: 1500 }), n = { compras: 0, ventas: 0, s_compras: 0, s_ventas: 0 };
+    r.filas.forEach(function (f) { var k = /Compras/.test(f[1]) ? 'compras' : 'ventas'; n[k]++; n['s_' + k] = Math.round((n['s_' + k] + (Number(f[f.length - 1]) || 0)) * 100) / 100; });
+    n.empresa = i + 1; out.push(n);
+  });
+  return { ok: true, anio: anio, segundos: Math.round((Date.now() - t0) / 1000), empresas: out };
 }
