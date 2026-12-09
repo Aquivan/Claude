@@ -128,7 +128,8 @@ function CP_grpVista_(lib, datos) {
       SpreadsheetApp.newConditionalFormatRule().whenTextContains('❌').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([V]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenTextContains('⛔').setBackground('#FEE2E2').setFontColor('#991B1B').setBold(true).setRanges([S]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A7<>"",ISEVEN(ROW()))').setBackground('#F8FAFC').setRanges([h.getRange(7, 1, nf, 16)]).build()]);
-    h.setFrozenRows(6); h.setFrozenColumns(1);
+    h.setFrozenRows(6);
+    try { h.setFrozenColumns(1); } catch (e) {}   // con el título combinado de lado a lado Sheets puede no dejar: se sigue sin inmovilizar la columna
     try { h.getRange(6, 1, nf + 1, 20).createFilter(); } catch (e) {}
   } else if (h.getMaxRows() < (datos || []).length + 10) {
     h.insertRowsAfter(h.getMaxRows(), (datos || []).length + 10 - h.getMaxRows());
