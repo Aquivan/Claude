@@ -36,23 +36,24 @@ function buscarLiquidaciones_(cfg) {
   return KFX_mezclar_(cfg, res);   // ⚡ por empresa y año manda Kontaflux si tiene libro (FuentesKontaflux.js)
 }
 
-/** Lee los documentos SIRE de todas las liquidaciones encontradas. */
+/** Lee los documentos SIRE de todas las liquidaciones encontradas (⚡ Kontaflux primero; la hoja antigua completa lo que falte). */
 function leerDocumentosSire_(cfg, liquidaciones) {
-  var docs = [], respaldo = {};
+  var docs = [], deKf = {};
   liquidaciones.forEach(function (lq) {
-    if (lq.kf) {   // ⚡ libro de Kontaflux
-      try { docs.push.apply(docs, KFX_documentos_(cfg, lq)); return; }
-      catch (e) {
-        console.warn('Kontaflux ' + lq.ruc + ' ' + lq.anio + ' ' + lq.kf + ': ' + e.message + ' → se usa la Liquidacion IGV antigua');
-        var k = lq.ruc + '|' + lq.anio;
-        if (respaldo[k]) return;
-        respaldo[k] = 1;
-        var it = DriveApp.getFilesByName('Liquidacion IGV ' + lq.ruc + ' - ' + lq.anio);
-        if (!it.hasNext()) return;
-        lq = { ruc: lq.ruc, anio: lq.anio, id: it.next().getId() };
-      }
-    }
-    leerLiquidacionAntigua_(lq, docs);
+    if (!lq.kf) return;
+    try {
+      KFX_documentos_(cfg, lq).forEach(function (d) {
+        deKf[claveDoc_(d.emisorRuc, d.tipo, d.serie, d.numero)] = 1;
+        docs.push(d);
+      });
+    } catch (e) { console.warn('Kontaflux ' + lq.ruc + ' ' + lq.anio + ' ' + lq.kf + ': ' + e.message + ' → se usa la Liquidacion IGV antigua'); }
+  });
+  liquidaciones.forEach(function (lq) {
+    if (lq.kf) return;
+    if (!lq.complemento) { leerLiquidacionAntigua_(lq, docs); return; }
+    var tmp = [];
+    try { leerLiquidacionAntigua_(lq, tmp); } catch (e) { console.warn('Liquidacion IGV ' + lq.ruc + ' ' + lq.anio + ' (complemento): ' + e.message); return; }
+    tmp.forEach(function (d) { if (!deKf[claveDoc_(d.emisorRuc, d.tipo, d.serie, d.numero)]) docs.push(d); });
   });
   return docs;
 }

@@ -93,14 +93,18 @@ function TG_tareaFuentesKf_() {
       var ta = Date.now(), da = [];
       g.ant.forEach(function (l) { leerLiquidacionAntigua_(l, da); });
       fila.seg_antigua = Math.round((Date.now() - ta) / 1000);
-      var mk = mapa(dk), ma = mapa(da), comun = 0, soloKf = 0, soloAnt = 0, difTotal = 0, difEstado = 0, porTipoSoloAnt = {};
+      var mk = mapa(dk), ma = mapa(da), comun = 0, soloKf = 0, soloAnt = 0, difTotal = 0, difEstado = 0, porTipoSoloAnt = {}, porMesSoloAnt = {};
       Object.keys(mk).forEach(function (c) {
         if (!ma[c]) { soloKf++; return; }
         comun++;
         if (Math.abs((mk[c].total || 0) - (ma[c].total || 0)) > 0.05) difTotal++;
         if (mk[c].estadoSire && ma[c].estadoSire && mk[c].estadoSire.slice(0, 2) !== ma[c].estadoSire.slice(0, 2)) difEstado++;
       });
-      Object.keys(ma).forEach(function (c) { if (!mk[c]) { soloAnt++; var tp = normTipo_(ma[c].tipo) + (ma[c].receptorRuc === ruc ? ' compra' : ' venta'); porTipoSoloAnt[tp] = (porTipoSoloAnt[tp] || 0) + 1; } });
+      Object.keys(ma).forEach(function (c) { if (!mk[c]) { soloAnt++; var tp = normTipo_(ma[c].tipo) + (ma[c].receptorRuc === ruc ? ' compra' : ' venta'); porTipoSoloAnt[tp] = (porTipoSoloAnt[tp] || 0) + 1;
+        var fm = ma[c].fecha instanceof Date ? Utilities.formatDate(ma[c].fecha, 'America/Lima', 'yyyy-MM') : String(ma[c].fecha || '').slice(0, 7); porMesSoloAnt[fm] = (porMesSoloAnt[fm] || 0) + 1; } });
+      fila.solo_antigua_por_mes = porMesSoloAnt;
+      var juntos = leerDocumentosSire_(cfg, g.kf.concat(g.ant.map(function (l) { return { ruc: l.ruc, anio: l.anio, id: l.id, complemento: g.kf.length > 0 }; })));
+      fila.juntos_unicos = Object.keys(mapa(juntos)).length;
       fila.docs_kf = dk.length; fila.docs_antigua = da.length; fila.en_ambos = comun; fila.solo_kf = soloKf; fila.solo_antigua = soloAnt;
       fila.total_distinto = difTotal; fila.estado_sire_distinto = difEstado; fila.solo_antigua_por_tipo = porTipoSoloAnt;
     } catch (e) { fila.error = String(e.message).slice(0, 160); }
@@ -110,8 +114,6 @@ function TG_tareaFuentesKf_() {
   try {
     var n = 0, itr = DriveApp.getFoldersByName(KFX_RAIZ_); while (itr.hasNext()) { itr.next(); n++; }
     diag.carpetas_kontaflux = n;
-    var huella = function (t) { return t ? Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'cta|' + String(t).toLowerCase()).slice(0, 4).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('') : ''; };
-    diag.cuenta = huella(Session.getEffectiveUser().getEmail());
     var nk = 0, itk = DriveApp.searchFolders("title contains 'Kontaflux' and trashed = false"); while (itk.hasNext()) { itk.next(); nk++; }
     diag.buscar_kontaflux = nk;
     var rz = KFX_raiz_(); diag.raiz = !!rz;

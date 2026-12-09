@@ -78,7 +78,9 @@ function KFX_archivo_(carpeta, pref) {
   return null;
 }
 
-/** Junta lo de Kontaflux con las Liquidacion IGV antiguas: por empresa y año manda Kontaflux; lo que no tiene, la antigua. */
+/** Junta lo de Kontaflux con las Liquidacion IGV antiguas. Primero van los libros de Kontaflux; la hoja antigua de la
+ *  misma empresa y año queda como COMPLEMENTO: de ella solo se toman los documentos que Kontaflux no tiene
+ *  (meses aún no descargados con Kontaflux). Así nada se pierde aunque se apague la descarga antigua. */
 function KFX_mezclar_(cfg, antiguas) {
   if (KFX_fuente_(cfg) === 'ANTIGUO') return antiguas;
   var kf;
@@ -86,7 +88,10 @@ function KFX_mezclar_(cfg, antiguas) {
   catch (e) { console.warn('Kontaflux: no se pudo buscar los libros (' + e.message + '); se usa la Liquidacion IGV antigua'); return antiguas; }
   var hay = {};
   kf.forEach(function (l) { hay[l.ruc + '|' + l.anio] = 1; });
-  return kf.concat(antiguas.filter(function (l) { return !hay[l.ruc + '|' + l.anio]; }));
+  return kf.concat(antiguas.map(function (l) {
+    if (hay[l.ruc + '|' + l.anio]) l.complemento = true;
+    return l;
+  }));
 }
 
 /** Tipo «01 · Factura» → '01'. */
