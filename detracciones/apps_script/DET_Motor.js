@@ -272,12 +272,23 @@ function DET_motorTrabajar() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'DET_motorTrabajar') ScriptApp.deleteTrigger(t); });
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) { ScriptApp.newTrigger('DET_motorTrabajar').timeBased().after(60 * 1000).create(); return; }
-  var t0 = Date.now(), q;
+  var t0 = Date.now(), q, huboRespaldo = false;
   try {
     q = DET_motorCola_();
     while (q.length && Date.now() - t0 < DET_MOTOR_TOPE_MS_ - 60000) {
       var item = q[0];
       var r = DET_motorEmpresa_(item, t0);
+      if (r.respaldo) {   // 🛟 la hoja no pudo entrar a SUNAT: todo lo que queda se pide a GitHub en UN solo pedido
+        var porRango = {};
+        q.forEach(function (x) { var k = (x.sigue || x.desde || '') + '|' + (x.hasta || ''); (porRango[k] = porRango[k] || []).push(x.ruc); });
+        try {
+          var cfgR = DET_leerConfig_();
+          Object.keys(porRango).forEach(function (k) { var p = k.split('|'); DET_despacharGithub_(cfgR, porRango[k].join(','), p[0], p[1]); });
+          console.log('Motor Apps Script: ' + q.length + ' empresa(s) pasadas a GitHub (' + r.respaldo + ')');
+          PropertiesService.getScriptProperties().setProperty('DET_MOTOR_RESPALDO', JSON.stringify({ t: Date.now(), n: q.length, motivo: r.respaldo }));
+        } catch (e) { console.warn('Respaldo con GitHub: ' + e.message); }
+        q = []; huboRespaldo = true; break;
+      }
       if (r.pendiente) { q[0] = r.pendiente; break; }   // se cortó por tiempo: sigue en el próximo tramo desde ese mes
       q.shift();
       DET_motorGuardarCola_(q);
@@ -285,7 +296,7 @@ function DET_motorTrabajar() {
     DET_motorGuardarCola_(q);
   } finally { lock.releaseLock(); }
   if (q && q.length) ScriptApp.newTrigger('DET_motorTrabajar').timeBased().after(60 * 1000).create();
-  else {   // terminó la cola: en 1 minuto se rehacen las pestañas (y se reintentan las que fallaron)
+  else if (!huboRespaldo) {   // terminó la cola: en 1 minuto se rehacen las pestañas (y se reintentan las que fallaron)
     ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'DET_trasDescarga') ScriptApp.deleteTrigger(x); });
     ScriptApp.newTrigger('DET_trasDescarga').timeBased().after(60 * 1000).create();
   }
@@ -307,7 +318,10 @@ function DET_motorEmpresa_(item, t0) {
   if (!desde) { inicio = new Date(hoy.getTime() - DET_MOTOR_DIAS_ * 86400000); desde = f(inicio, 'yyyyMM'); }
   if (item.sigue) desde = item.sigue;   // continúa donde quedó
   var x;
-  try { x = DET_solEntrar_(ruc, cred); } catch (e) { fin(false, String(e.message).slice(0, 200)); return {}; }
+  try { x = DET_solEntrar_(ruc, cred); } catch (e) {
+    if (/SOL no aceptó/.test(e.message)) { fin(false, String(e.message).slice(0, 200)); return {}; }   // clave mala: GitHub tampoco podría
+    return { respaldo: String(e.message).slice(0, 120) };   // 🛟 la cola pasa esta empresa (y las demás) a GitHub
+  }
   var est = DET_webEstado_({ ruc: ruc, desde: inicio ? f(inicio, 'yyyy-MM-dd') : '' });
   var enHoja = est.meses || {}, ya = {};
   (est.constancias || []).forEach(function (n) { ya[String(n)] = 1; });
@@ -385,6 +399,8 @@ function DET_motorProbar_(periodo, n) {
 /** Estado del motor (para la tarea de mantenimiento): motor elegido, empresas con clave, cola. */
 function DET_motorEstado_() {
   var cfg = DET_leerConfig_(), q = DET_motorCola_();
+  var resp = {}; try { resp = JSON.parse(PropertiesService.getScriptProperties().getProperty('DET_MOTOR_RESPALDO') || '{}'); } catch (e) {}
   return { ok: true, motor: DET_motorAS_(cfg) ? 'Apps Script' : 'GitHub', empresas_con_clave: DET_solRucs_().length,
+    ultimo_respaldo_github: resp.t ? Utilities.formatDate(new Date(resp.t), 'America/Lima', 'dd/MM HH:mm') + ' · ' + resp.n + ' empresa(s) · ' + resp.motivo : 'ninguno',
     en_cola: q.length, trabajando: ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'DET_motorTrabajar'; }) };
 }

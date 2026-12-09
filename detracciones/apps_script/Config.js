@@ -29,7 +29,7 @@ var DET_PARAMETROS = [
   ['Descargar constancias de SUNAT', 'SI', 'SI = al pedir a SUNAT (a mano o la descarga diaria) también baja la Constancia de Depósito de cada detracción nueva (~5 KB c/u; las ya bajadas no se repiten). NO = solo la lista.'],
   ['Copiar constancias a Drive', 'SI', 'SI = convierte a PDF las constancias descargadas y las ordena en Drive por empresa / año / mes, con enlace en la pestaña Detracciones. NO = no copia.'],
   ['Carpeta de constancias', 'PDF Detracciones', 'Nombre de la carpeta (junto a esta hoja) donde se ordenan los PDF de las constancias.'],
-  ['Motor de descarga', 'GitHub', 'GitHub = el robot de GitHub entra a SUNAT (como siempre). Apps Script = lo hace esta misma hoja, sin GitHub (más lento: por tramos de 4,5 min). Para Apps Script primero use 🔑 Traer claves SOL desde GitHub. Para volver atrás, ponga GitHub.'],
+  ['Motor de descarga', 'GitHub', 'GitHub = el robot de GitHub entra a SUNAT (como siempre). Apps Script = lo hace esta misma hoja, sin GitHub (más lento: por tramos de 4,5 min). Para Apps Script primero use 🔑 Traer claves SOL desde GitHub. Si la hoja no logra entrar a SUNAT, esa empresa se pide sola a GitHub (respaldo). Hoy SUNAT exige para la Plataforma Única una dirección más larga de lo que Google permite a Apps Script, así que por ahora siempre termina en el respaldo. Para volver atrás, ponga GitHub.'],
   ['Última actualización', '', 'Se llena sola.'],
 ];
 

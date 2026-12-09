@@ -70,6 +70,11 @@ function DET_listarEmpresas_(cfg) {
 
 function DET_despachar_(cfg, empresa, desde, hasta) {
   if (DET_motorAS_(cfg)) { DET_motorEncolar_(cfg, empresa, desde, hasta); return; }   // ⚙️ motor Apps Script (DET_Motor.js)
+  DET_despacharGithub_(cfg, empresa, desde, hasta);
+}
+
+/** Pide la descarga al robot de GitHub (sin mirar el motor elegido; también es el respaldo del motor Apps Script). */
+function DET_despacharGithub_(cfg, empresa, desde, hasta) {
   // constancias: SI/NO según Config (las ya bajadas no se repiten)
   var p = DET_api_(cfg, '/actions/workflows/detracciones-descargar.yml/dispatches');
   p.method = 'post';
