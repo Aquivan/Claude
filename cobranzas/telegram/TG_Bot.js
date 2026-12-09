@@ -15,6 +15,7 @@ function doPost__reg(e) {
     if (p.canal === 'gr') return TGGH_doPost_(e);   // 🚚 guías pedidas desde la hoja «Guías de Remisión · Grupo» (TG_GuiasHoja.js)   // 🧠 Asistente IA abierto desde la hoja de Vouchers (AsistenteVouchers.js)
     if (p.canal === 'wa') return TGW_doPost_(e);   // 📲 preguntas que llegan por WhatsApp (TG_WhatsApp.js)
     if (p.canal === 'gh') return TGC_doPost_(e);   // 🧩 captcha de Quesito que pide el robot de GitHub (TG_Captcha.js)
+    if (p.canal === 'tarea') return TG_tareaWeb_(e);   // 🔧 puerta de tareas remotas (TG_Tarea.js); no toca el flujo del bot
     var secreto = PropertiesService.getScriptProperties().getProperty(TG_PROP_.SECRETO);
     if (!secreto || p.token !== secreto) return ContentService.createTextOutput('Forbidden');
     var u = JSON.parse(e.postData.contents);
