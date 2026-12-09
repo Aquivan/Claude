@@ -291,7 +291,7 @@ function CG_completarIndice_(ind, facturas, control, hasta, tope) {
 function CG_armarGuias_(ind, control) {
   return control.map(function (c) {
     var x = ind.g[c.clave], p = c.clave.split('-');
-    var g = x && !x.error ? JSON.parse(JSON.stringify(x)) : {
+    var g = x && !x.error ? Object.assign({}, x) : {   // copia simple (la profunda tardaba con miles de guías)
       tipo: c.tipo, serie: String(p[2] || '').toUpperCase(), numero: Number(p[3]) || 0, fecha: c.fechaCtl, emisor: p[0], dest: c.receptor, docs: [], lineas: [], placas: [], conductores: [], sinXml: true };
     g.clave = c.clave; g.estado = c.estado; g.baja = c.baja; g.sentido = c.sentido;
     g.pdf = c.pdf.url || (c.pdf.id ? 'https://drive.google.com/file/d/' + c.pdf.id + '/view' : '');

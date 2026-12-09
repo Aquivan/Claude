@@ -31,6 +31,10 @@ function CG_trabajar() {
   // 🛟 respaldo: si Google corta este turno (más de 6 min), el siguiente igual arranca solo en 8 minutos
   try { CG_quitar_('CG_seguir'); ScriptApp.newTrigger('CG_seguir').timeBased().after(8 * 60 * 1000).create(); } catch (e) {}
   var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false, saltar = {}, hizo = false;
+  try {   // ⏱ si el turno anterior lo cortó Google (más de 6 min), queda anotado en qué etapa
+    var et = PropertiesService.getScriptProperties().getProperty('CG_ETAPA');
+    if (et) { PropertiesService.getScriptProperties().deleteProperty('CG_ETAPA'); CG_log_('⏱ Turno cortado', '', 'Google cortó el turno anterior en: ' + et); }
+  } catch (e) {}
   try {
     while (Date.now() < hasta - 20000) {
       // 🐙 las empresas que esperan a GitHub se saltan: mientras tanto se atiende a las demás
@@ -52,7 +56,16 @@ function CG_trabajar() {
       ScriptApp.newTrigger('CG_seguir').timeBased().at(m).create();
     } else if (CG_cola_().length) CG_seguirLuego_(hizo ? 1 : 5);   // solo esperando a GitHub: se mira cada 5 min (avisa solo al terminar)
     else CG_quitar_('CG_seguir');   // nada en cola: se quita el respaldo
-  } finally { lock.releaseLock(); }
+  } finally { CG_etapa_(''); lock.releaseLock(); }
+}
+
+/** ⏱ Anota la etapa en curso (vacío = terminó bien) y devuelve los segundos desde la anterior. */
+var CG_ET_ = { t: 0, txt: '' };
+function CG_etapa_(txt) {
+  var p = PropertiesService.getScriptProperties(), s = CG_ET_.t ? Math.round((Date.now() - CG_ET_.t) / 1000) : 0;
+  CG_ET_.t = Date.now(); CG_ET_.txt = txt;
+  try { if (txt) p.setProperty('CG_ETAPA', txt + ' (' + CG_ahora_() + ')'); else p.deleteProperty('CG_ETAPA'); } catch (e) {}
+  return s;
 }
 
 /** Empresa, libros, comprobantes y guías de un trabajo (lo usan el turno y el pedido de GitHub). */
@@ -83,13 +96,16 @@ function CG_prep_(t) {
 /** Un trabajo: leer fuentes → completar índice → cruzar → reporte. → {listo} · {esperar} si lo está leyendo GitHub. */
 function CG_hacer_(t, hasta) {
   if (!t.solo && CG_ghEsperando_(t.ruc)) return { listo: false, esperar: true };
-  var P = CG_prep_(t), e = P.e, L = P.L;
+  CG_etapa_(t.ruc + ' ' + t.anio + ' · leer libros');
+  var P = CG_prep_(t), e = P.e, L = P.L, tiempos = [];
   if (P.vacio) {
     CG_marcarEmpresa_(e, '⚪ ' + t.anio + ': no hay libros de Kontaflux (compras ni ventas) para cruzar.');
     return { listo: true };
   }
   var facturas = P.facturas, control = P.control;
+  tiempos.push('libros ' + CG_etapa_(e.nombre + ' ' + t.anio + ' · abrir lo leído') + ' s');
   var carpeta = CG_carpetaEmpresa_(e), ind = CG_indice_(carpeta), av = { nuevas: 0, pendientes: 0 };
+  tiempos.push('índice ' + CG_etapa_(e.nombre + ' ' + t.anio + ' · leer XML') + ' s');
   if (!t.solo) {
     var cfgT = CG_cfg_();
     if (CG_ghUsar_(cfgT, e.ruc)) {   // 🐙 muchos XML por leer: que los lea GitHub de golpe
@@ -118,10 +134,13 @@ function CG_hacer_(t, hasta) {
       return { listo: false };
     }
   }
+  if (!t.solo) tiempos.push('XML ' + CG_etapa_(e.nombre + ' ' + t.anio + ' · cruzar') + ' s'); else CG_etapa_(e.nombre + ' ' + t.anio + ' · cruzar');
   facturas.forEach(function (f) { var x = ind.f[f.idXml]; f.refs = x && x.r ? x.r : []; f.xml = !!x; });
   var guias = CG_armarGuias_(ind, control);
   var res = CG_cruzar_(e.ruc, facturas, guias, CG_cfg_(), CG_reglas_());
+  tiempos.push('cruce ' + CG_etapa_(e.nombre + ' ' + t.anio + ' · escribir el reporte') + ' s');
   var ss = CG_escribirReporte_(e, t.anio, res, L, carpeta);
+  tiempos.push('reporte ' + CG_etapa_(e.nombre + ' ' + t.anio + ' · panel') + ' s');
   var cuenta = CG_contar_(res);
   cuenta._huerf = res.huerfanas.length;
   CG_panel_(e, t.anio, cuenta, ss);
@@ -129,7 +148,7 @@ function CG_hacer_(t, hasta) {
   CG_marcarEmpresa_(e, '✅ ' + t.anio + ': ' + facturas.length + ' comprobantes y ' + guias.length + ' guías cruzados · ❌ ' + cuenta.falta + ' · ⚠️ ' + cuenta.revisar +
     ' · 🚚 sin factura ' + res.huerfanas.length + (sinXmlG ? ' · ' + sinXmlG + ' guía(s) sin XML' : '') + (sinXmlF ? ' · ' + sinXmlF + ' factura(s) sin XML' : '') +
     (L.guias.length ? '' : ' · ⚠️ no se encontró el libro de guías (descargue las guías desde la hoja SIRE)'));
-  CG_log_('✅ Cruce', e.nombre, t.anio + ' · ' + facturas.length + ' comprobantes · ' + guias.length + ' guías · ' + av.nuevas + ' XML leídos ahora');
+  CG_log_('✅ Cruce', e.nombre, t.anio + ' · ' + facturas.length + ' comprobantes · ' + guias.length + ' guías · ' + av.nuevas + ' XML leídos ahora · ⏱ ' + tiempos.join(', '));
   return { listo: true };
 }
 

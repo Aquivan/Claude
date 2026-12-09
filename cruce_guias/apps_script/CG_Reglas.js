@@ -267,11 +267,29 @@ function CG_cruzar_(ruc, facturas, guias, cfg, reglas) {
     var tomadas = {};
     res.forEach(function (R) { R.grr.forEach(function (g) { tomadas[g.clave] = 1; }); });
     var pares = [];
+    // guías candidatas, agrupadas por quién la emite y a quién va (antes se recorrían TODAS por cada factura: lento con miles)
+    var cands = [], porEm = {}, porEmDest = {}, terceros = {};
+    vivas.forEach(function (g, i) {
+      if (g.tipo !== '09' || tomadas[g.clave]) return;
+      if ((g.docs || []).some(function (d) { return ['01', '03', '04', '12'].indexOf(d.tipo) >= 0; })) return;   // ya dice a qué factura pertenece
+      if (['01', '03', '14', '02'].indexOf(g.motivo || '01') < 0) return;
+      var x = { g: g, i: i };
+      (porEm[g.emisor] = porEm[g.emisor] || []).push(x);
+      (porEmDest[g.emisor + '>' + g.dest] = porEmDest[g.emisor + '>' + g.dest] || []).push(x);
+      if (g.motivo === '03') (terceros[g.emisor] = terceros[g.emisor] || []).push(x);
+    });
+    var unir = function (listas) {   // sin repetir y en el orden original (así el resultado es el mismo de antes)
+      var vis = {}, out = [];
+      listas.forEach(function (l) { (l || []).forEach(function (x) { if (!vis[x.i]) { vis[x.i] = 1; out.push(x); } }); });
+      return out.sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.g; });
+    };
+    var propias02 = (porEm[ruc] || []).filter(function (x) { return x.g.motivo === '02'; });
     pend.forEach(function (R) {
       var F = R.F;
-      vivas.forEach(function (g) {
-        if (g.tipo !== '09' || tomadas[g.clave]) return;
-        if ((g.docs || []).some(function (d) { return ['01', '03', '04', '12'].indexOf(d.tipo) >= 0; })) return;   // ya dice a qué factura pertenece
+      var lista = F.lib === 'compra'
+        ? unir([porEmDest[F.ruc + '>' + ruc], terceros[F.ruc], propias02])
+        : unir([porEmDest[ruc + '>' + F.ruc], terceros[ruc]]);
+      lista.forEach(function (g) {
         var propia = F.lib === 'compra' && g.emisor === ruc && g.motivo === '02';   // la empresa recogió la compra con su guía
         var ok = F.lib === 'compra' ? ((g.emisor === F.ruc && (g.dest === ruc || g.motivo === '03')) || propia) : (g.emisor === ruc && (g.dest === F.ruc || g.motivo === '03'));
         if (!ok || ['01', '03', '14', '02'].indexOf(g.motivo || '01') < 0) return;

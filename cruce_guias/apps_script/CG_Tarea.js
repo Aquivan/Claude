@@ -100,7 +100,7 @@ function CG_tareaEstado_() {
   }
   var g = ss.getSheetByName(CG_.H_REG);
   if (g && g.getLastRow() > 1) out.ultimos_registros = g.getRange(2, 1, Math.min(8, g.getLastRow() - 1), 4).getDisplayValues()
-    .map(function (f) { return f[0] + ' ' + f[1] + (/Error|⚠️/.test(f[1]) ? ' · ' + CG_tapar_(f[3]).slice(0, 140) : ''); });
+    .map(function (f) { return f[0] + ' ' + f[1] + (/Error|⚠️|⏱|Cruce$|GitHub/.test(f[1]) ? ' · ' + CG_tapar_(f[3]).slice(0, 140) : ''); });
   return out;
 }
 
