@@ -59,6 +59,50 @@ def armar(d):
     return armar_darwin(d)
 
 
+MONEDAS = {"PEN": "SOLES", "USD": "DÓLARES AMERICANOS", "EUR": "EUROS"}
+_U = ["", "UNO", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE", "DIEZ", "ONCE", "DOCE", "TRECE", "CATORCE",
+      "QUINCE", "DIECISÉIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE", "VEINTE", "VEINTIUNO", "VEINTIDÓS", "VEINTITRÉS",
+      "VEINTICUATRO", "VEINTICINCO", "VEINTISÉIS", "VEINTISIETE", "VEINTIOCHO", "VEINTINUEVE"]
+_D = ["", "", "", "TREINTA", "CUARENTA", "CINCUENTA", "SESENTA", "SETENTA", "OCHENTA", "NOVENTA"]
+_C = ["", "CIENTO", "DOSCIENTOS", "TRESCIENTOS", "CUATROCIENTOS", "QUINIENTOS", "SEISCIENTOS", "SETECIENTOS", "OCHOCIENTOS", "NOVECIENTOS"]
+
+
+def _cientos(n):
+    if n == 100:
+        return "CIEN"
+    c, r = divmod(n, 100)
+    t = _C[c]
+    if r < 30:
+        t += (" " if t and r else "") + _U[r]
+    else:
+        dd, u = divmod(r, 10)
+        t += (" " if t else "") + _D[dd] + (" Y " + _U[u] if u else "")
+    return t
+
+
+def en_letras(monto, moneda="PEN"):
+    """146.40 → «CIENTO CUARENTA Y SEIS CON 40/100 SOLES»."""
+    try:
+        v = round(abs(float(monto)), 2)
+    except (TypeError, ValueError):
+        return ""
+    ent, cen = int(v), int(round((v - int(v)) * 100))
+    if ent == 0:
+        txt = "CERO"
+    else:
+        mill, resto = divmod(ent, 1000000)
+        miles, cien = divmod(resto, 1000)
+        partes = []
+        if mill:
+            partes.append("UN MILLÓN" if mill == 1 else _cientos(mill).replace("VEINTIUNO", "VEINTIÚN").replace("UNO", "UN") + " MILLONES")
+        if miles:
+            partes.append("MIL" if miles == 1 else _cientos(miles).replace("VEINTIUNO", "VEINTIÚN").replace("UNO", "UN") + " MIL")
+        if cien:
+            partes.append(_cientos(cien))
+        txt = " ".join(partes)
+    return f"{txt} CON {cen:02d}/100 {MONEDAS.get(str(moneda or '').upper(), str(moneda or ''))}".strip()
+
+
 # Totales en el orden de Darwin IA (siempre los 10, aunque estén en 0.00)
 _ORDEN_DARWIN = [("Op. Gravadas", ("gravad",)), ("Op. Inafecto", ("inafect",)), ("Op. Exonerado", ("exoner",)),
                  ("Op. Gratuita", ("gratuit",)), ("Anticipos", ("anticip",)), ("Descuentos", ("descuent",)), ("ISC", ("isc",)),
@@ -81,6 +125,18 @@ def _totales_darwin(totales):
     if nograv:   # sin JSON (solo SIRE): lo no gravado va como inafecto
         out[1] = ("Op. Inafecto:", nograv)
     return out
+
+
+def _anchos_darwin(items):
+    """Anchos de columna según lo que traen los productos: la descripción se queda con todo el espacio que sobra."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    med = lambda textos, minimo, maximo: max(minimo, min(maximo, max([stringWidth(str(t or ""), "Helvetica", 7.2) + 7 for t in textos] or [0])))  # noqa: E731
+    cant = med([_q(i.get("cant")) for i in items] + ["CANTIDAD"], 12 * mm, 20 * mm)
+    um = med([i.get("um") for i in items], 11 * mm, 24 * mm)
+    cod = med([i.get("cod") for i in items], 12 * mm, 26 * mm)
+    num = lambda k: med([_m(i.get(k)) for i in items] + ["PRECIO UNIT."], 17 * mm, 26 * mm)  # noqa: E731
+    vu, pu, vv = num("vu"), num("pu"), num("valor")
+    return [cant, um, cod, ANCHO - (cant + um + cod + vu + pu + vv), vu, pu, vv]
 
 
 def armar_darwin(d):
@@ -109,19 +165,24 @@ def armar_darwin(d):
     emisor = [Paragraph(_e(d.get("emisor")), pe)]
     if d.get("emisor_dir"):
         emisor.append(Paragraph(_e(d["emisor_dir"]), pd))
-    caja = Table([[Paragraph(f"R.U.C. {_e(d.get('emisor_ruc'))}", pc)], [Paragraph(_e(d.get("tipo")), pc2)],
-                  [Paragraph(f"{_e(d.get('serie'))} - {_e(d.get('numero'))}", pc)]], colWidths=[72 * mm])
+    caja = Table([[Paragraph(f"R.U.C. {_e(d.get('emisor_ruc'))}", pc)],
+                  [Paragraph(_e(NOMBRE_TIPO.get(d.get("tipo"), "COMPROBANTE " + str(d.get("tipo") or ""))), pc)],
+                  [Paragraph(f"{_e(d.get('serie'))} - {_e(d.get('numero'))}", pc2)]], colWidths=[72 * mm])
     caja.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.9, negro), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-                              ("TOPPADDING", (0, 0), (-1, 0), 6), ("BOTTOMPADDING", (0, -1), (-1, -1), 7)]))
+                              ("TOPPADDING", (0, 0), (-1, 0), 6), ("BOTTOMPADDING", (0, -1), (-1, -1), 6), ("TOPPADDING", (0, 1), (-1, 1), 2),
+                              ("BOTTOMPADDING", (0, 1), (-1, 1), 2)]))
     cab = Table([[emisor, caja]], colWidths=[ANCHO - 74 * mm, 74 * mm])
     cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     # ── cliente (izq.) · fecha y moneda (der.), sin recuadro
     izq = [Paragraph("CLIENTE:", pn), Paragraph(_e(d.get("cliente")), p), Paragraph(f"N° DE DOC: {_e(d.get('cli_doc'))}", p)]
-    der = [Paragraph(f"Fecha de emisión: {_e(dmy(d.get('fecha')))}", p), Paragraph(f"Moneda: {_e(d.get('moneda'))}", p)]
-    if d.get("vence"):
+    mon = str(d.get("moneda") or "").upper()
+    forma = d.get("forma") or ("Crédito" if d.get("cuotas") else "")
+    der = [Paragraph(f"Fecha de emisión: {_e(dmy(d.get('fecha')))}", p)]
+    if d.get("vence") and d.get("vence") != d.get("fecha"):
         der.append(Paragraph(f"Fecha de vencimiento: {_e(dmy(d['vence']))}", p))
-    if d.get("forma"):
-        der.append(Paragraph(f"Forma de pago: {_e(d['forma'])}", p))
+    if forma:
+        der.append(Paragraph(f"Forma de pago: {_e(forma)}", p))
+    der.append(Paragraph(f"Moneda: {_e(MONEDAS.get(mon, mon))}" + (f" ({_e(mon)})" if mon in MONEDAS else ""), p))
     if d.get("motivo"):
         izq.append(Paragraph(f"Motivo: {_e(d['motivo'])}", p))
     if d.get("referencia"):
@@ -133,11 +194,12 @@ def armar_darwin(d):
     for it in d.get("items") or []:
         tab.append([_q(it.get("cant")), Paragraph(_e(it.get("um")), ParagraphStyle("dum", parent=pt, alignment=1)), Paragraph(_e(it.get("cod")), pt),
                     Paragraph(_e(it.get("desc")), pt), _m(it.get("vu")), _m(it.get("pu")), _m(it.get("valor"))])
-    det = Table(tab, colWidths=[16 * mm, 19 * mm, 17 * mm, 64 * mm, 22 * mm, 22 * mm, 22 * mm], repeatRows=1)
+    det = Table(tab, colWidths=_anchos_darwin(d.get("items") or []), repeatRows=1)
     det.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.2), ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#555555")),
-                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F2F2F2")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F2F2F2")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                              ("ALIGN", (0, 1), (0, -1), "CENTER"), ("ALIGN", (4, 1), (-1, -1), "RIGHT"),
-                             ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+                             ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                             ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
     # ── totales (der.): los 10 de siempre, aunque estén en 0.00, e «Importe Total»
     tot = [[k, _m(v)] for k, v in _totales_darwin(d.get("totales"))] + [["", ""], ["Importe Total:", _m(d.get("total"))]]
     tt = Table(tot, colWidths=[40 * mm, 24 * mm])
@@ -145,14 +207,15 @@ def armar_darwin(d):
                             ("ALIGN", (0, 0), (-1, -1), "RIGHT"), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.6),
                             ("RIGHTPADDING", (-1, 0), (-1, -1), 0)]))
     # ── lo que Darwin no tiene pero conviene ver (solo si existe): detracción, cuotas, observaciones
-    extra = []
+    son = en_letras(d.get("total"), d.get("moneda")) or str(d.get("son") or "")
+    extra = [Paragraph(f"<b>SON:</b> {_e(son)}", p)] if son else []
     det_ = d.get("det")
     if det_ and (det_.get("pct") or det_.get("monto")):
         partes = [f"Bien/servicio {_e(det_.get('cod'))} {_e(det_.get('bien'))}".strip() if det_.get("cod") else "",
                   f"{det_['pct']:g} %" if det_.get("pct") is not None else "",
                   f"S/ {_m(det_.get('monto'))}" if det_.get("monto") is not None else "",
                   f"Cta. Banco de la Nación {_e(det_.get('cuenta'))}" if det_.get("cuenta") else ""]
-        extra.append(Paragraph("<b>Operación sujeta a detracción:</b> " + " · ".join(x for x in partes if x), p))
+        extra += [Spacer(1, 2 * mm), Paragraph("<b>Operación sujeta a detracción:</b> " + " · ".join(x for x in partes if x), p)]
     if d.get("cuotas"):
         cu = [["Cuota", "Vence", "Monto"]] + [[c["n"], dmy(c.get("fecha")), _m(c.get("monto"))] for c in d["cuotas"]]
         tc = Table(cu, colWidths=[20 * mm, 22 * mm, 22 * mm])
@@ -162,7 +225,8 @@ def armar_darwin(d):
     if d.get("nota"):
         extra += [Spacer(1, 2 * mm), Paragraph(f"<b>Observaciones:</b> {_e(d['nota'])}", p)]
     pie = Table([[extra or "", tt]], colWidths=[ANCHO - 66 * mm, 66 * mm])
-    pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    pie.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (0, 0), 8 * mm),
+                             ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
     doc.build([cab, Spacer(1, 8 * mm), cli, Spacer(1, 5 * mm), det, Spacer(1, 4 * mm), pie],
               onFirstPage=numero_pagina, onLaterPages=numero_pagina)
     return buf.getvalue()
