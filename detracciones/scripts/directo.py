@@ -125,6 +125,10 @@ def entrar_plataforma(sol, ruc, usuario, clave, verbose=False):
     loc = sol.ubicacion(url_exe)
     if verbose:
         print(f"   execute(idCache={'sí' if idc else 'no'}) → Location: {re.sub(r'idCache=[^&]+', 'idCache=<JWT>', (loc or '(ninguna)'))[:160]}")
+        if loc:   # forma de la salida: nombre y largo de cada dato (sin valores), y si su idCache es el mismo
+            qs = urllib.parse.parse_qsl(urllib.parse.urlparse(loc).query, keep_blank_values=True)
+            print("   salida: " + loc.split("?")[0][:90] + " · " + ", ".join(f"{k}({len(v)})" for k, v in qs)
+                  + f" · idCache igual al del menú: {dict(qs).get('idCache') == idc}")
     if loc:
         sol.pedir(loc if loc.startswith("http") else PLAT + loc)   # servletAcceso: deja la cookie
         sol.pedir(CARRITO, headers={"Referer": loc})               # como el navegador: carga el carrito
