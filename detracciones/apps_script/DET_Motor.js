@@ -120,7 +120,11 @@ function DET_Sesion_() {
       if (metodo === 'post') { op.payload = datos; if (cab && cab['Content-Type']) op.contentType = cab['Content-Type']; }
       var intentos = 0;
       while (true) {
-        try { r = UrlFetchApp.fetch(u, op); break; } catch (e) { if (++intentos >= 3) throw new Error('SUNAT no respondió (' + String(e.message).slice(0, 80) + ')'); Utilities.sleep(3000 * intentos); }
+        try { r = UrlFetchApp.fetch(u, op); break; } catch (e) {
+          var donde = String(u).replace(/^https?:\/\/([^\/?#]+)([^?#]*).*/, '$1$2').replace(/\d{6,}/g, '#');   // sin datos: solo host y ruta
+          if (/URL Length/i.test(e.message)) throw new Error('dirección demasiado larga para Apps Script (' + String(u).length + ' caracteres) en ' + donde);
+          if (++intentos >= 3) throw new Error('SUNAT no respondió en ' + donde + ' (' + String(e.message).slice(0, 80) + ')'); Utilities.sleep(3000 * intentos);
+        }
       }
       guardar(u, r);
       self.ultima = u;
