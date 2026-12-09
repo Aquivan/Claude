@@ -14,6 +14,30 @@ ruc = e["SUNAT_RUC"]
 sun = S.Sunat(ruc, e["SUNAT_USUARIO"], e["SUNAT_CLAVE"], e["SIRE_CLIENT_ID"], e["SIRE_CLIENT_SECRET"])
 periodo = e.get("PERIODO") or "202611"
 
+if e.get("MODO") == "vacios":   # ¿qué dice SUNAT en un mes que da «error 500»? Estado del periodo y respuesta cruda (sin números)
+    import re as _re
+    for lib in ("compra", "venta"):
+        est = "(el periodo no está en la lista)"
+        try:
+            for ej in sun._sjson(f"{S.SIRE}/rvierce/padron/web/omisos/{S.LIBRO[lib]}/periodos") or []:
+                for p in ej.get("lisPeriodos") or []:
+                    if p.get("perTributario") == periodo:
+                        est = str(p.get("desEstado") or "") + " · " + str({k: v for k, v in p.items() if k not in ("perTributario",)})[:200]
+        except Exception as x:  # noqa: BLE001
+            est = "error " + type(x).__name__
+        print(f"{lib} {periodo} · estado en SUNAT: {_re.sub(r'[0-9]{8,}', '#', est)}")
+        if lib == "venta":
+            urls = [("propuesta", f"{S.SIRE}/rvie/propuesta/web/propuesta/{periodo}/exportapropuesta", {"codTipoArchivo": "0"})]
+        else:
+            urls = [("propuesta", f"{S.SIRE}/rce/propuesta/web/propuesta/{periodo}/exportacioncomprobantepropuesta", {"codTipoArchivo": "0", "codOrigenEnvio": "2"})]
+        for nom, url, par in urls:
+            try:
+                r = sun.s.get(url, params=par, timeout=90, headers={"Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + sun.tk_sire()})
+                print(f"   pedir {nom}: HTTP {r.status_code} · {_re.sub(r'[0-9]{8,}', '#', r.text[:300])}")
+            except Exception as x:  # noqa: BLE001
+                print(f"   pedir {nom}: {type(x).__name__}")
+    sys.exit(0)
+
 if e.get("MODO") == "permisos":   # ¿por qué controlcpe dice «no autorizado»? Solo códigos y sí/no (nada de datos)
     import base64 as _b64
     import hashlib as _h
