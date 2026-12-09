@@ -157,7 +157,72 @@ def listar(tk, ruc, ini, fin, a_la_vez=6):
     todas = {}
     for propias in resultados:
         todas.update(propias)
+    if INCOMPLETOS and os.environ.get("GRE_HUECOS", "si").lower() not in ("no", "0", "false"):
+        try:
+            rellenar_huecos(tk, ruc, todas)
+        except Exception as e:   # opcional: si falla, queda como antes (avisado en INCOMPLETOS)
+            print(f"⚠️ rellenar huecos: {type(e).__name__}", flush=True)
     return list(todas.values())
+
+
+RELLENADOS = [0, 0]   # [pedidos, guías encontradas]
+
+
+def rellenar_huecos(tk, ruc, todas, tope=4000):
+    """Días con más de 100 guías en una misma franja y serie: SUNAT no las entrega todas. Las guías propias van
+    numeradas seguidas, así que los números que faltan entre dos guías vistas se piden UNO POR UNO (serie + número),
+    entre las fechas de esas dos guías. Se puede apagar con GRE_HUECOS=no."""
+    vistos = {}
+    for x in todas.values():
+        if str(x.get("rucEmisor")) != ruc:
+            continue
+        try:
+            n = int(x["numCpe"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        d = str(x.get("fecEmision") or "")[:10]
+        if not re.match(r"\d{4}-\d\d-\d\d$", d):
+            m = re.match(r"(\d\d)/(\d\d)/(\d{4})", d)
+            d = f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else ""
+        if d:
+            vistos.setdefault((x["codCpe"], x["numSerie"]), {})[n] = d
+    pedidos = []
+    for (cod, serie), nums in vistos.items():
+        orden = sorted(nums)
+        for n1, n2 in zip(orden, orden[1:]):
+            if n2 - n1 <= 1 or n2 - n1 > 1500:
+                continue
+            a, b = nums[n1], nums[n2]
+            if a > b:
+                a, b = b, a
+            if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 30:
+                continue
+            pedidos += [(cod, serie, n, a, b) for n in range(n1 + 1, n2)]
+    pedidos = pedidos[:tope]
+    if not pedidos:
+        return
+
+    def uno(pq):
+        cod, serie, n, a, b = pq
+        q = dict(numRucEmisor=ruc, numRucReceptor="", codCpe=cod, numSerie=serie, numCpe=str(n), fecEmisionIni=a, fecEmisionFin=b,
+                 codEstado="", codSubEstado="", rangoHoras="", page="1", per_page="100", tipBusqueda="2")
+        try:
+            est, cuerpo = get(API + "?" + urllib.parse.urlencode(q), tk)
+        except SystemExit:
+            return []
+        if est != 200:
+            return []
+        return [x for x in (json.loads(cuerpo).get("items") or []) if str(x.get("numCpe")) == str(n) and x.get("numSerie") == serie]
+
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for items in ex.map(uno, pedidos):
+            RELLENADOS[0] += 1
+            for x in items:
+                k = f"{x['rucEmisor']}-{x['codCpe']}-{x['numSerie']}-{x['numCpe']}"
+                if k not in todas:
+                    todas[k] = x
+                    RELLENADOS[1] += 1
+    print(f"🧩 huecos: {RELLENADOS[0]} números pedidos uno por uno · {RELLENADOS[1]} guías encontradas", flush=True)
 
 
 def hoja(cuerpo, intentos=5):
@@ -356,6 +421,8 @@ def main():
             f"{baja} de baja) en {t2 - t1:.0f} s")
     if INCOMPLETOS:
         resumen(f"- ⚠️ Días con más de 100 guías (SUNAT no da más de 100 por pedido): {len(INCOMPLETOS)} → " + ", ".join(INCOMPLETOS[:10]))
+        if RELLENADOS[0]:
+            resumen(f"- 🧩 Rellenadas pidiendo número por número: {RELLENADOS[1]} guías ({RELLENADOS[0]} números revisados)")
     base = {"accion": "gre", "secreto": os.environ["HOJA_SECRETO"], "ruc": ruc, "ini": ini, "fin": fin, "modo": modo}
     r = hoja(dict(base, paso="lista", items=items))
     if not r.get("ok"):
