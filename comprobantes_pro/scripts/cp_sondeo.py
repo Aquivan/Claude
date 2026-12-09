@@ -34,8 +34,32 @@ if e.get("MODO") == "vacios":   # ¿qué dice SUNAT en un mes que da «error 500
             try:
                 r = sun.s.get(url, params=par, timeout=90, headers={"Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + sun.tk_sire()})
                 print(f"   pedir {nom}: HTTP {r.status_code} · {_re.sub(r'[0-9]{8,}', '#', r.text[:300])}")
+                tk = (r.json() or {}).get("numTicket") if r.status_code == 200 else None
             except Exception as x:  # noqa: BLE001
-                print(f"   pedir {nom}: {type(x).__name__}")
+                print(f"   pedir {nom}: {type(x).__name__}"); tk = None
+            t0 = time.time()
+            while tk and time.time() - t0 < 300:   # seguir el pedido: estado del ticket y archivo
+                q = sun.s.get(f"{S.SIRE}/rvierce/gestionprocesosmasivos/web/masivo/consultaestadotickets", timeout=90,
+                              params={"perIni": periodo, "perFin": periodo, "page": 1, "perPage": 50, "numTicket": tk},
+                              headers={"Accept": "application/json", "Authorization": "Bearer " + sun.tk_sire()})
+                if q.status_code != 200:
+                    print(f"   estado del pedido: HTTP {q.status_code} · {_re.sub(r'[0-9]{8,}', '#', q.text[:300])}"); break
+                reg = next((x for x in (q.json() or {}).get("registros") or [] if x.get("numTicket") == tk or (x.get("detalleTicket") or {}).get("numTicket") == tk), None)
+                if not reg:
+                    time.sleep(5); continue
+                det = reg.get("detalleTicket") or {}
+                txt = (str(det.get("desEstadoEnvio") or "") + " / " + str(reg.get("desEstadoProceso") or ""))
+                arch = reg.get("archivoReporte") or det.get("archivoReporte") or []
+                if "terminado" not in txt.lower() and "error" not in txt.lower():
+                    time.sleep(5); continue
+                print(f"   estado del pedido: {txt} · archivos: {len(arch)} · {_re.sub(r'[0-9]{8,}', '#', str({k: v for k, v in det.items() if k not in ('archivoReporte',)}))[:300]}")
+                for a in arch:
+                    b2 = sun.s.get(f"{S.SIRE}/rvierce/gestionprocesosmasivos/web/masivo/archivoreporte", timeout=90, params={
+                        "nomArchivoReporte": a["nomArchivoReporte"], "codTipoArchivoReporte": a.get("codTipoAchivoReporte") or a.get("codTipoArchivoReporte"),
+                        "codLibro": S.LIBRO[lib], "perTributario": reg.get("perTributario") or periodo, "codProceso": reg.get("codProceso"), "numTicket": reg.get("numTicket") or tk},
+                        headers={"Accept": "*/*", "Authorization": "Bearer " + sun.tk_sire()})
+                    print(f"   bajar archivo: HTTP {b2.status_code} · {len(b2.content)} bytes" + ("" if b2.status_code == 200 else " · " + _re.sub(r'[0-9]{8,}', '#', b2.text[:300])))
+                break
     sys.exit(0)
 
 if e.get("MODO") == "permisos":   # ¿por qué controlcpe dice «no autorizado»? Solo códigos y sí/no (nada de datos)
