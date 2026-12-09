@@ -469,7 +469,7 @@ def armar_pdf(d):
                               ("TOPPADDING", (0, 0), (-1, -2), 0.5), ("BOTTOMPADDING", (0, 0), (-1, -2), 0.5),
                               ("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.black)]))
     izq = [Paragraph(esc(d["nota"]), p)] if d["nota"] else []
-    if d["qr"]:
+    if d["qr"] and os.environ.get("CON_QR", "").lower() == "si":   # 09/12/2026: sin QR, como Darwin IA (CON_QR=si lo vuelve a poner)
         w = QrCodeWidget(d["qr"])
         b = w.getBounds()
         dib = Drawing(28 * mm, 28 * mm, transform=[28 * mm / (b[2] - b[0]), 0, 0, 28 * mm / (b[3] - b[1]), 0, 0])
