@@ -110,6 +110,10 @@ function TG_tareaFuentesKf_() {
   try {
     var n = 0, itr = DriveApp.getFoldersByName(KFX_RAIZ_); while (itr.hasNext()) { itr.next(); n++; }
     diag.carpetas_kontaflux = n;
+    var huella = function (t) { return t ? Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'cta|' + String(t).toLowerCase()).slice(0, 4).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('') : ''; };
+    diag.cuenta = huella(Session.getEffectiveUser().getEmail());
+    var nk = 0, itk = DriveApp.searchFolders("title contains 'Kontaflux' and trashed = false"); while (itk.hasNext()) { itk.next(); nk++; }
+    diag.buscar_kontaflux = nk;
     var rz = KFX_raiz_(); diag.raiz = !!rz;
     if (rz) {
       var ie = rz.getFolders(), emp = 0, conRuc = 0, delGrupo = 0, anios = 0, sub = [];

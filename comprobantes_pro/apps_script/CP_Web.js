@@ -124,10 +124,19 @@ var CP_TAREAS_ = [
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
+/** Huella corta (no el correo: los registros de GitHub son públicos) para comparar cuentas entre proyectos. */
+function CP_huellaTexto_(t) {
+  if (!t) return '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'cta|' + String(t).toLowerCase()).slice(0, 4)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+function CP_huellaCuenta_() { try { return CP_huellaTexto_(Session.getEffectiveUser().getEmail()); } catch (e) { return '?'; } }
+
 function CP_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'kontaflux', hoja: (typeof CP_HOJA_ID_ !== 'undefined' && CP_HOJA_ID_) ? 'configurada' : 'falta', v: 2,   // sin el ID: los registros de GitHub son públicos
-    puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
+    puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)', cuenta: CP_huellaCuenta_(),
+    raiz: (function () { try { var r = CP_raiz_(); return { duenio: CP_huellaTexto_(r.getOwner() ? r.getOwner().getEmail() : ''), compartida: r.getSharingAccess() + '' }; } catch (e) { return String(e.message).slice(0, 80); } })() };
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
