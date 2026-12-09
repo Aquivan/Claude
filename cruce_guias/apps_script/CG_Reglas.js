@@ -30,7 +30,8 @@ var CG_DEF_ = {
   minDesc: 34,           // % mínimo de palabras en común entre la factura y la guía
   diasEmision: 3,        // ventas: días que puede pasar entre el inicio del traslado y la factura sin observarlo
   topeDetFlete: 400,     // flete mayor a esto (S/) debería tener detracción
-  topeXml: 8000,         // XML que se leen por día como máximo (Google da ~20 000 conexiones al día a TODAS las hojas juntas)
+  topeXml: 8000,
+  leerXml: 'GITHUB',     // GITHUB = muchos XML se leen en GitHub de golpe (con token) · HOJA = solo la hoja, como antes         // XML que se leen por día como máximo (Google da ~20 000 conexiones al día a TODAS las hojas juntas)
   aproximar: true,       // unir por cercanía de fecha cuando no hay referencia exacta
   palServicio: 'SERVICIO,SERV.,CONSUMO,LICENCIA,MEMBRESIA,SUSCRIPCION,ALQUILER,ARRENDAMIENTO,ASESORIA,CONSULTORIA,HONORARIO,COMISION,' +
     'MANTENIMIENTO,REPARACION,INSTALACION,CAPACITACION,PUBLICIDAD,HOSTING,SERVIDOR,DOMINIO,SOFTWARE,INTERNET,TELEFONIA,ENERGIA,AGUA POTABLE,' +

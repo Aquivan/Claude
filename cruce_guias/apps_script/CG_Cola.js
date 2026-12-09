@@ -18,9 +18,9 @@ function CG_encolar_(trabajos) {
   CG_guardarCola_(q);
 }
 
-function CG_seguirLuego_() {
+function CG_seguirLuego_(min) {
   CG_quitar_('CG_seguir');
-  ScriptApp.newTrigger('CG_seguir').timeBased().after(60 * 1000).create();
+  ScriptApp.newTrigger('CG_seguir').timeBased().after((min || 1) * 60 * 1000).create();
 }
 function CG_seguir() { CG_quitar_('CG_seguir'); CG_trabajar(); }
 
@@ -30,17 +30,19 @@ function CG_trabajar() {
   if (!lock.tryLock(5000)) return;
   // 🛟 respaldo: si Google corta este turno (más de 6 min), el siguiente igual arranca solo en 8 minutos
   try { CG_quitar_('CG_seguir'); ScriptApp.newTrigger('CG_seguir').timeBased().after(8 * 60 * 1000).create(); } catch (e) {}
-  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false;
+  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false, saltar = {}, hizo = false;
   try {
-    var q = CG_cola_();
-    while (q.length && Date.now() < hasta - 20000) {
-      var t = q[0], r;
+    while (Date.now() < hasta - 20000) {
+      // 🐙 las empresas que esperan a GitHub se saltan: mientras tanto se atiende a las demás
+      var t = CG_cola_().filter(function (x) { return !saltar[x.ruc + '|' + x.anio]; })[0], r;
+      if (!t) break;
       try { r = CG_hacer_(t, hasta); }
       catch (e) { r = { listo: true, error: e.message }; CG_log_('❌ Error', t.ruc + ' ' + t.anio, String(e.stack || e.message).slice(0, 400)); }
+      if (r.esperar) { saltar[t.ruc + '|' + t.anio] = 1; continue; }
+      hizo = true;
       if (r.tope) { manana = true; break; }
       if (!r.listo) break;
-      q = CG_cola_();
-      var i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });
+      var q = CG_cola_(), i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });
       if (i >= 0) q.splice(i, 1);
       CG_guardarCola_(q);
     }
@@ -48,13 +50,13 @@ function CG_trabajar() {
       CG_quitar_('CG_seguir');
       var m = new Date(Utilities.formatDate(new Date(Date.now() + 864e5), CG_.ZONA, "yyyy-MM-dd'T'00:20:00XXX"));
       ScriptApp.newTrigger('CG_seguir').timeBased().at(m).create();
-    } else if (CG_cola_().length) CG_seguirLuego_();
+    } else if (CG_cola_().length) CG_seguirLuego_(hizo ? 1 : 5);   // solo esperando a GitHub: se mira cada 5 min (avisa solo al terminar)
     else CG_quitar_('CG_seguir');   // nada en cola: se quita el respaldo
   } finally { lock.releaseLock(); }
 }
 
-/** Un trabajo: leer fuentes → completar índice → cruzar → reporte. → {listo} */
-function CG_hacer_(t, hasta) {
+/** Empresa, libros, comprobantes y guías de un trabajo (lo usan el turno y el pedido de GitHub). */
+function CG_prep_(t) {
   var e = CG_empresas_(false).filter(function (x) { return x.ruc === t.ruc; })[0] || { ruc: t.ruc, nombre: t.ruc, fijo: {} };
   var L = CG_buscarLibros_(e.ruc, t.anio);
   if (t.anio === new Date().getFullYear()) {   // los enlaces pegados en 🏢 Empresas mandan (son del año actual)
@@ -62,10 +64,7 @@ function CG_hacer_(t, hasta) {
     if (e.fijo.venta) L.venta = e.fijo.venta;
     if (e.fijo.guias) L.guias = [{ id: e.fijo.guias, anio: t.anio }].concat(L.guias.filter(function (x) { return x.anio !== t.anio; }));
   }
-  if (!L.compra && !L.venta) {
-    CG_marcarEmpresa_(e, '⚪ ' + t.anio + ': no hay libros de Kontaflux (compras ni ventas) para cruzar.');
-    return { listo: true };
-  }
+  if (!L.compra && !L.venta) return { e: e, L: L, vacio: true };
   var facturas = CG_leerFacturas_(L.compra, 'compra', e.ruc).concat(CG_leerFacturas_(L.venta, 'venta', e.ruc));
   var control = [];
   L.guias.forEach(function (x) {
@@ -78,9 +77,35 @@ function CG_hacer_(t, hasta) {
     if (!f) return true;
     return (CG_dias_(ini, f) >= -60) && (CG_dias_(f, fin) >= -60);
   });
+  return { e: e, L: L, facturas: facturas, control: control };
+}
+
+/** Un trabajo: leer fuentes → completar índice → cruzar → reporte. → {listo} · {esperar} si lo está leyendo GitHub. */
+function CG_hacer_(t, hasta) {
+  if (!t.solo && CG_ghEsperando_(t.ruc)) return { listo: false, esperar: true };
+  var P = CG_prep_(t), e = P.e, L = P.L;
+  if (P.vacio) {
+    CG_marcarEmpresa_(e, '⚪ ' + t.anio + ': no hay libros de Kontaflux (compras ni ventas) para cruzar.');
+    return { listo: true };
+  }
+  var facturas = P.facturas, control = P.control;
   var carpeta = CG_carpetaEmpresa_(e), ind = CG_indice_(carpeta), av = { nuevas: 0, pendientes: 0 };
   if (!t.solo) {
     var cfgT = CG_cfg_();
+    if (CG_ghUsar_(cfgT, e.ruc)) {   // 🐙 muchos XML por leer: que los lea GitHub de golpe
+      var nf = CG_faltan_(ind, facturas, control).length;
+      if (nf >= CG_GH_.MIN) {
+        try {
+          CG_ghPedir_(e, t.anio);
+          CG_marcarEmpresa_(e, '⏳ ' + t.anio + ': ' + nf + ' XML pedidos a GitHub (los lee en paralelo; la hoja sigue sola al terminar).');
+          CG_log_('🐙 GitHub', e.nombre, t.anio + ' · pedido de ' + nf + ' XML');
+          return { listo: false, esperar: true };
+        } catch (x) {
+          CG_ghProps_().setProperty('CG_GHNO_' + e.ruc, CG_ghHoy_());
+          CG_log_('⚠️ GitHub', e.nombre, 'no se pudo pedir (' + String(x.message).slice(0, 160) + '): sigue leyendo con la hoja');
+        }
+      }
+    }
     av = CG_completarIndice_(ind, facturas, control, hasta - 100000, cfgT.topeXml);   // deja tiempo para guardar lo leído
     if (av.nuevas) CG_guardarIndice_(carpeta, ind);
     if (av.pendientes && av.tope) {

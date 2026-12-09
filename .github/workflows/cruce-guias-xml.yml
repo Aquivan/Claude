@@ -1,0 +1,73 @@
+# 🔗 Cruce Facturas y Guías — leer los XML en GitHub (opcional; ⚙️ Configuración de la hoja → leerXml = GITHUB).
+# Lo pide la misma hoja cuando a una empresa le faltan muchos XML (o se corre a mano con el número de la empresa).
+# Pide a la hoja la lista de XML que faltan, los baja de Drive muchos a la vez, los lee y los suma al índice de la
+# empresa en Drive; luego avisa a la hoja, que sigue sola con el cruce. El registro es público: solo muestra números
+# (la empresa va por su número de la lista de 🏢 Empresas, no por RUC). Ver cruce_guias/leer_xml_github.py.
+name: Cruce · leer XML en GitHub
+run-name: "Cruce · leer XML · empresa ${{ inputs.empresa }}${{ inputs.anio && format(' · {0}', inputs.anio) || '' }}"
+on:
+  workflow_dispatch:
+    inputs:
+      empresa:
+        description: "Número de la empresa en 🏢 Empresas (varias: 3,7)"
+        required: true
+        default: "1"
+      anio:
+        description: "Año (vacío = el actual)"
+        required: false
+        default: ""
+      paralelo:
+        description: "XML a la vez"
+        required: false
+        default: "24"
+permissions:
+  contents: read
+concurrency:
+  group: cruce-guias-xml-${{ inputs.empresa }}
+  cancel-in-progress: false
+
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            cruce_guias/leer_xml_github.py
+            cruce_guias/apps_script/.clasp.json
+          sparse-checkout-cone-mode: false
+
+      - name: Dirección de la hoja (aplicación web) y clave de su puerta
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
+          npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
+          cd cruce_guias/apps_script
+          ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Cruce')]
+          print(b[0]['deploymentId'] if b else '')")
+          rm -f "$HOME/.clasprc.json"
+          [ -n "$ID" ] || { echo "::error::No encontré la aplicación web de la hoja del Cruce"; exit 1; }
+          echo "::add-mask::$ID"
+          CLAVE=$(python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"
+          echo "CRUCE_URL=https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_ENV"
+          echo "CRUCE_CLAVE=$CLAVE" >> "$GITHUB_ENV"
+
+      - name: Leer los XML y sumarlos al índice
+        env:
+          EMPRESA: ${{ inputs.empresa }}
+          ANIO: ${{ inputs.anio }}
+          PARALELO: ${{ inputs.paralelo }}
+        run: python3 cruce_guias/leer_xml_github.py
+
+      - name: Limpiar credenciales
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"

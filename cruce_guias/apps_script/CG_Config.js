@@ -34,7 +34,8 @@ function onOpen() {
     .addSubMenu(SpreadsheetApp.getUi().createMenu('⚙️ Automático')
       .addItem('⏰ Encender: cruzar todo cada noche', 'CG_menuAutoSi')
       .addItem('⏸ Apagar el cruce automático', 'CG_menuAutoNo')
-      .addItem('🧹 Borrar lo leído de los XML (se vuelve a leer)', 'CG_menuBorrarIndice'))
+      .addItem('🧹 Borrar lo leído de los XML (se vuelve a leer)', 'CG_menuBorrarIndice')
+      .addItem('🔑 Guardar token de GitHub (leer XML en GitHub)', 'CG_menuTokenGh'))
     .addItem('🔧 Tareas de mantenimiento…', 'CG_menuTareas')
     .addItem('📖 Ayuda', 'CG_menuAyuda')
     .addToUi();
@@ -65,6 +66,7 @@ function CG_cfgFilas_() { return [
   ['diasEmision', 'Ventas: días que puede pasar entre el inicio del traslado y la factura sin observarlo', 3],
   ['topeDetFlete', 'Flete mayor a este monto (S/) debería tener detracción', 400],
   ['topeXml', 'Máximo de XML que se leen por día. Google da unas 20 000 conexiones diarias a TODAS las hojas juntas: el resto queda libre para Notificaciones, Detracciones, Kontaflux… Al llegar al tope, el cruce sigue solo al día siguiente', 8000],
+  ['leerXml', 'Leer los XML con: GITHUB (rápido, muchos a la vez; necesita el token en ⚙️ Automático → 🔑 Guardar token de GitHub) u HOJA (como antes, por turnos y con tope diario). Si GitHub falla, sigue solo con la hoja', 'GITHUB'],
   ['palServicio', 'Palabras que indican SERVICIO (no pide guía)', CG_DEF_.palServicio],
   ['palFlete', 'Palabras que indican FLETE / transporte', CG_DEF_.palFlete],
   ['palAnticipo', 'Palabras que indican ANTICIPO', CG_DEF_.palAnticipo],

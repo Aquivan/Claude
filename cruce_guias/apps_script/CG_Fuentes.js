@@ -253,10 +253,16 @@ function CG_leerGuia_(xml) {
  * Completa el índice con los XML que falten, hasta «hasta» (ms). → {nuevas, pendientes}.
  * Las guías sin XML (SUNAT no lo tiene) quedan con lo que dice el ✔ Control.
  */
+/** XML que todavía no están en el índice: guías {t:'g', id, k: clave} y comprobantes {t:'f', id}. */
+function CG_faltan_(ind, facturas, control) {
+  var faltan = [], ya = {};
+  control.forEach(function (c) { if (!ind.g[c.clave] && c.xml.id && !ya['g' + c.clave]) { ya['g' + c.clave] = 1; faltan.push({ t: 'g', id: c.xml.id, k: c.clave }); } });
+  facturas.forEach(function (f) { if (f.idXml && !ind.f[f.idXml] && !ya['f' + f.idXml] && ['01', '03', '04', '07', '08'].indexOf(f.tipo) >= 0) { ya['f' + f.idXml] = 1; faltan.push({ t: 'f', id: f.idXml }); } });
+  return faltan;
+}
+
 function CG_completarIndice_(ind, facturas, control, hasta, tope) {
-  var faltan = [];
-  control.forEach(function (c) { if (!ind.g[c.clave] && c.xml.id) faltan.push({ t: 'g', id: c.xml.id, k: c.clave }); });
-  facturas.forEach(function (f) { if (f.idXml && !ind.f[f.idXml] && ['01', '03', '04', '07', '08'].indexOf(f.tipo) >= 0) faltan.push({ t: 'f', id: f.idXml }); });
+  var faltan = CG_faltan_(ind, facturas, control);
   var hechas = 0, alTope = false;
   for (var i = 0; i < faltan.length; i += 50) {
     if (Date.now() > hasta) break;

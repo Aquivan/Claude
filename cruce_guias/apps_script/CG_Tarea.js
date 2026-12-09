@@ -35,6 +35,11 @@ function CG_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cruce_guias', v: 1,
     puerta: (typeof CG_TAREA_SHA_ !== 'undefined' && CG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'estado') return CG_tareaEstado_();
+  // 🐙 las usa SOLO el robot «Cruce · leer XML en GitHub» (no salen en el menú)
+  if (t === 'xml_pedido') return CG_ghPedido_(d);
+  if (t === 'xml_listo') return CG_ghListo_(d);
+  if (t === 'xml_fallo') return CG_ghListo_(d, true);
+  if (t === 'xml_token') return { ok: true, token: ScriptApp.getOAuthToken() };
   if (t === 'buscar') { var n = CG_buscar_(); var st = CG_tareaEstado_(); st.agregadas = n; return st; }
   if (t === 'cruzar') {
     CG_preparar_();
@@ -83,6 +88,9 @@ function CG_tareaEstado_() {
   }
   var q = CG_cola_();
   out.en_cola = q.length;
+  var pr = PropertiesService.getScriptProperties().getProperties();
+  out.github = 'leerXml ' + (CG_cfg_().leerXml || '') + ' · token ' + (pr.CG_GITHUB_TOKEN ? 'sí' : 'no') + ' · esperando a GitHub: ' +
+    Object.keys(pr).filter(function (k) { return /^CG_GHW_/.test(k); }).length;
   out.trabajando = ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'CG_seguir'; });
   var p = ss.getSheetByName(CG_.H_PANEL);
   if (p && p.getLastRow() > 1) {
