@@ -13,7 +13,7 @@ function CG_encolar_(trabajos) {
   var q = CG_cola_();
   trabajos.forEach(function (t) {
     var i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });
-    if (i >= 0) q[i].solo = q[i].solo && t.solo; else q.push(t);
+    if (i >= 0) { q[i].solo = q[i].solo && t.solo; if (t.leer) q[i].leer = t.leer; } else q.push(t);
   });
   CG_guardarCola_(q);
 }
@@ -108,9 +108,9 @@ function CG_hacer_(t, hasta) {
   tiempos.push('índice ' + CG_etapa_(e.nombre + ' ' + t.anio + ' · leer XML') + ' s');
   if (!t.solo) {
     var cfgT = CG_cfg_();
-    if (CG_ghUsar_(cfgT, e.ruc)) {   // 🐙 muchos XML por leer: que los lea GitHub de golpe
+    if (CG_ghUsar_(cfgT, e.ruc, t)) {   // 🐙 XML por leer: que los lea GitHub de golpe (GITHUB: siempre · AUTO: si son muchos)
       var nf = CG_faltan_(ind, facturas, control).length;
-      if (nf >= CG_GH_.MIN) {
+      if (nf >= (CG_ghModo_(cfgT, t) === 'GITHUB' ? 1 : CG_GH_.MIN)) {
         try {
           CG_ghPedir_(e, t.anio);
           CG_marcarEmpresa_(e, '⏳ ' + t.anio + ': ' + nf + ' XML pedidos a GitHub (los lee en paralelo; la hoja sigue sola al terminar).');
@@ -180,12 +180,18 @@ function CG_panel_(e, anio, c, ss) {
 
 /* ================================================================ menú */
 
-function CG_menuCruzarTodo() {
+function CG_menuCruzarTodo() { CG_cruzarTodo_(''); }
+function CG_menuCruzarTodoGh() { CG_cruzarTodo_('GITHUB'); }
+function CG_menuCruzarTodoHoja() { CG_cruzarTodo_('HOJA'); }
+
+/** leer: '' = como diga ⚙️ Configuración → leerXml · 'GITHUB' = leer los XML en GitHub · 'HOJA' = leerlos en la hoja (.gs). */
+function CG_cruzarTodo_(leer) {
   CG_preparar_();
   var emp = CG_empresas_(true), anio = new Date().getFullYear();
   if (!emp.length) { CG_ui_().alert('Primero 🔍 Buscar empresas y libros (o marque «Activa» en 🏢 Empresas).'); return; }
-  CG_encolar_(emp.map(function (e) { return { ruc: e.ruc, anio: anio }; }));
-  CG_log_('▶️ Cruzar todo', '', emp.length + ' empresa(s) · ' + anio);
+  if (leer === 'GITHUB' && !CG_ghToken_()) { CG_ui_().alert('Falta el token de GitHub: ⚙️ Automático → 🔑 Guardar token de GitHub.'); return; }
+  CG_encolar_(emp.map(function (e) { return leer ? { ruc: e.ruc, anio: anio, leer: leer } : { ruc: e.ruc, anio: anio }; }));
+  CG_log_('▶️ Cruzar todo', '', emp.length + ' empresa(s) · ' + anio + ' · XML con ' + (leer === 'GITHUB' ? '🐙 GitHub' : leer === 'HOJA' ? 'la hoja' : CG_ghModo_(CG_cfg_(), null)));
   CG_seguirLuego_();
   CG_ui_().alert('▶️ En marcha', 'Se cruzarán ' + emp.length + ' empresa(s) de ' + anio + '. La primera vez lee todos los XML y puede tardar varios minutos ' +
     '(sigue sola, por turnos). Mire el avance en 🏢 Empresas → «Resultado», o en ⏳ ¿Cómo va?.', CG_ui_().ButtonSet.OK);

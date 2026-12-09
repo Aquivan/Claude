@@ -18,9 +18,16 @@ function CG_ghProps_() { return PropertiesService.getScriptProperties(); }
 function CG_ghToken_() { return CG_ghProps_().getProperty('CG_GITHUB_TOKEN') || ''; }
 function CG_ghHoy_() { return Utilities.formatDate(new Date(), CG_.ZONA, 'yyyyMMdd'); }
 
-/** ¿Se lee con GitHub esta empresa? (opción encendida, token, puerta abierta y GitHub no falló hoy con ella). */
-function CG_ghUsar_(cfg, ruc) {
-  if (!/^GIT/i.test(String(cfg.leerXml || ''))) return false;
+/** Cómo leer los XML: 'GITHUB' (siempre en GitHub), 'AUTO' (GitHub solo si faltan CG_GH_.MIN o más) u 'HOJA'.
+ *  t.leer (elegido en el menú para esa corrida) manda sobre ⚙️ Configuración → leerXml. */
+function CG_ghModo_(cfg, t) {
+  var m = String((t && t.leer) || cfg.leerXml || 'AUTO').toUpperCase();
+  return /^GIT/.test(m) ? 'GITHUB' : /^HOJ|^GS|^\.GS/.test(m) ? 'HOJA' : 'AUTO';
+}
+
+/** ¿Se lee con GitHub esta empresa? (modo GitHub/Auto, token, puerta abierta y GitHub no falló hoy con ella). */
+function CG_ghUsar_(cfg, ruc, t) {
+  if (CG_ghModo_(cfg, t) === 'HOJA' || (t && t.ghHecho)) return false;   // ghHecho: GitHub ya leyó en esta corrida (no se vuelve a pedir)
   if (!CG_ghToken_() || typeof CG_TAREA_SHA_ === 'undefined' || !CG_TAREA_SHA_) return false;
   return CG_ghProps_().getProperty('CG_GHNO_' + ruc) !== CG_ghHoy_();
 }
@@ -80,7 +87,7 @@ function CG_ghListo_(d, fallo) {
     CG_log_('⚠️ GitHub', e.nombre, anio + ' · no pudo leer los XML: sigue leyendo con la hoja');
   }
   var q = CG_cola_().filter(function (x) { return !(x.ruc === e.ruc && x.anio === anio); });
-  q.unshift({ ruc: e.ruc, anio: anio });
+  q.unshift({ ruc: e.ruc, anio: anio, ghHecho: true });
   CG_guardarCola_(q);
   if (!fallo) CG_log_('🐙 GitHub', e.nombre, anio + ' · leídos ' + (d.leidos || 0) + ' XML' + (d.errores ? ' · ' + d.errores + ' no se pudieron leer' : '') + ' · sigue el cruce');
   CG_seguirLuego_();

@@ -23,6 +23,8 @@ function onOpen() {
   try { CG_preparar_(); } catch (e) {}
   SpreadsheetApp.getUi().createMenu('🔗 Cruce')
     .addItem('▶️ Cruzar todas las empresas (año actual)', 'CG_menuCruzarTodo')
+    .addItem('🐙 Cruzar todas · leer XML en GitHub', 'CG_menuCruzarTodoGh')
+    .addItem('📄 Cruzar todas · leer XML en la hoja (.gs)', 'CG_menuCruzarTodoHoja')
     .addItem('🏢 Cruzar una empresa y año…', 'CG_menuCruzarUna')
     .addItem('⚡ Solo rehacer los reportes (sin leer XML nuevos)', 'CG_menuSoloReporte')
     .addSeparator()
@@ -66,7 +68,7 @@ function CG_cfgFilas_() { return [
   ['diasEmision', 'Ventas: días que puede pasar entre el inicio del traslado y la factura sin observarlo', 3],
   ['topeDetFlete', 'Flete mayor a este monto (S/) debería tener detracción', 400],
   ['topeXml', 'Máximo de XML que se leen por día. Google da unas 20 000 conexiones diarias a TODAS las hojas juntas: el resto queda libre para Notificaciones, Detracciones, Kontaflux… Al llegar al tope, el cruce sigue solo al día siguiente', 8000],
-  ['leerXml', 'Leer los XML con: GITHUB (rápido, muchos a la vez; necesita el token en ⚙️ Automático → 🔑 Guardar token de GitHub) u HOJA (como antes, por turnos y con tope diario). Si GitHub falla, sigue solo con la hoja', 'GITHUB'],
+  ['leerXml', 'Leer los XML con: GITHUB (siempre en GitHub, muchos a la vez; necesita el token en ⚙️ Automático → 🔑 Guardar token de GitHub), AUTO (GitHub solo si faltan 300 o más; si son pocos, la hoja) u HOJA (la hoja .gs, por turnos y con tope diario). Si GitHub falla, sigue solo con la hoja. En el menú también se puede elegir para una corrida', 'GITHUB'],
   ['palServicio', 'Palabras que indican SERVICIO (no pide guía)', CG_DEF_.palServicio],
   ['palFlete', 'Palabras que indican FLETE / transporte', CG_DEF_.palFlete],
   ['palAnticipo', 'Palabras que indican ANTICIPO', CG_DEF_.palAnticipo],

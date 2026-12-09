@@ -16,8 +16,9 @@ var CG_AYUDA_ = [
     '• La primera vez lee todos los XML (puede tardar; sigue sola por turnos). Después solo lee los nuevos.\n' +
     '• ⚡ Solo rehacer los reportes: después de cambiar ⚙️ Configuración o 📌 Reglas (no vuelve a leer XML).\n' +
     '• ⏰ Automático: cada noche cruza todo (se apaga con ⏸).\n' +
-    '• 🐙 Leer XML en GitHub (⚙️ Configuración → leerXml = GITHUB, con el token guardado en ⚙️ Automático → 🔑): cuando faltan muchos XML, ' +
-    'GitHub los lee todos de golpe (decenas a la vez, sin tope diario) y la hoja sigue sola con el cruce. Si falla, sigue con la hoja. HOJA = como antes.\n' +
+    '• 🐙 Leer XML en GitHub o en la hoja: ⚙️ Configuración → leerXml = GITHUB (siempre en GitHub), AUTO (GitHub solo si faltan 300 o más) u HOJA (la hoja .gs). ' +
+    'También se elige para una corrida en el menú: «🐙 Cruzar todas · leer XML en GitHub» o «📄 Cruzar todas · leer XML en la hoja (.gs)». GitHub lee todos de golpe ' +
+    '(decenas a la vez, sin tope diario; necesita el token en ⚙️ Automático → 🔑) y la hoja sigue sola con el cruce. Si GitHub falla, sigue con la hoja.\n' +
     '• 🔧 Tareas de mantenimiento: ver cómo va, buscar empresas y libros, cruzar, rehacer reportes o detener (las mismas que el soporte corre a distancia; no borran nada).'],
   ['El reporte de cada empresa', '📋 Resumen (semáforo, por mes y dónde empezar) · 🛒 Compras · 💰 Ventas (una fila por comprobante) · ' +
     '🚚 Sin factura (guías de proveedores sin compra y guías emitidas sin venta) · 📦 Otros traslados · 📖 Leyenda.\n' +
