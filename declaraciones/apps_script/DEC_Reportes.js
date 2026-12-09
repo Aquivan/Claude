@@ -172,6 +172,7 @@ function DEC_reporteCasillas_(ss, filas) {
   });
   out.sort(function (a, b) { return a[0].localeCompare(b[0]) || b[11].localeCompare(a[11]) || a[3].localeCompare(b[3]) || a[10] - b[10]; });
   var h = ss.getSheetByName(DEC_HOJA.CAS) || ss.insertSheet(DEC_HOJA.CAS);
+  try { if (h.getFilter()) h.getFilter().remove(); } catch (e) {}   // clear() no siempre quita el filtro: sin esto fallaba «ya tiene uno»
   h.clear();
   var cab = ['Empresa', 'RUC', 'Periodo', 'Formulario', 'N° orden', 'Sección', 'Concepto (nombre oficial SUNAT)', 'Columna', 'Casilla', 'Valor'];
   h.getRange(1, 1).setValue('🔢 Casillas de las declaraciones vigentes (con valor) — nombres oficiales de SUNAT').setFontSize(13).setFontWeight('bold').setFontColor(DEC_COLOR_.cab);
@@ -180,7 +181,7 @@ function DEC_reporteCasillas_(ss, filas) {
     h.getRange(3, 1, out.length, 9).setNumberFormat('@');
     h.getRange(3, 10, out.length, 1).setNumberFormat(DEC_FMT_MONTO_);
     h.getRange(3, 1, out.length, cab.length).setValues(out.map(function (x) { return x.slice(0, 10); }));
-    h.getRange(2, 1, out.length + 1, cab.length).createFilter();
+    try { if (h.getFilter()) h.getFilter().remove(); h.getRange(2, 1, out.length + 1, cab.length).createFilter(); } catch (e) { console.warn('Filtro de casillas: ' + e.message); }
   }
   h.setFrozenRows(2); h.setColumnWidth(1, 230); h.setColumnWidth(6, 150); h.setColumnWidth(7, 380); h.setHiddenGridlines(true);
 }

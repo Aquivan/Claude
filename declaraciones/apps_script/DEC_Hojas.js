@@ -172,14 +172,11 @@ function DEC_rehacer_() {
       return DEC_COLS_.map(function () { return c; });
     }));
   }
-  DEC_reportePeriodo_(ss, filas);
-  DEC_reporte621_(ss, filas);
-  DEC_reporte601_(ss, filas);
-  DEC_reporte626_(ss, filas);
-  DEC_reporteTributos_(ss, filas);
-  DEC_reporteCasillas_(ss, filas);
-  DEC_panel_(ss, filas);
-  DEC_ordenPestanas_(ss);
+  // cada reporte por separado: si uno falla, los demás (y lo recibido de SUNAT) siguen bien
+  [DEC_reportePeriodo_, DEC_reporte621_, DEC_reporte601_, DEC_reporte626_, DEC_reporteTributos_, DEC_reporteCasillas_, DEC_panel_].forEach(function (fn) {
+    try { fn(ss, filas); } catch (e) { console.warn('Reporte ' + (fn.name || '') + ': ' + e.message); }
+  });
+  try { DEC_ordenPestanas_(ss); } catch (e) { console.warn('Orden de pestañas: ' + e.message); }
 }
 
 /** Vigente → carpeta del mes; respaldo → «Respaldo (anteriores)» dentro del mes. */
