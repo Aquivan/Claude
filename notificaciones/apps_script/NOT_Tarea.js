@@ -9,7 +9,8 @@
  */
 var NOT_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
-  ['ping', 'Revisar que la puerta de tareas responde']
+  ['ping', 'Revisar que la puerta de tareas responde'],
+  ['descargar', '⬇ Revisar ahora lo nuevo del Buzón SUNAT (todas las empresas)']
 ];
 
 function NOT_tareaSha_(s) {
@@ -28,6 +29,7 @@ function NOT_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'notificaciones', v: 2,
     puerta: (typeof NOT_TAREA_SHA_ !== 'undefined' && NOT_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
+  if (t === 'descargar') { var cfg = NOT_leerConfig_(); NOT_despachar_(cfg, 'todas', cfg.bajarPdf, '', true); return { ok: true, res: 'Pedido enviado a GitHub (solo lo nuevo' + (cfg.bajarPdf ? ', con PDF' : '') + ')' }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 
@@ -61,7 +63,7 @@ function NOT_tareaMenu_(lista, correr, nombre) {
   var res;
   try { res = correr(d); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 300) }; }
   var cuerpo = res && (res.res || res) || {};
-  var lineas = Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
+  var lineas = typeof cuerpo !== 'object' ? [String(cuerpo)] : Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
     var v = cuerpo[k]; return '• ' + k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v);
   });
   var msg = (res && res.ok ? '✅ Listo: ' : '❌ No se pudo: ') + x[1] + '\n\n' + lineas.join('\n').slice(0, 1500);

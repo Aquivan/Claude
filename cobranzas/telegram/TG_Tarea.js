@@ -9,7 +9,8 @@
  */
 var TG_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
-  ['ping', 'Revisar que la puerta de tareas responde']
+  ['ping', 'Revisar que la puerta de tareas responde'],
+  ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)']
 ];
 
 function TG_tareaSha_(s) {
@@ -28,7 +29,38 @@ function TG_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cobranzas', v: 2,
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
+  if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
   return { ok: false, error: 'tarea desconocida: ' + t };
+}
+
+/** 📬 Diagnóstico de los avisos del Buzón: cómo está configurado y cuántas notificaciones avisaría hoy con esa
+ *  configuración. Solo cuenta (sin empresas, RUC ni asuntos: los registros de GitHub son públicos). No manda
+ *  mensajes ni las anota como vistas. */
+function TG_tareaAvisosBuzon_() {
+  var ss = TG_ss_(), cfg = TG_cfg_(ss), c = TG_ctxDatos_(ss);
+  var t = TG_tablaLibro_(c, 'notificaciones', 'Notificaciones');
+  var I = function (n) { return TG_col_(t.columnas, n); };
+  var jT = I('Tipo de documento'), jA = I('Asunto'), jG = I('Etiqueta'), jP = I('PDF'), jL = I('Leída'), jRu = I('Rutas'), jC = I('Código'), jR = I('RUC empresa'), jN = I('N° documento'), jF = I('Fecha publicación');
+  var claveN = function (f) { return String(jC >= 0 && f[jC] ? f[jC] : [f[jR], f[jN], f[jF]].join('|')); };
+  var V = TG_vistos_(ss), vistas = V.mapa.notif || {};
+  var n = { filas: t.filas.length, sin_avisar: 0, no_leidas: 0, pasan_filtro: 0, con_pdf: 0, pdf_fallo: 0, esperando_pdf: 0 }, tipos = {};
+  var paso = function (f) { return TG_notifImporta_(cfg.notifNivel, f[jT], [jG >= 0 ? f[jG] : '', f[jA]].join(' ')); };
+  t.filas.forEach(function (f) {
+    var pdf = jP >= 0 && TG_idDrive_(String(f[jP]).split(' ')[0]);
+    if (pdf) n.con_pdf++;
+    if (!pdf && jRu >= 0 && /^\s*⚠️/.test(String(f[jRu] || ''))) n.pdf_fallo++;
+    if (TG_noLeida_(f, jL)) n.no_leidas++;
+    if (paso(f)) { n.pasan_filtro++; var k = String(jT >= 0 && f[jT] || 'sin tipo'); tipos[k] = (tipos[k] || 0) + 1; }
+    if (!vistas[claveN(f)]) n.sin_avisar++;
+  });
+  try { n.esperando_pdf = Object.keys(JSON.parse(PropertiesService.getScriptProperties().getProperty('TGV_NOTIF_ESPERA') || '{}')).length; } catch (x) {}
+  var us = TG_usuarios_(ss).filter(function (u) { return u.activo; });
+  var conNotif = us.filter(function (u) { return u.avisos.indexOf('notif') >= 0; }).length;
+  return { ok: true, avisos_activos: !!cfg.avisosActivos, canal: (cfg.notifTG ? 'Telegram' : '') + (cfg.notifTG && cfg.notifWA ? ' + ' : '') + (cfg.notifWA ? 'WhatsApp' : '') || 'ninguno',
+    que_avisa: /^tod/i.test(cfg.notifNivel) ? 'Todas' : /^importan|^principal/i.test(cfg.notifNivel) ? 'Importantes' : 'palabras propias',
+    solo_no_leidas: cfg.notifNoLeidas !== false, ya_empezo: !!V.mapa.notif,
+    usuarios_telegram: us.length, reciben_buzon: conNotif || ('(nadie marcó 📬: van a ' + us.filter(function (u) { return u.rol === 'admin'; }).length + ' administrador(es))'),
+    conteo: n, tipos_que_avisa: tipos };
 }
 
 /** Entrada de la puerta remota (?canal=tarea): revisa la clave y corre la tarea. Responde JSON con
@@ -64,7 +96,7 @@ function TG_tareaMenu_(lista, correr, nombre) {
   var res;
   try { res = correr(d); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 300) }; }
   var cuerpo = res && (res.res || res) || {};
-  var lineas = Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
+  var lineas = typeof cuerpo !== 'object' ? [String(cuerpo)] : Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
     var v = cuerpo[k]; return '• ' + k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v);
   });
   var msg = (res && res.ok ? '✅ Listo: ' : '❌ No se pudo: ') + x[1] + '\n\n' + lineas.join('\n').slice(0, 1500);

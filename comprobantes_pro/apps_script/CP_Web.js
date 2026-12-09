@@ -118,7 +118,8 @@ function CP_tareaAuth_(clave) {
 var CP_TAREAS_ = [
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
-  ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio']
+  ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['descargar_mes', '⬇️ Descargar un mes con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611; vacío = mes anterior)', 'anio']
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
@@ -128,7 +129,23 @@ function CP_tareaCorrer_(d) {
     puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
+  if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   return { ok: false, error: 'tarea desconocida: ' + t };
+}
+
+/** Tarea «descargar_mes»: pide a GitHub un mes (aaaamm) de las empresas activas, con las opciones guardadas y la
+ *  validez encendida. d.idx (opcional) = número de la empresa en la lista de activas, para pedir solo una. */
+function CP_tareaDescargarMes_(d) {
+  var per = String((d && d.anio) || '').replace(/\D/g, '') || CP_mesAtras_(1);
+  if (!/^20\d{2}(0[1-9]|1[0-2])$/.test(per)) return { ok: false, error: 'mes no válido (use aaaamm, ej.: 202611)' };
+  var emp = CP_empresas_(true), n = parseInt(d && d.idx, 10);
+  if (n) emp = emp.slice(n - 1, n);
+  if (!emp.length) return { ok: false, error: 'no hay empresas activas' + (n ? ' con ese número' : '') };
+  var c = CP_cfg_();
+  var msg = CP_lanzar_({ rucs: emp.map(function (e) { return e.ruc; }), periodos: [per], motor: 'github',
+    opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true, libros: c.libros } });
+  try { CP_log_('🔧 Tarea', 'descargar', per + ' · ' + emp.length + ' empresa(s)'); } catch (x) {}
+  return { ok: msg.indexOf('❌') !== 0, periodo: per, empresas: emp.length, res: msg.split('\n')[0] };
 }
 
 /** Entrada de la puerta remota: revisa la clave y corre la tarea. Devuelve {ok, ...}. */
@@ -149,12 +166,12 @@ function CP_menuTareas() {
   if (x[2]) {
     var r2 = ui.prompt('🔧 ' + x[1], x[2], ui.ButtonSet.OK_CANCEL);
     if (r2.getSelectedButton() !== ui.Button.OK) return;
-    d[x[3]] = String(r2.getResponseText() || '').trim() || String(CP_anioPanel_());
+    d[x[3]] = String(r2.getResponseText() || '').trim() || (x[0] === 'descargar_mes' ? CP_mesAtras_(1) : String(CP_anioPanel_()));
   }
   var res;
   try { res = CP_tareaCorrer_(d); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 300) }; }
   var cuerpo = res && (res.res || res) || {};
-  var lineas = Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
+  var lineas = typeof cuerpo !== 'object' ? [String(cuerpo)] : Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
     var v = cuerpo[k]; return '• ' + k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v);
   });
   ui.alert('🔧 Tareas de mantenimiento · Kontaflux', (res && res.ok ? '✅ Listo: ' : '❌ No se pudo: ') + x[1] + '\n\n' + lineas.join('\n').slice(0, 1500), ui.ButtonSet.OK);

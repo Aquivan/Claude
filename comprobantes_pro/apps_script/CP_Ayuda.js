@@ -60,7 +60,7 @@ var CP_AYUDA_ = [
   ['Seguridad', 'Las claves se guardan en Propiedades del script, nunca en la hoja ni en GitHub. El robot de GitHub usa una llave de un solo uso (8 horas) ' +
     'y en su registro solo aparecen cantidades. Los archivos quedan solo en Drive.'],
   ['Si algo falla', '🩺 Estado y registro muestra lo último que pasó. ⚙️ Configuración → 🧪 Probar conexión revisa GitHub, la aplicación web y las claves.'],
-  ['🔧 Tareas de mantenimiento', '⚙️ Configuración → 🔧 Tareas de mantenimiento… corre desde la hoja las mismas tareas que el soporte puede correr a distancia: revisar que la puerta responde, 🧮 armar las liquidaciones de un año con lo ya descargado (rehace también el diseño de las pestañas), o 🩺 un diagnóstico de la liquidación (solo mira). No borra ni mueve nada.']
+  ['🔧 Tareas de mantenimiento', '⚙️ Configuración → 🔧 Tareas de mantenimiento… corre desde la hoja las mismas tareas que el soporte puede correr a distancia: revisar que la puerta responde, 🧮 armar las liquidaciones de un año con lo ya descargado (rehace también el diseño de las pestañas), 🩺 un diagnóstico de la liquidación (solo mira), o ⬇️ descargar un mes con GitHub (empresas activas, con la validez encendida; vacío = mes anterior). No borra ni mueve nada.']
 ];
 
 function CP_menuAyuda() {

@@ -9,7 +9,8 @@
  */
 var DEC_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
-  ['ping', 'Revisar que la puerta de tareas responde']
+  ['ping', 'Revisar que la puerta de tareas responde'],
+  ['descargar', '⬇ Pedir a SUNAT las declaraciones (todas las empresas)', '¿Qué periodo? (aaaamm; vacío = los meses de Configuración)', 'anio']
 ];
 
 function DEC_tareaSha_(s) {
@@ -28,6 +29,12 @@ function DEC_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'declaraciones', v: 2,
     puerta: (typeof DEC_TAREA_SHA_ !== 'undefined' && DEC_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
+  if (t === 'descargar') {
+    var cfg = DEC_cfg_(), per = String(d.anio || '').replace(/\D/g, '');
+    if (per && !/^20\d{2}(0[1-9]|1[0-2])$/.test(per)) return { ok: false, error: 'periodo no válido (use aaaamm)' };
+    var r = DEC_pedir_(cfg, { empresa: 'todas', desde: per || DEC_mesAtras_(cfg.meses), hasta: per || DEC_mesAtras_(1) });
+    return { ok: true, res: 'Pedido enviado a GitHub: ' + r.desde + ' a ' + r.hasta + ', todas las empresas' };
+  }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 
@@ -61,7 +68,7 @@ function DEC_tareaMenu_(lista, correr, nombre) {
   var res;
   try { res = correr(d); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 300) }; }
   var cuerpo = res && (res.res || res) || {};
-  var lineas = Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
+  var lineas = typeof cuerpo !== 'object' ? [String(cuerpo)] : Object.keys(cuerpo).filter(function (k) { return k !== 'ok'; }).map(function (k) {
     var v = cuerpo[k]; return '• ' + k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v);
   });
   var msg = (res && res.ok ? '✅ Listo: ' : '❌ No se pudo: ') + x[1] + '\n\n' + lineas.join('\n').slice(0, 1500);
