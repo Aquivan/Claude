@@ -311,7 +311,10 @@ function CP_liqMes_(paq) {
     if (hd.getMaxRows() < todas.length + 1) hd.insertRowsAfter(hd.getMaxRows(), todas.length + 1 - hd.getMaxRows());
     hd.getRange(2, 1, todas.length, nc).setValues(todas);
   }
+  // Estado SIRE del mes en la columna «SIRE ventas/compras»: con el detalle del SIRE si vino en la
+  // descarga; si el mes es viejo (sin ese detalle), al menos ✅ Aceptado / 🔵 Propuesta según «modo».
   if (paq.sire) CP_liqSireFila_(libro, periodo, lb, paq.sire);
+  else CP_liqSireFila_(libro, periodo, lb, { estado: paq.modo === 'registro' ? '✅ Aceptado' : paq.modo === 'propuesta' ? '🔵 Propuesta (mes sin presentar)' : '' });
   SpreadsheetApp.flush();
   CP_liqMarcarEditados_(libro.getSheetByName(CP_LIQ_H_.LIQ));
   CP_liqGuardarResultados_(ruc, anio, libro);
