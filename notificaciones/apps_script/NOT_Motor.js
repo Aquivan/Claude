@@ -369,9 +369,16 @@ function NOT_motorProbar_(n) {
 }
 
 function NOT_motorEstado_() {
-  var cfg = NOT_leerConfig_(), q = NOT_motorCola_(), resp = {};
+  var cfg = NOT_leerConfig_(), q = NOT_motorCola_(), resp = {}, res = {};
   try { resp = JSON.parse(PropertiesService.getScriptProperties().getProperty('NOT_MOTOR_RESPALDO') || '{}'); } catch (e) {}
+  try { res = JSON.parse(PropertiesService.getScriptProperties().getProperty('NOT_RESULTADOS') || '{}'); } catch (e) {}
+  var hechas = Object.keys(res).map(function (k) { return res[k]; }).filter(function (x) { return x.motor === 'apps'; });
+  var datos = NOT_datosLeer_(), conPdf = datos.filter(function (o) { return o.archivos; }).length;
   return { ok: true, motor: NOT_motorAS_(cfg) ? 'Apps Script' : 'GitHub', empresas_con_clave: NOT_solRucs_().length, en_cola: q.length,
+    ultima_vuelta_apps_script: hechas.length ? hechas.filter(function (x) { return x.ok; }).length + ' bien, ' + hechas.filter(function (x) { return !x.ok; }).length + ' con error' +
+      (hechas.some(function (x) { return !x.ok; }) ? ' (' + hechas.filter(function (x) { return !x.ok; }).map(function (x) { return x.error; }).join(' | ').slice(0, 200) + ')' : '') +
+      ' · ' + Utilities.formatDate(new Date(Math.max.apply(null, hechas.map(function (x) { return x.t; }))), 'America/Lima', 'dd/MM HH:mm') : 'todavía no',
+    filas_en_datos: datos.length, con_documento: conPdf,
     trabajando: ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'NOT_motorTrabajar'; }),
     ultimo_respaldo_github: resp.t ? Utilities.formatDate(new Date(resp.t), 'America/Lima', 'dd/MM HH:mm') + ' · ' + resp.n + ' empresa(s) · ' + resp.motivo : 'ninguno' };
 }
