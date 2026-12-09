@@ -108,11 +108,13 @@ jobs:
       # La dirección de la aplicación web y el ID de la hoja se ponen al subir (no quedan en el repositorio).
       - name: Subir y publicar la aplicación web
         if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion == 'subir' || inputs.accion == 'crear-proyecto')
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
           HOJA=$(python3 -c "import json;print((json.load(open('.clasp.json')).get('parentId') or [''])[0])")
-          # Clave de tareas remotas DERIVADA de la credencial de clasp (nunca sale del workflow). En el
-          # repositorio público queda SOLO su huella SHA-256 (irreversible). Así no hace falta ningún secret nuevo.
-          CLAVE=$(python3 -c "import hashlib,os;d=open(os.path.expanduser('~/.clasprc.json'),'rb').read();print(hashlib.sha256(b'kf-tareas-v1|'+d).hexdigest())")
+          # Clave de tareas remotas DERIVADA del secret fijo CLASPRC_JSON (NO del archivo, que clasp reescribe al
+          # refrescar el token). Nunca sale del workflow; en el repo público queda SOLO su huella SHA-256 (irreversible).
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
           SHA=$(CLAVE="$CLAVE" python3 -c "import hashlib,os;print(hashlib.sha256(os.environ['CLAVE'].encode()).hexdigest())")
           ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
           import json,sys
@@ -142,10 +144,11 @@ jobs:
       - name: Ejecutar una tarea remota
         if: hashFiles('comprobantes_pro/apps_script/.clasp.json') != '' && github.event_name == 'workflow_dispatch' && inputs.accion == 'ejecutar'
         env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           TAREA: ${{ inputs.tarea }}
           ANIO: ${{ inputs.anio }}
         run: |
-          CLAVE=$(python3 -c "import hashlib,os;d=open(os.path.expanduser('~/.clasprc.json'),'rb').read();print(hashlib.sha256(b'kf-tareas-v1|'+d).hexdigest())")
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
           DID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
           import json,sys
           t=sys.stdin.read()
