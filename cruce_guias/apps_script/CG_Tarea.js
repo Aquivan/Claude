@@ -15,6 +15,7 @@ var CG_TAREAS_ = [
   ['cruzar', '▶️ Cruzar todas las empresas activas (sigue sola por turnos)', '¿Qué año? (vacío = año actual)', 'anio'],
   ['cruzar_una', '🏢 Cruzar UNA empresa ahora (pasa adelante en la cola; año actual)', '¿Qué empresa? (número de la lista de 🏢 Empresas)', 'idx'],
   ['reportes', '⚡ Solo rehacer los reportes con lo ya leído (año actual)'],
+  ['github', '🐙 Probar GitHub: la hoja pide al robot que lea los XML que falten de UNA empresa (año actual)', '¿Qué empresa? (número de la lista de 🏢 Empresas)', 'idx'],
   ['detener', '⏹ Detener lo que está en cola (lo leído queda guardado)']
 ];
 
@@ -68,6 +69,14 @@ function CG_tareaCorrer_(d) {
     CG_log_('⚡ Solo reportes', '', e2.length + ' empresa(s) (tarea de mantenimiento)');
     CG_seguirLuego_();
     return { ok: true, res: 'En cola ' + e2.length + ' empresa(s) (solo reportes)' };
+  }
+  if (t === 'github') {
+    var l3 = CG_empresas_(false), e3 = l3[parseInt(d.idx, 10) - 1], a3 = parseInt(d.anio, 10) || new Date().getFullYear();
+    if (!e3) return { ok: false, error: 'no hay empresa número ' + d.idx + ' (hay ' + l3.length + ')' };
+    if (!CG_ghToken_()) return { ok: false, error: 'falta guardar el token (🔗 Cruce → ⚙️ Automático → 🔑 Guardar token de GitHub)' };
+    CG_ghPedir_(e3, a3);
+    CG_log_('🐙 GitHub', e3.nombre, a3 + ' · prueba: pedido enviado (tarea de mantenimiento)');
+    return { ok: true, res: 'GitHub aceptó el pedido con el token de la hoja: el robot «Cruce · leer XML en GitHub» arranca en segundos para la empresa ' + d.idx };
   }
   if (t === 'detener') { CG_guardarCola_([]); CG_quitar_('CG_seguir'); CG_log_('⏹ Detener', '', 'cola vaciada (tarea de mantenimiento)'); return { ok: true, res: 'Cola vaciada' }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
