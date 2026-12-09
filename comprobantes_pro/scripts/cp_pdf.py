@@ -252,10 +252,13 @@ def armar_sobrio(d):
         emisor.append(Paragraph(_e(d["comercial"]), _pg))
     if d.get("emisor_dir"):
         emisor.append(Paragraph(_e(d["emisor_dir"]), _pg))
-    caja = Table([[Paragraph(f"R.U.C. {_e(d.get('emisor_ruc'))}", _cj)],
-                  [Paragraph(_e(NOMBRE_TIPO.get(d.get("tipo"), "COMPROBANTE " + str(d.get("tipo")))), _cj)],
-                  [Paragraph(f"{_e(d.get('serie'))} - {_e(d.get('numero'))}", _cn)]], colWidths=[62 * mm])
-    caja.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), ACENTO), ("TOPPADDING", (0, 0), (-1, -1), 3),
+    cjo = ParagraphStyle("cjo", parent=_cj, textColor=ACENTO)        # recuadro solo con borde (sin relleno azul)
+    cno = ParagraphStyle("cno", parent=_cn, textColor=ACENTO)
+    caja = Table([[Paragraph(f"R.U.C. {_e(d.get('emisor_ruc'))}", cjo)],
+                  [Paragraph(_e(NOMBRE_TIPO.get(d.get("tipo"), "COMPROBANTE " + str(d.get("tipo")))), cjo)],
+                  [Paragraph(f"{_e(d.get('serie'))} - {_e(d.get('numero'))}", cno)]], colWidths=[62 * mm])
+    caja.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.2, ACENTO), ("LINEBELOW", (0, 1), (-1, 1), 0.4, LINEA),
+                              ("TOPPADDING", (0, 0), (-1, -1), 3),
                               ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("TOPPADDING", (0, 0), (-1, 0), 7),
                               ("BOTTOMPADDING", (0, -1), (-1, -1), 7)]))
     cab = Table([[emisor, caja]], colWidths=[ANCHO - 64 * mm, 64 * mm])
@@ -289,11 +292,10 @@ def armar_sobrio(d):
     an = _anchos_darwin(d.get("items") or [], 7.6, 13)
     det = Table(tab, colWidths=[7 * mm] + an[:3] + [an[3] - 7 * mm] + an[4:], repeatRows=1)
     st = [("FONT", (0, 0), (-1, -1), "Helvetica", 7.6), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7),
-          ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("BACKGROUND", (0, 0), (-1, 0), ACENTO),
+          ("TEXTCOLOR", (0, 0), (-1, 0), ACENTO), ("BACKGROUND", (0, 0), (-1, 0), SUAVE),
+          ("LINEABOVE", (0, 0), (-1, 0), 0.8, ACENTO), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ACENTO),
           ("ALIGN", (5, 0), (-1, -1), "RIGHT"), ("ALIGN", (0, 0), (1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP"),
           ("LINEBELOW", (0, 1), (-1, -1), 0.25, LINEA), ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]
-    for i in range(2, len(tab), 2):
-        st.append(("BACKGROUND", (0, i), (-1, i), SUAVE))
     det.setStyle(TableStyle(st))
     h += [det, Spacer(1, 5 * mm)]
 
@@ -330,8 +332,8 @@ def armar_sobrio(d):
     tot.append([f"IMPORTE TOTAL {_e(d.get('moneda') or '')}", _m(d.get("total"))])
     tt = Table(tot, colWidths=[40 * mm, 28 * mm])
     tt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 8), ("TEXTCOLOR", (0, 0), (0, -2), GRIS),
-                            ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9.5), ("TEXTCOLOR", (0, -1), (-1, -1), colors.white),
-                            ("BACKGROUND", (0, -1), (-1, -1), ACENTO), ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+                            ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9.5), ("TEXTCOLOR", (0, -1), (-1, -1), ACENTO),
+                            ("LINEABOVE", (0, -1), (-1, -1), 1, ACENTO), ("LINEBELOW", (0, -1), (-1, -1), 1, ACENTO), ("ALIGN", (1, 0), (1, -1), "RIGHT"),
                             ("LINEBELOW", (0, 0), (-1, -2), 0.25, LINEA), ("TOPPADDING", (0, 0), (-1, -1), 1.2),
                             ("BOTTOMPADDING", (0, 0), (-1, -1), 1.4), ("TOPPADDING", (0, -1), (-1, -1), 4), ("BOTTOMPADDING", (0, -1), (-1, -1), 4)]))
     pie = Table([[izq or "", tt]], colWidths=[ANCHO - 70 * mm, 70 * mm])
