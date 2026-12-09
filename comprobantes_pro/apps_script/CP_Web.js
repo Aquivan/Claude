@@ -120,8 +120,51 @@ function CP_tareaWeb_(d) {
   try {
     if (t === 'ping') return { ok: true, pong: true, hoja: (typeof CP_HOJA_ID_ !== 'undefined' ? CP_HOJA_ID_ : ''), v: 1 };
     if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea remota', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
+    if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
     return { ok: false, error: 'tarea desconocida: ' + t };
   } catch (x) { return { ok: false, error: String(x && x.message || x).slice(0, 300) }; }
+}
+
+/** Diagnóstico de la liquidación (sin nombres ni RUC, para no dejar datos de clientes en los registros).
+ *  Sin idx: recorre todas las empresas y devuelve, por empresa (por número), cuántos meses y comprobantes
+ *  ve en Drive y cuántas filas tiene _Datos. Con idx (+ correr=1): corre un mes real de esa empresa y
+ *  devuelve el error exacto (con stack) y las filas de _Datos antes/después. */
+function CP_liqDiag_(d) {
+  var anio = String(d.anio || '').replace(/\D/g, '') || String(new Date().getFullYear());
+  var emps = CP_empresas_(false), idx = d.idx ? parseInt(d.idx, 10) : 0;
+  var out = { anio: anio, n: emps.length, filas: [] }, primer = null;
+  var rango = idx ? [idx - 1] : emps.map(function (_, i) { return i; });
+  rango.forEach(function (i) {
+    var emp = emps[i]; if (!emp) return;
+    var ruc = emp.ruc, row = { i: i + 1 };
+    ['compra', 'venta'].forEach(function (lib) {
+      var meses = 0, comp = 0, cl = null;
+      try {
+        cl = CP_carpetaLibro_(ruc, anio, lib, false);
+        if (cl) {
+          var it = cl.getFolders();
+          while (it.hasNext()) {
+            var mf = it.next(); if (!/^\d\d · /.test(mf.getName())) continue; meses++;
+            var dd = mf.getFoldersByName('_datos');
+            if (dd.hasNext()) {
+              var ff = dd.next().getFilesByName('_paquete.json');
+              if (ff.hasNext()) { var paq = JSON.parse(ff.next().getBlob().getDataAsString('UTF-8')); var c = (paq.comprobantes || []).length; comp += c; if (idx && !primer && c) primer = { paq: paq, lib: lib, ruc: ruc }; }
+            }
+          }
+        }
+      } catch (e) { row[lib + 'Err'] = String(e && e.message || e).slice(0, 120); }
+      row[lib[0] + 'm'] = meses; row[lib[0] + 'c'] = comp; row[lib[0] + 'cl'] = !!cl;
+    });
+    try { var lb = CP_liqLibro_(ruc, anio, false); var hd = lb && lb.getSheetByName(CP_LIQ_H_.DAT); row.dat = hd ? hd.getLastRow() - 1 : (lb ? 'noDAT' : 'noFile'); }
+    catch (e) { row.datErr = String(e && e.message || e).slice(0, 120); }
+    out.filas.push(row);
+  });
+  if (idx && String(d.correr) === '1' && primer) {
+    try { primer.paq.libro = primer.paq.libro || primer.lib; primer.paq.ruc = primer.paq.ruc || primer.ruc; CP_liqMes_(primer.paq); out.corrio = 'ok ' + primer.paq.periodo; }
+    catch (e) { out.corrio = 'ERR: ' + String((e && e.stack) || (e && e.message) || e).slice(0, 600); }
+    try { var lb3 = CP_liqLibro_(primer.ruc, anio, false); var hd3 = lb3 && lb3.getSheetByName(CP_LIQ_H_.DAT); out.datDespues = hd3 ? hd3.getLastRow() - 1 : 'noDAT'; } catch (e) {}
+  }
+  return out;
 }
 
 function CP_resumenTxt_(s) {

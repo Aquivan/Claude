@@ -35,6 +35,14 @@ on:
         description: "Año para la tarea (ej.: 2026), si aplica"
         required: false
         default: ""
+      idx:
+        description: "Número de empresa (solo para tareas de diagnóstico); vacío = todas"
+        required: false
+        default: ""
+      correr:
+        description: "1 = corre un mes real en el diagnóstico; vacío = solo mira"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -147,6 +155,8 @@ jobs:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           TAREA: ${{ inputs.tarea }}
           ANIO: ${{ inputs.anio }}
+          IDX: ${{ inputs.idx }}
+          CORRER: ${{ inputs.correr }}
         run: |
           CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
           DID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
@@ -159,7 +169,7 @@ jobs:
           [ -n "$DID" ] || { echo "::error::No se halló la aplicación web publicada"; exit 1; }
           echo "::add-mask::$DID"
           URL="https://script.google.com/macros/s/$DID/exec"
-          BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'accion':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or ''}))")
+          BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'accion':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or '','idx':os.environ.get('IDX') or '','correr':os.environ.get('CORRER') or ''}))")
           echo "Ejecutando tarea '${TAREA:-ping}' (año '${ANIO}')…"
           # Apps Script responde con un 302 al endpoint de resultado: hay que seguirlo como GET (sin --post302).
           OUT=$(curl -sS -L -m 360 -H 'Content-Type: application/json' --data-binary "$BODY" "$URL")
