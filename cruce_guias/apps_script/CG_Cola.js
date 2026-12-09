@@ -28,20 +28,25 @@ function CG_seguir() { CG_quitar_('CG_seguir'); CG_trabajar(); }
 function CG_trabajar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;
-  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS;
+  var t0 = Date.now(), hasta = t0 + CG_.TOPE_MS, manana = false;
   try {
     var q = CG_cola_();
     while (q.length && Date.now() < hasta - 20000) {
       var t = q[0], r;
       try { r = CG_hacer_(t, hasta); }
       catch (e) { r = { listo: true, error: e.message }; CG_log_('❌ Error', t.ruc + ' ' + t.anio, String(e.stack || e.message).slice(0, 400)); }
+      if (r.tope) { manana = true; break; }
       if (!r.listo) break;
       q = CG_cola_();
       var i = q.findIndex(function (x) { return x.ruc === t.ruc && x.anio === t.anio; });
       if (i >= 0) q.splice(i, 1);
       CG_guardarCola_(q);
     }
-    if (CG_cola_().length) CG_seguirLuego_();
+    if (manana) {   // ⏸ tope diario de XML: sigue mañana ~00:20 (Lima)
+      CG_quitar_('CG_seguir');
+      var m = new Date(Utilities.formatDate(new Date(Date.now() + 864e5), CG_.ZONA, "yyyy-MM-dd'T'00:20:00XXX"));
+      ScriptApp.newTrigger('CG_seguir').timeBased().at(m).create();
+    } else if (CG_cola_().length) CG_seguirLuego_();
   } finally { lock.releaseLock(); }
 }
 
@@ -72,8 +77,14 @@ function CG_hacer_(t, hasta) {
   });
   var carpeta = CG_carpetaEmpresa_(e), ind = CG_indice_(carpeta), av = { nuevas: 0, pendientes: 0 };
   if (!t.solo) {
-    av = CG_completarIndice_(ind, facturas, control, hasta - 60000);
+    var cfgT = CG_cfg_();
+    av = CG_completarIndice_(ind, facturas, control, hasta - 60000, cfgT.topeXml);
     if (av.nuevas) CG_guardarIndice_(carpeta, ind);
+    if (av.pendientes && av.tope) {
+      CG_marcarEmpresa_(e, '⏸ ' + t.anio + ': se llegó al tope de ' + cfgT.topeXml + ' XML leídos hoy; faltan ' + av.pendientes + ' (sigue sola mañana temprano).');
+      CG_log_('⏸ Tope diario', e.nombre, cfgT.topeXml + ' XML leídos hoy · faltan ' + av.pendientes);
+      return { listo: false, tope: true };
+    }
     if (av.pendientes) {
       CG_marcarEmpresa_(e, '⏳ ' + t.anio + ': leyendo XML… faltan ' + av.pendientes + ' (sigue sola al minuto).');
       return { listo: false };

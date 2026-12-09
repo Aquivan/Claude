@@ -150,20 +150,32 @@ function CG_guardarIndice_(carpeta, ind) {
   ind._archivo = a;
 }
 
+/** XML leídos hoy por el cruce (cuenta para el tope diario). */
+function CG_leidosHoy_(sumar) {
+  var p = PropertiesService.getScriptProperties(), k = 'CG_LEIDOS_' + Utilities.formatDate(new Date(), CG_.ZONA, 'yyyyMMdd');
+  var n = parseInt(p.getProperty(k) || '0', 10);
+  if (sumar) { n += sumar; p.setProperty(k, String(n)); }
+  return n;
+}
+
 /**
- * Lee varios archivos de Drive → {id: texto} (los que fallan quedan fuera).
- * Se leen directo con DriveApp, NO con conexiones a internet (UrlFetchApp): esas tienen un tope diario por cuenta
- * (~20 000) que comparten TODAS las hojas (Notificaciones, Detracciones, Kontaflux…) y la primera lectura de una
- * empresa grande (miles de XML) lo agotaba.
+ * Baja varios archivos de Drive a la vez → {id: texto} (los que fallan quedan en null). Usa conexiones a internet
+ * (UrlFetchApp, rápido): Google da ~20 000 al día a TODAS las hojas de la cuenta, por eso cada una se cuenta para
+ * el tope diario del cruce (⚙️ Configuración → topeXml).
  */
-function CG_bajarVarios_(ids, hasta) {
-  var out = {};
-  for (var i = 0; i < ids.length; i++) {
-    if (hasta && Date.now() > hasta) break;
-    try {
-      var b = DriveApp.getFileById(ids[i]).getBlob(), u = b.getDataAsString('UTF-8');
-      out[ids[i]] = u.indexOf('\uFFFD') < 0 ? u : b.getDataAsString('ISO-8859-1');
-    } catch (e) { out[ids[i]] = null; }
+function CG_bajarVarios_(ids) {
+  var tk = ScriptApp.getOAuthToken(), out = {};
+  for (var i = 0; i < ids.length; i += 25) {
+    var parte = ids.slice(i, i + 25);
+    var rs = UrlFetchApp.fetchAll(parte.map(function (id) {
+      return { url: 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', headers: { Authorization: 'Bearer ' + tk }, muteHttpExceptions: true };
+    }));
+    CG_leidosHoy_(parte.length);
+    rs.forEach(function (r, j) {
+      if (r.getResponseCode() !== 200) { out[parte[j]] = null; return; }
+      var u = r.getContentText('UTF-8');
+      out[parte[j]] = u.indexOf('\uFFFD') < 0 ? u : r.getContentText('ISO-8859-1');
+    });
   }
   return out;
 }
@@ -241,14 +253,17 @@ function CG_leerGuia_(xml) {
  * Completa el índice con los XML que falten, hasta «hasta» (ms). → {nuevas, pendientes}.
  * Las guías sin XML (SUNAT no lo tiene) quedan con lo que dice el ✔ Control.
  */
-function CG_completarIndice_(ind, facturas, control, hasta) {
+function CG_completarIndice_(ind, facturas, control, hasta, tope) {
   var faltan = [];
   control.forEach(function (c) { if (!ind.g[c.clave] && c.xml.id) faltan.push({ t: 'g', id: c.xml.id, k: c.clave }); });
   facturas.forEach(function (f) { if (f.idXml && !ind.f[f.idXml] && ['01', '03', '04', '07', '08'].indexOf(f.tipo) >= 0) faltan.push({ t: 'f', id: f.idXml }); });
-  var hechas = 0;
+  var hechas = 0, alTope = false;
   for (var i = 0; i < faltan.length; i += 50) {
     if (Date.now() > hasta) break;
-    var lote = faltan.slice(i, i + 50), txt = CG_bajarVarios_(lote.map(function (x) { return x.id; }), hasta);
+    var libres = (tope || 8000) - CG_leidosHoy_();
+    if (libres <= 0) { alTope = true; break; }
+    var lote = faltan.slice(i, i + Math.min(50, libres)), txt = CG_bajarVarios_(lote.map(function (x) { return x.id; }));
+    if (lote.length < 50) i -= 50 - lote.length;   // lo que no entró en el tope queda para mañana
     lote.forEach(function (x) {
       if (!(x.id in txt)) return;   // se acabó el tiempo del turno: sigue en el próximo
       var s = txt[x.id];
@@ -263,7 +278,7 @@ function CG_completarIndice_(ind, facturas, control, hasta) {
       } catch (e) { if (x.t === 'g') ind.g[x.k] = { error: String(e.message).slice(0, 80) }; else ind.f[x.id] = { r: [], error: 1 }; }
     });
   }
-  return { nuevas: hechas, pendientes: Math.max(0, faltan.length - hechas) };
+  return { nuevas: hechas, pendientes: Math.max(0, faltan.length - hechas), tope: alTope };
 }
 
 /** Guías listas para el cruce: lo del XML (índice) + estado y enlaces del ✔ Control. Sin XML: solo lo del control. */

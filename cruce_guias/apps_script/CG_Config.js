@@ -64,6 +64,7 @@ function CG_cfgFilas_() { return [
   ['minDesc', '% mínimo de palabras en común entre productos de la factura y de la guía', 34],
   ['diasEmision', 'Ventas: días que puede pasar entre el inicio del traslado y la factura sin observarlo', 3],
   ['topeDetFlete', 'Flete mayor a este monto (S/) debería tener detracción', 400],
+  ['topeXml', 'Máximo de XML que se leen por día. Google da unas 20 000 conexiones diarias a TODAS las hojas juntas: el resto queda libre para Notificaciones, Detracciones, Kontaflux… Al llegar al tope, el cruce sigue solo al día siguiente', 8000],
   ['palServicio', 'Palabras que indican SERVICIO (no pide guía)', CG_DEF_.palServicio],
   ['palFlete', 'Palabras que indican FLETE / transporte', CG_DEF_.palFlete],
   ['palAnticipo', 'Palabras que indican ANTICIPO', CG_DEF_.palAnticipo],
