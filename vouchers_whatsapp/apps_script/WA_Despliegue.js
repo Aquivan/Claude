@@ -4,3 +4,4 @@
  */
 var WA_DEPLOYMENT_ID_ = '';
 var WA_HOJA_ID_ = '';
+var WA_TAREA_SHA_ = '';
