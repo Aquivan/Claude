@@ -228,9 +228,16 @@ class Sunat:
         raise SunatError("SUNAT_CAIDO: el SIRE no terminó el reporte a tiempo")
 
     def _bajar(self, a, libro):
-        r = self._sget(f"{SIRE}/rvierce/gestionprocesosmasivos/web/masivo/archivoreporte", {
-            "nomArchivoReporte": a["nombre"], "codTipoArchivoReporte": a["tipo"], "codLibro": LIBRO[libro],
-            "perTributario": a["per"], "codProceso": a["proc"], "numTicket": a["ticket"]}, accept="*/*", intentos=3)
+        try:
+            r = self._sget(f"{SIRE}/rvierce/gestionprocesosmasivos/web/masivo/archivoreporte", {
+                "nomArchivoReporte": a["nombre"], "codTipoArchivoReporte": a["tipo"], "codLibro": LIBRO[libro],
+                "perTributario": a["per"], "codProceso": a["proc"], "numTicket": a["ticket"]}, accept="*/*", intentos=3)
+        except SunatError as e:
+            # Probado (09/12/2026): en un mes SIN movimiento (o sin SIRE todavía) SUNAT termina el pedido normal, pero al
+            # bajar el archivo responde «Error 500» siempre. Se toma como mes vacío (código 1070 = «sin documentos»).
+            if "SUNAT_CAIDO" in str(e) and "HTTP 50" in str(e):
+                raise SunatError("1070 SIN_ARCHIVO: SUNAT terminó el pedido pero no entrega archivo (mes sin movimiento)")
+            raise
         if not r.content or r.content[:15].lstrip().lower().startswith((b"<!doctype", b"<html")):
             raise SunatError("SUNAT no entregó el archivo del reporte")
         return r.content
