@@ -18,6 +18,7 @@ function doPost(e) {
   var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
+  if (d.accion === 'tarea') return salida(DEC_tareaWeb_(d));   // 🔧 puerta de tareas remotas (DEC_Tarea.js)
   var llaves = DEC_llaves_();
   if (!d.llave || !llaves[d.llave]) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
   var lock = LockService.getScriptLock();

@@ -101,6 +101,7 @@ function doPost(e) {
   var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
+  if (d.accion === 'tarea') return salida(NOT_tareaWeb_(d));   // 🔧 puerta de tareas remotas (NOT_Tarea.js)
   if (!d.llave || !NOT_llaves_()[d.llave]) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
   if (!/^\d{11}$/.test(String(d.ruc || ''))) return salida({ ok: false, error: 'RUC no válido' });
   var lock = LockService.getScriptLock();

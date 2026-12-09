@@ -4,3 +4,4 @@
  */
 var DEC_DEPLOYMENT_ID_ = '';
 var DEC_HOJA_ID_ = '';
+var DEC_TAREA_SHA_ = '';   // huella de la clave de tareas remotas; la escribe el workflow (en el repo queda vacía)

@@ -28,6 +28,23 @@ on:
         options:
           - subir
           - crear-proyecto
+          - ejecutar
+      tarea:
+        description: "Tarea remota (solo con accion=ejecutar). Ej.: ping"
+        required: false
+        default: "ping"
+      anio:
+        description: "Año para la tarea (si aplica)"
+        required: false
+        default: ""
+      idx:
+        description: "Número (solo diagnóstico); vacío = todo"
+        required: false
+        default: ""
+      correr:
+        description: "1 = corre de verdad; vacío = solo mira"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -110,9 +127,14 @@ jobs:
         env:
           ID: ${{ steps.app.outputs.id }}
           HOJA: ${{ steps.app.outputs.hoja }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
+          # Huella de la clave de tareas remotas (misma receta en todos los proyectos → una sola clave).
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"
+          SHA2=$(CLAVE="$CLAVE" python3 -c "import hashlib,os;print(hashlib.sha256(os.environ['CLAVE'].encode()).hexdigest())")
           escribir() {
-            printf "/**\n * 📑 Declaraciones — ID de la aplicación web y de la hoja.\n * Este archivo lo REESCRIBE el workflow \"Desplegar Declaraciones (hoja)\" en cada despliegue; en el repositorio queda vacío.\n */\nvar DEC_DEPLOYMENT_ID_ = '%s';\nvar DEC_HOJA_ID_ = '%s';\n" "$1" "$HOJA" > DEC_Despliegue.js
+            printf "/**\n * 📑 Declaraciones — ID de la aplicación web y de la hoja.\n * Este archivo lo REESCRIBE el workflow \"Desplegar Declaraciones (hoja)\" en cada despliegue; en el repositorio queda vacío.\n */\nvar DEC_DEPLOYMENT_ID_ = '%s';\nvar DEC_HOJA_ID_ = '%s';\nvar DEC_TAREA_SHA_ = '%s';\n" "$1" "$HOJA" "$SHA2" > DEC_Despliegue.js
           }
           DESC="Declaraciones $(date -u +%Y-%m-%d)"
           escribir "$ID"
@@ -130,6 +152,32 @@ jobs:
           echo "Hoja:            https://docs.google.com/spreadsheets/d/$HOJA/edit"
           echo "Aplicación web:  publicada (la usa el robot Declaraciones - descargar)"
           echo "================================================================"
+
+      - name: Ejecutar una tarea remota
+        if: hashFiles('declaraciones/apps_script/.clasp.json') != '' && github.event_name == 'workflow_dispatch' && inputs.accion == 'ejecutar'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          TAREA: ${{ inputs.tarea }}
+          ANIO: ${{ inputs.anio }}
+          IDX: ${{ inputs.idx }}
+          CORRER: ${{ inputs.correr }}
+        run: |
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          DID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Declaraciones')]
+          print(b[0]['deploymentId'] if b else '')")
+          [ -n "$DID" ] || { echo "::error::No se halló la aplicación web"; exit 1; }
+          echo "::add-mask::$DID"
+          URL="https://script.google.com/macros/s/$DID/exec"
+          BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'accion':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or '','idx':os.environ.get('IDX') or '','correr':os.environ.get('CORRER') or ''}))")
+          echo "Ejecutando tarea '${TAREA:-ping}'…"
+          OUT=$(curl -sS -L -m 360 -H 'Content-Type: application/json' --data-binary "$BODY" "$URL")
+          echo "Respuesta (primeros 300): ${OUT:0:300}"
+          echo "$OUT" | python3 -c "import json,sys; t=sys.stdin.read(); o=(json.loads(t) if t.strip().startswith('{') else None); print('RESULTADO:', (json.dumps(o.get('res') or o, ensure_ascii=False) if o else 'NO-JSON (revisa URL/acceso)')); sys.exit(0 if (o and o.get('ok')) else 1)"
 
       - name: Limpiar credenciales
         if: always()
