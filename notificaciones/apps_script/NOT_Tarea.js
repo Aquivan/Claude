@@ -11,6 +11,7 @@ var NOT_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['descargar', '⬇ Revisar ahora lo nuevo del Buzón SUNAT (todas las empresas)'],
+  ['rehacer', '🔄 Rehacer las pestañas con lo ya descargado (Notificaciones, Mensajes, Panel)'],
   ['diario_ver', '⏰ Ver a qué horas se actualiza sola la hoja (solo mira)'],
   ['diario_activar', '⏰ Activar las 3 revisiones diarias (8, 13 y 17 h; rehace los horarios)']
 ];
@@ -32,6 +33,7 @@ function NOT_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'notificaciones', v: 2,
     puerta: (typeof NOT_TAREA_SHA_ !== 'undefined' && NOT_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'descargar') { var cfg = NOT_leerConfig_(); NOT_despachar_(cfg, 'todas', cfg.bajarPdf, '', true); return { ok: true, res: 'Pedido enviado a GitHub (solo lo nuevo' + (cfg.bajarPdf ? ', con PDF' : '') + ')' }; }
+  if (t === 'rehacer') { var dd = NOT_conCandado_(NOT_actualizarDatos_); return { ok: true, res: dd.notif.length + ' notificaciones y ' + dd.msj.length + ' mensajes en la hoja' }; }
   if (t === 'diario_ver') return { ok: true, res: NOT_tareaHorarios_() };
   if (t === 'diario_activar') {
     NOT_desactivarDiario(true);

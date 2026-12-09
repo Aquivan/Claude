@@ -76,7 +76,9 @@ function NOT_hoja_(nombre) {
 function NOT_escribirTabla_(nombre, titulo, nota, encabezados, filas, formatos, anchos) {
   var hoja = NOT_hoja_(nombre);
   if (hoja.getFilter()) hoja.getFilter().remove();
-  hoja.clear();
+  // Sin hoja.clear(): si Google corta el armado a mitad (tiempo máximo), la pestaña conserva los datos anteriores
+  // en vez de quedar en blanco. Se borra solo el formato; las filas se sobrescriben y al final se limpia lo que sobra.
+  hoja.clearFormats();
   hoja.getRange(1, 1).setValue(titulo).setFontSize(14).setFontWeight('bold').setFontColor(NOT_COLOR.titulo);
   hoja.getRange(2, 1).setValue(nota).setFontColor('#666666');
   var n = encabezados.length;
@@ -87,6 +89,9 @@ function NOT_escribirTabla_(nombre, titulo, nota, encabezados, filas, formatos, 
     Object.keys(formatos || {}).forEach(function (i) { hoja.getRange(4, +i + 1, filas.length, 1).setNumberFormat(formatos[i]); });
     hoja.getRange(4, 1, filas.length, n).setValues(filas);
   }
+  var resto = hoja.getMaxRows() - (3 + filas.length);   // filas viejas que ya no van (la lista se achicó)
+  if (resto > 0) hoja.getRange(4 + filas.length, 1, resto, hoja.getMaxColumns()).clearContent();
+  if (hoja.getMaxColumns() > n) hoja.getRange(1, n + 1, Math.min(3, hoja.getMaxRows()), hoja.getMaxColumns() - n).clearContent();
   hoja.getRange(3, 1, Math.max(filas.length, 1) + 1, n).createFilter();
   (anchos || []).forEach(function (w, i) { if (w) hoja.setColumnWidth(i + 1, w); });
   var sobra = hoja.getMaxColumns() - n;
