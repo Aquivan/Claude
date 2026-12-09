@@ -13,6 +13,7 @@ var CG_TAREAS_ = [
   ['estado', '⏳ ¿Cómo va? Empresas, libros encontrados, cola, panel y últimos registros (solo mira)'],
   ['buscar', '🔍 Buscar empresas y libros (arma la hoja si hace falta)'],
   ['cruzar', '▶️ Cruzar todas las empresas activas (sigue sola por turnos)', '¿Qué año? (vacío = año actual)', 'anio'],
+  ['cruzar_una', '🏢 Cruzar UNA empresa ahora (pasa adelante en la cola; año actual)', '¿Qué empresa? (número de la lista de 🏢 Empresas)', 'idx'],
   ['reportes', '⚡ Solo rehacer los reportes con lo ya leído (año actual)'],
   ['detener', '⏹ Detener lo que está en cola (lo leído queda guardado)']
 ];
@@ -44,6 +45,16 @@ function CG_tareaCorrer_(d) {
     CG_log_('▶️ Cruzar todo', '', emp.length + ' empresa(s) · ' + anio + ' (tarea de mantenimiento)');
     CG_seguirLuego_();
     return { ok: true, res: 'En cola ' + emp.length + ' empresa(s) de ' + anio + '; empieza en 1 minuto y sigue sola por turnos' };
+  }
+  if (t === 'cruzar_una') {
+    var lista = CG_empresas_(false), k = parseInt(d.idx, 10), e1 = lista[k - 1], a1 = parseInt(d.anio, 10) || new Date().getFullYear();
+    if (!e1) return { ok: false, error: 'no hay empresa número ' + d.idx + ' (hay ' + lista.length + ')' };
+    var q1 = CG_cola_().filter(function (x) { return !(x.ruc === e1.ruc && x.anio === a1); });
+    q1.unshift({ ruc: e1.ruc, anio: a1 });
+    CG_guardarCola_(q1);
+    CG_log_('🏢 Cruzar una', e1.nombre, a1 + ' (tarea de mantenimiento, pasa adelante)');
+    CG_seguirLuego_();
+    return { ok: true, res: 'Empresa ' + k + ' (' + a1 + ') primera en la cola; empieza en 1 minuto' };
   }
   if (t === 'reportes') {
     CG_preparar_();
