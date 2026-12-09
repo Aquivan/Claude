@@ -161,6 +161,7 @@ jobs:
           MES_PDF: ${{ inputs.mes_anterior_pdf }}
           EVENTO: ${{ github.event_name }}
           SALTAR_HOY: ${{ steps.hoy.outputs.saltar }}
+          SIRE_ANTIGUO: ${{ vars.SIRE_ANTIGUO }}
         run: |
           cat > /tmp/preparar_matriz.py << 'PYEOF'
           # Lee empresas.json (formato {"_ayuda": {...}, "empresas": [...]}) y
@@ -289,6 +290,12 @@ jobs:
           toca = accion == 'descargar-ahora' or (diaria and not saltar_hoy and mes.get('activo') and lima.day in dias)
           if accion and accion != 'diario':
               tareas = []  # ver / cambiar el interruptor no descarga; descargar-ahora baja solo el mes anterior
+          # interruptor: con la variable SIRE_ANTIGUO=no la descarga diaria antigua se apaga
+          # (la nueva es ⚡ Kontaflux). Las descargas pedidas a mano siguen funcionando.
+          apagada = diaria and (os.environ.get('SIRE_ANTIGUO') or '').strip().lower() in ('no', 'apagado', 'off')
+          if apagada:
+              saltar_hoy = True
+              toca = False
           if saltar_hoy:
               tareas = []  # la descarga diaria de hoy ya corrio (hoja o respaldo): no se repite
           if toca:
@@ -320,7 +327,9 @@ jobs:
           ]
           if accion in ('activar', 'desactivar', 'cambiar'):
               resumen.append(f"- Interruptor actualizado ({accion}). No se descarga nada en esta corrida.")
-          if saltar_hoy:
+          if apagada:
+              resumen.append("- 🔌 Descarga diaria ANTIGUA apagada (variable SIRE_ANTIGUO=no): ahora la hace ⚡ Kontaflux. Para volver a encenderla, borre la variable o pongala en si.")
+          elif saltar_hoy:
               resumen.append("- La descarga diaria de hoy YA corrio: esta corrida no descarga nada (evita repetir).")
           print('\n'.join(resumen), file=sys.stderr)
           if os.environ.get('GITHUB_STEP_SUMMARY'):

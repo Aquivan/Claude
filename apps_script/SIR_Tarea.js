@@ -9,7 +9,8 @@
  */
 var SIR_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
-  ['ping', 'Revisar que la puerta de tareas responde']
+  ['ping', 'Revisar que la puerta de tareas responde'],
+  ['antiguo', '🔌 Descarga diaria antigua: ver / apagar / encender', '¿ver, no (apagar) o si (encender)?', 'valor']
 ];
 
 function SIR_tareaSha_(s) {
@@ -28,6 +29,15 @@ function SIR_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'panel_sire', v: 2,
     puerta: (typeof SIR_TAREA_SHA_ !== 'undefined' && SIR_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
+  if (t === 'antiguo') {
+    var v = String((d && (d.valor || d.anio)) || 'ver').toLowerCase();
+    if (v === 'no' || v === 'si') {
+      PropertiesService.getScriptProperties().setProperty('SIRE_ANTIGUO', v);
+      var gh = 'ok'; try { SIR_antiguoGitHub_(v); } catch (x) { gh = String(x.message || x).slice(0, 120); }
+      return { ok: true, descarga_antigua: v === 'no' ? 'apagada' : 'encendida', github: gh };
+    }
+    return { ok: true, descarga_antigua: SIR_antiguoActivo_() ? 'encendida' : 'apagada' };
+  }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 

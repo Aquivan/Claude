@@ -688,6 +688,7 @@ function buscarTriggerEjecucionDiaria_() {
 }
 
 function dispararEjecucionProgramadaDiaria_() {
+  if (!SIR_antiguoActivo_()) { Logger.log('Descarga diaria antigua apagada (la hace ⚡ Kontaflux).'); return; }
   var cfg;
   try {
     cfg = cargarConfigGitHub_();
@@ -1004,4 +1005,39 @@ function menuRepararDisparadores() {
     '\n\nActivas ahora: ' + (activos.length ? activos.join(', ') : 'ninguna') +
     (activos.indexOf('ejecucionDiariaAutomatica') < 0 ? '\n\n⚠️ La descarga diaria NO está programada: use ⏰ Programar ejecución automática diaria.' : ''),
     SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/* ===================== interruptor de la descarga SIRE antigua =====================
+   Apagada: la diaria de la hoja no se dispara y el cron de respaldo de GitHub no
+   descarga (variable SIRE_ANTIGUO=no del repositorio). Lo pedido a mano sigue
+   funcionando. Encender lo deja todo como antes. */
+function SIR_antiguoActivo_() {
+  return String(PropertiesService.getScriptProperties().getProperty('SIRE_ANTIGUO') || 'si').toLowerCase() !== 'no';
+}
+
+/** Guarda SIRE_ANTIGUO en las variables del repositorio (para el cron de respaldo). */
+function SIR_antiguoGitHub_(valor) {
+  var cfg = cargarConfigGitHub_();
+  var base = 'https://api.github.com/repos/' + cfg.GITHUB_OWNER + '/' + cfg.GITHUB_REPO + '/actions/variables';
+  var op = { headers: { Authorization: 'Bearer ' + cfg.GITHUB_TOKEN, Accept: 'application/vnd.github+json' },
+    contentType: 'application/json', muteHttpExceptions: true };
+  op.method = 'patch'; op.payload = JSON.stringify({ name: 'SIRE_ANTIGUO', value: valor });
+  var r = UrlFetchApp.fetch(base + '/SIRE_ANTIGUO', op);
+  if (r.getResponseCode() === 404) { op.method = 'post'; r = UrlFetchApp.fetch(base, op); }
+  var c = r.getResponseCode();
+  if (c >= 300) throw new Error('GitHub respondió ' + c + ' (el token necesita permiso de «Variables»)');
+}
+
+function SIR_menuAntiguoOnOff() {
+  var ui = SpreadsheetApp.getUi(), on = SIR_antiguoActivo_();
+  var msg = 'La descarga diaria ANTIGUA del SIRE (esta hoja + respaldo en GitHub) está ' + (on ? '🟢 ENCENDIDA' : '⚪ APAGADA') + '.\n\n' +
+    (on ? 'La descarga nueva y más rápida es ⚡ Kontaflux (su ⏰ Automático). ¿APAGAR la antigua?\nNo se borra nada: las descargas a mano siguen funcionando y se puede volver a encender aquí mismo.'
+        : '¿Volver a ENCENDERLA tal como estaba?');
+  if (ui.alert('🔌 Descarga SIRE antigua', msg, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  var nuevo = on ? 'no' : 'si', extra = '';
+  PropertiesService.getScriptProperties().setProperty('SIRE_ANTIGUO', nuevo);
+  try { SIR_antiguoGitHub_(nuevo); extra = '\nGitHub: también ' + (on ? 'apagado' : 'encendido') + '.'; }
+  catch (e) { extra = '\n⚠️ No se pudo cambiar en GitHub (' + e.message + '). La hoja ya no la dispara; el respaldo de GitHub ' +
+    (on ? 'solo corre si la hoja no corrió.' : 'sigue igual.'); }
+  ui.alert('Listo: descarga antigua ' + (on ? '⚪ APAGADA.' : '🟢 ENCENDIDA.') + extra);
 }
