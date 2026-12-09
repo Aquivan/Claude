@@ -124,7 +124,7 @@ var CP_TAREAS_ = [
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
 function CP_tareaCorrer_(d) {
   var t = String((d && d.tarea) || '');
-  if (t === 'ping') return { ok: true, pong: true, hoja: (typeof CP_HOJA_ID_ !== 'undefined' ? CP_HOJA_ID_ : ''), v: 2,
+  if (t === 'ping') return { ok: true, pong: true, proyecto: 'kontaflux', hoja: (typeof CP_HOJA_ID_ !== 'undefined' && CP_HOJA_ID_) ? 'configurada' : 'falta', v: 2,   // sin el ID: los registros de GitHub son públicos
     puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
