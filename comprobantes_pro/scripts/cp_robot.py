@@ -387,9 +387,79 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
                "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco) and not venta, "comprobantes": regs, "sire": info_sire}
     fid = subir(c_dat, "_paquete.json", json.dumps(paquete, ensure_ascii=False).encode("utf-8"), "application/json",
                 listar(c_dat).get("_paquete.json"))
-    r = hoja({"accion": "mes", "ruc": E["RUC"], "periodo": periodo, "libro": libro, "paquete": fid, "resumen": st})
+    cuerpo = {"accion": "mes", "ruc": E["RUC"], "periodo": periodo, "libro": libro, "paquete": fid, "resumen": st}
+    if HOJA_COLA.activa:   # ⚡ la hoja se llena aparte, mientras se sigue bajando el mes siguiente
+        HOJA_COLA.poner(nom, periodo, libro, cuerpo)
+        log(f"  📊 hoja {nom} {periodo}: en cola (se llena aparte) · {time.time() - t0:.0f}s")
+        return st
+    r = hoja(cuerpo)
     log(f"  📊 hoja {nom} {periodo}: {r.get('texto', 'ok')} · {time.time() - t0:.0f}s")
     return st
+
+
+# ============================================================================================ hoja en paralelo
+class _ColaHoja:
+    """⚡ Llena la hoja aparte, un mes a la vez y en orden, mientras el robot sigue bajando los meses siguientes.
+    Apagar: variable CP_HOJA_APARTE=no (vuelve a llenar mes por mes, esperando). Si un mes falla al llenar la hoja,
+    se avisa a la hoja como error de ese mes y los demás siguen normal."""
+
+    def __init__(self):
+        self.activa = False
+        self.cola = []
+        self.cv = threading.Condition()
+        self.cerrada = False
+        self.fallos = 0
+        self.hilo = None
+
+    def iniciar(self):
+        self.activa = True
+        self.hilo = threading.Thread(target=self._trabajar, daemon=True)
+        self.hilo.start()
+
+    def poner(self, nom, periodo, libro, cuerpo):
+        with self.cv:
+            self.cola.append((nom, periodo, libro, cuerpo))
+            self.cv.notify()
+
+    def _trabajar(self):
+        while True:
+            with self.cv:
+                while not self.cola and not self.cerrada:
+                    self.cv.wait()
+                if not self.cola:
+                    return
+                nom, periodo, libro, cuerpo = self.cola.pop(0)
+            t0 = time.time()
+            try:
+                r = hoja(cuerpo)
+                log(f"  📊 hoja {nom} {periodo}: {r.get('texto', 'ok')} · {time.time() - t0:.0f}s (aparte)")
+            except Exception as e:  # noqa: BLE001
+                self.fallos += 1
+                msg = str(e)[:200]
+                log(f"  ❌ hoja {nom} {periodo}: {msg}")
+                try:
+                    hoja({"accion": "error", "ruc": E["RUC"], "periodo": periodo, "libro": libro, "error": msg})
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def terminar(self):
+        """Espera a que la hoja termine de llenarse con todo lo que está en cola."""
+        if not self.activa:
+            return 0
+        with self.cv:
+            pend = len(self.cola)
+            self.cerrada = True
+            self.cv.notify()
+        if pend:
+            log(f"⏳ terminando de llenar la hoja: {pend} mes(es) en cola")
+        t0 = time.time()
+        self.hilo.join()
+        if pend:
+            log(f"📊 hoja al día · {time.time() - t0:.0f}s más")
+        return self.fallos
+
+
+HOJA_COLA = _ColaHoja()
 
 
 # ============================================================================================ principal
@@ -429,6 +499,8 @@ def main():
             log(f"⚠️ padrón SSCO no disponible ({type(e).__name__})")
     fallos = 0
     total = {"total": 0}
+    if (E.get("CP_HOJA_APARTE") or "si").strip().lower() not in ("no", "0", "false"):
+        HOJA_COLA.iniciar()
     libros = [x for x in (ini["opciones"].get("libros") or ["compra"]) if x in ("compra", "venta")] or ["compra"]
     for periodo in ini["periodos"]:
         for libro in libros:
@@ -447,6 +519,7 @@ def main():
                     hoja({"accion": "error", "ruc": ruc, "periodo": periodo, "libro": libro, "error": msg[:300]})
                 except Exception:  # noqa: BLE001
                     pass
+    fallos += HOJA_COLA.terminar()
     hoja({"accion": "fin", "ruc": ruc, "fallos": fallos})
     log(f"✅ listo: {total['total']} comprobantes en {len(ini['periodos'])} mes(es) × {len(libros)} libro(s), {fallos} con error")
     return 1 if fallos else 0
