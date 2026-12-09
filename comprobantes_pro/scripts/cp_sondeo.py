@@ -50,6 +50,17 @@ if e.get("MODO") == "permisos":   # ¿por qué controlcpe dice «no autorizado»
             print(f"[{nombre}] permiso: NO ({_re.sub(r'[0-9]{8,}', '#', str(x))[:90]})"); continue
         cl = _claims(tk)
         txt = _js.dumps(cl)
+        ud = cl.get("userdata")
+        if isinstance(ud, str):
+            try:
+                ud = _js.loads(ud)
+            except ValueError:
+                pass
+        if isinstance(ud, dict):   # solo nombres de campos y forma del valor (dígitos→#, letras→X), nunca el dato
+            print("    userdata:", {k: _re.sub(r"[A-Za-z]", "X", _re.sub(r"[0-9]", "#", str(v)))[:24] if k not in ("nroRegistro", "orden", "tipOrigen", "isCloned", "tipUsuario", "id", "nombreCompleto", "login", "ruc", "usuarioSOL", "correo", "ticketSession", "map") else
+                                      (str(v)[:6] if k in ("tipOrigen", "isCloned", "tipUsuario", "orden") else _re.sub(r"[A-Za-z]", "X", _re.sub(r"[0-9]", "#", str(v)))[:24]) for k, v in ud.items()})
+        if nombre != "actual (consultaxml)":
+            continue
         print(f"[{nombre}] permiso: sí · campos del permiso: {sorted(cl.keys())[:14]} · ¿lleva el RUC de la empresa?: {'sí' if ruc in txt else 'no'}"
               + f" · ¿lleva el ID de la credencial?: {'sí' if e['SIRE_CLIENT_ID'] in txt else 'no'}")
         for lib, em, se, nu in muestra:
