@@ -13,7 +13,11 @@ var NOT_TAREAS_ = [
   ['descargar', '⬇ Revisar ahora lo nuevo del Buzón SUNAT (todas las empresas)'],
   ['rehacer', '🔄 Rehacer las pestañas con lo ya descargado (Notificaciones, Mensajes, Panel)'],
   ['diario_ver', '⏰ Ver a qué horas se actualiza sola la hoja (solo mira)'],
-  ['diario_activar', '⏰ Activar las 3 revisiones diarias (8, 13 y 17 h; rehace los horarios)']
+  ['diario_activar', '⏰ Activar las 3 revisiones diarias (8, 13 y 17 h; rehace los horarios)'],
+  ['motor_estado', '⚙️ Motor Apps Script: ver estado (motor elegido, claves, cola; solo mira)'],
+  ['motor_claves', '🔑 Motor Apps Script: traer claves SOL desde GitHub'],
+  ['motor_probar', '🧪 Motor Apps Script: probar entrar al Buzón (solo cuenta, no guarda ni abre nada)', '¿Qué empresa? (número de la lista de claves; vacío = 1)', 'idx'],
+  ['motor_descargar', '⬇ Motor Apps Script: revisar ahora lo nuevo SIN GitHub (todas las empresas)']
 ];
 
 function NOT_tareaSha_(s) {
@@ -40,6 +44,10 @@ function NOT_tareaCorrer_(d) {
     [8, 13, 17].forEach(function (h) { ScriptApp.newTrigger('NOT_actualizacionAutomatica').timeBased().everyDays(1).atHour(h).create(); });
     return { ok: true, res: NOT_tareaHorarios_() };
   }
+  if (t === 'motor_estado') return NOT_motorEstado_();
+  if (t === 'motor_claves') { NOT_pedirClaves_(NOT_leerConfig_()); return { ok: true, res: 'Pedido enviado: en 1 a 2 minutos las claves quedan guardadas' }; }
+  if (t === 'motor_probar') return NOT_motorProbar_(d.idx);
+  if (t === 'motor_descargar') { var c2 = NOT_leerConfig_(), q = NOT_motorEncolar_(c2, 'todas', c2.bajarPdf, '', true); return { ok: true, res: 'En cola ' + q.empresas + ' empresa(s); la hoja trabaja sola por tramos y al final rehace las pestañas' }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 

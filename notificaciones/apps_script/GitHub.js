@@ -85,14 +85,20 @@ function NOT_menuPedirDescarga() {
     var cfg = NOT_leerConfig_();
     // Solo lo nuevo: en cada empresa se deja de revisar el buzón donde empieza lo ya descargado (rápido).
     NOT_despachar_(cfg, 'todas', cfg.bajarPdf, '', true);
-    ui.alert('⬇ Pedido enviado. GitHub está revisando SOLO LO NUEVO del Buzón Electrónico de todas las empresas' +
+    ui.alert('⬇ Pedido enviado. ' + (NOT_motorAS_(cfg) ? 'La hoja (⚙️ motor Apps Script)' : 'GitHub') + ' está revisando SOLO LO NUEVO del Buzón Electrónico de todas las empresas' +
       (cfg.bajarPdf ? ' (con PDF de las notificaciones nuevas).' : ' (solo la lista).') + '\n\nTarda unos minutos: lo bajado llega solo a esta hoja y a Drive, y las pestañas se rehacen solas.');
   } catch (e) {
     ui.alert('❌ ' + e.message);
   }
 }
 
+/** Pide la descarga con el motor elegido en Config (GitHub o ⚙️ Apps Script). */
 function NOT_despachar_(cfg, empresa, conPdf, desde, soloNuevas) {
+  if (NOT_motorAS_(cfg)) return NOT_motorEncolar_(cfg, empresa, conPdf, desde, soloNuevas);
+  return NOT_despacharGithub_(cfg, empresa, conPdf, desde, soloNuevas);
+}
+
+function NOT_despacharGithub_(cfg, empresa, conPdf, desde, soloNuevas) {
   var p = NOT_api_(cfg, '/actions/workflows/notificaciones-descargar.yml/dispatches');
   p.method = 'post';
   p.contentType = 'application/json';

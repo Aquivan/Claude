@@ -103,6 +103,7 @@ function doPost(e) {
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
   if (d.accion === 'tarea') return salida(NOT_tareaWeb_(d));   // 🔧 puerta de tareas remotas (NOT_Tarea.js)
   if (!d.llave || !NOT_llaves_()[d.llave]) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
+  if (d.accion === 'claves') return salida(NOT_webClaves_(d));   // 🔑 robot «Claves SOL a la hoja» (NOT_Motor.js)
   if (!/^\d{11}$/.test(String(d.ruc || ''))) return salida({ ok: false, error: 'RUC no válido' });
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(120000)) return salida({ ok: false, error: 'la hoja está ocupada; reintente' });

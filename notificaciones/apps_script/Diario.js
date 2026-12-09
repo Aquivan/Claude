@@ -16,9 +16,13 @@ var NOT_MAX_REVISIONES_ = 12;  // 12 x 8 min = hasta ~1.5 horas esperando a GitH
 
 /** Disparador diario (mismo nombre de siempre: los activadores ya instalados siguen funcionando). */
 function NOT_actualizacionAutomatica__reg() {
-  var estado = 'nada';
+  var estado = 'nada', props = PropertiesService.getScriptProperties();
   try {
     var cfg = NOT_leerConfig_();
+    if (NOT_motorAS_(cfg)) {   // ⚙️ motor Apps Script: la hoja misma revisa SUNAT (por tramos) y al final rehace las pestañas
+      try { NOT_motorEncolar_(cfg, 'todas', cfg.bajarPdf, NOT_mesesAtras_(2), false); return; }
+      catch (e) { console.warn('Motor Apps Script: ' + e.message + ' · se usa GitHub esta vez.'); }
+    }
     estado = NOT_estadoDiario_(cfg);
     if (estado === 'nada') {
       NOT_pedirDiario_(cfg);

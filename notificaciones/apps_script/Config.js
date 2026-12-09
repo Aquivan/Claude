@@ -30,6 +30,7 @@ var NOT_PARAMETROS = [
   ['Descargar PDF de SUNAT', 'SI', 'SI = al pedir a SUNAT lo nuevo también baja el PDF de cada notificación nueva (SUNAT la marca como leída, igual que al abrirla). NO = solo la lista.'],
   ['Copiar PDF a Drive', 'SI', 'SI = copia a Drive los PDF ya descargados, ordenados por empresa / año / mes. NO = no copia.'],
   ['Días para "nueva"', '15', 'Las notificaciones publicadas en los últimos N días se resaltan en amarillo.'],
+  ['Motor de descarga', 'GitHub', 'GitHub = el robot de GitHub entra a SUNAT (como siempre). Apps Script = esta misma hoja entra a SUNAT, sin GitHub (antes use 📬 → 🔑 Traer claves SOL desde GitHub). Si la hoja no logra entrar, esa vez se pide sola a GitHub (respaldo). Para volver atrás, ponga GitHub.'],
   ['Última actualización', '', 'Se llena sola.'],
 ];
 
@@ -45,6 +46,9 @@ function onOpen() {
     .addItem('⏰ Activar actualización diaria', 'NOT_activarDiario')
     .addItem('⏸ Desactivar actualización diaria', 'NOT_desactivarDiario')
     .addSeparator()
+    .addItem('🔑 Traer claves SOL desde GitHub (motor Apps Script)', 'NOT_menuTraerClaves')
+    .addItem('🗝️ Borrar claves SOL guardadas', 'NOT_menuBorrarClaves')
+    .addSeparator()
     .addItem('🔑 Guardar token de GitHub', 'NOT_guardarToken')
     .addItem('🔌 Probar conexión', 'NOT_probarConexion')
     .addItem('🔧 Tareas de mantenimiento…', 'NOT_menuTareas')
@@ -56,6 +60,7 @@ function NOT_leerConfig_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var hoja = ss.getSheetByName(NOT_HOJA.CONFIG);
   if (!hoja) hoja = NOT_crearConfig_(ss);
+  else NOT_completarConfig_(hoja);
   var valores = hoja.getRange(4, 1, NOT_PARAMETROS.length, 2).getDisplayValues();
   var mapa = {};
   valores.forEach(function (f) { mapa[f[0]] = String(f[1] || '').trim(); });
@@ -69,6 +74,7 @@ function NOT_leerConfig_() {
     bajarPdf: !/^NO/i.test(mapa['Descargar PDF de SUNAT'] || 'SI'),
     copiarPdf: !/^NO/i.test(mapa['Copiar PDF a Drive'] || 'SI'),
     diasNueva: parseInt(mapa['Días para "nueva"'], 10) || 15,
+    motor: mapa['Motor de descarga'] || 'GitHub',
     token: PropertiesService.getScriptProperties().getProperty('NOT_GITHUB_TOKEN') || '',
   };
 }
@@ -84,10 +90,26 @@ function NOT_crearConfig_(ss) {
   hoja.getRange(4, 1, NOT_PARAMETROS.length, 1).setFontWeight('bold');
   hoja.getRange(4, 2, NOT_PARAMETROS.length, 1).setBackground('#fff8e1').setNumberFormat('@');
   hoja.getRange(8, 2, 2, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['SI', 'NO']).build());
+  hoja.getRange(4 + NOT_PARAMETROS.length - 2, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['GitHub', 'Apps Script']).build());
   hoja.getRange(4 + NOT_PARAMETROS.length - 1, 2).setBackground('#f3f3f3');
   hoja.setColumnWidth(1, 170); hoja.setColumnWidth(2, 260); hoja.setColumnWidth(3, 460);
   hoja.setFrozenRows(3);
   return hoja;
+}
+
+/** Hojas creadas antes: agrega las filas nuevas de Config (p. ej. «Motor de descarga») sin tocar lo que ya hay. */
+function NOT_completarConfig_(hoja) {
+  var n = Math.max(hoja.getLastRow() - 3, 1), nombres = hoja.getRange(4, 1, n, 1).getDisplayValues().map(function (f) { return String(f[0]).trim(); });
+  NOT_PARAMETROS.forEach(function (p, i) {
+    if (nombres.indexOf(p[0]) >= 0) return;
+    var fila = 4 + i;
+    hoja.insertRowBefore(fila);
+    hoja.getRange(fila, 1, 1, 3).setValues([p]);
+    hoja.getRange(fila, 1).setFontWeight('bold');
+    hoja.getRange(fila, 2).setBackground('#fff8e1').setNumberFormat('@');
+    if (p[0] === 'Motor de descarga') hoja.getRange(fila, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['GitHub', 'Apps Script']).build());
+    nombres.splice(i, 0, p[0]);
+  });
 }
 
 function NOT_marcarActualizacion_(texto) {
