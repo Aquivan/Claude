@@ -428,21 +428,14 @@ function CP_menuLiqVolver() {
  * 🧮 Arma (o rehace) las liquidaciones del año con lo ya descargado: lee el _paquete.json de cada mes en Drive.
  * Por tramos: si se acaba el tiempo, sigue en 1 minuto solo.
  */
-/** Arma la cola recorriendo Drive (no la tabla _Estado, que podía quedar sin la carpeta): por cada empresa,
- *  el año del panel → «Compras» y «Ventas» → cada carpeta de mes «MM · …». Toma lo que haya descargado. */
+/** Cola PEQUEÑA: un elemento por empresa y libro (NO por mes), para que quepa en la propiedad
+ *  (PropertiesService corta a ~9 KB y, con varias empresas, una cola de meses la rebasaba y no
+ *  guardaba nada). Los meses de cada empresa+libro se resuelven en el momento, recorriendo Drive:
+ *  año → «Compras»/«Ventas» → cada carpeta de mes «MM · …». */
 function CP_liqColaDrive_(anio) {
   var cola = [];
   CP_empresas_(false).forEach(function (e) {
-    ['compra', 'venta'].forEach(function (lib) {
-      var cl;
-      try { cl = CP_carpetaLibro_(e.ruc, anio, lib, false); } catch (x) { cl = null; }
-      if (!cl) return;
-      var it = cl.getFolders();
-      while (it.hasNext()) {
-        var mf = it.next(), m = mf.getName().match(/^(\d\d) · /);
-        if (m) cola.push({ ruc: e.ruc, periodo: String(anio) + m[1], lib: lib, carpeta: mf.getId() });
-      }
-    });
+    ['compra', 'venta'].forEach(function (lib) { cola.push({ ruc: e.ruc, anio: String(anio), lib: lib }); });
   });
   return cola;
 }
@@ -452,12 +445,11 @@ function CP_menuLiqArmar() {
   if (ui.alert('🧮 Armar liquidaciones ' + anio, 'Se arma la liquidación de IGV ' + anio + ' de cada empresa con los meses ya descargados (sin volver a SUNAT). ' +
     'Lo escrito a mano en las liquidaciones se respeta.\n\nLos meses bajados antes de esta versión no traen el detalle DG/DGNG/DNG: se toma todo como «gravado DG». ' +
     'Para el detalle exacto, vuelva a descargar esos meses.\n\n¿Continuar?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
-  var cola = CP_liqColaDrive_(anio);
-  CP_guardarJson_('CP_LIQ_COLA', cola);
+  CP_guardarJson_('CP_LIQ_COLA', CP_liqColaDrive_(anio));
   CP_liqTrabajar();
   var q = CP_json_('CP_LIQ_COLA', []);
-  ui.alert('🧮 ' + (q.length ? 'Va avanzando: se armaron ' + (cola.length - q.length) + ' de ' + cola.length + ' mes(es); el resto sigue solo en segundo plano.'
-    : '✅ Liquidaciones ' + anio + ' listas (' + cola.length + ' mes(es)).'));
+  ui.alert('🧮 ' + (q.length ? 'Va avanzando; lo que falta (compras/ventas de ' + q.length + ' bloque(s)) sigue solo en segundo plano. Abra (o recargue) la liquidación en un minuto.'
+    : '✅ Liquidaciones ' + anio + ' listas. Abra (o recargue) la liquidación de cada empresa.'));
 }
 
 function CP_liqTrabajar() {
@@ -466,18 +458,24 @@ function CP_liqTrabajar() {
   if (!lock.tryLock(30000)) { ScriptApp.newTrigger('CP_liqTrabajar').timeBased().after(60000).create(); return; }
   try {
     var t0 = Date.now(), hechos = 0;
-    while (Date.now() - t0 < 270000) {
+    while (Date.now() - t0 < 240000) {
       var cola = CP_json_('CP_LIQ_COLA', []);
       if (!cola.length) break;
-      var x = cola[0];
+      var x = cola[0];   // {ruc, anio, lib}: se resuelve una empresa y libro completos por vuelta
       try {
-        var it = DriveApp.getFolderById(x.carpeta).getFoldersByName('_datos'), paq = null;
-        if (it.hasNext()) { var f = it.next().getFilesByName('_paquete.json'); if (f.hasNext()) paq = JSON.parse(f.next().getBlob().getDataAsString('UTF-8')); }
-        if (paq) { paq.libro = paq.libro || x.lib; CP_liqMes_(paq); hechos++; }
-        else CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, x.periodo + ' ' + x.lib + ': no se halló _datos/_paquete.json (vuelva a descargar ese mes)');
-      } catch (e) { CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, x.periodo + ': ' + e.message); }
+        var cl = null; try { cl = CP_carpetaLibro_(x.ruc, x.anio, x.lib, false); } catch (z) { cl = null; }
+        if (cl) {
+          var it = cl.getFolders();
+          while (it.hasNext()) {
+            var mf = it.next(); if (!/^\d\d · /.test(mf.getName())) continue;
+            var dd = mf.getFoldersByName('_datos'), paq = null;
+            if (dd.hasNext()) { var ff = dd.next().getFilesByName('_paquete.json'); if (ff.hasNext()) paq = JSON.parse(ff.next().getBlob().getDataAsString('UTF-8')); }
+            if (paq && (paq.comprobantes || []).length) { paq.libro = paq.libro || x.lib; paq.ruc = paq.ruc || x.ruc; CP_liqMes_(paq); hechos++; }
+          }
+        }
+      } catch (e) { try { CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, x.anio + ' ' + x.lib + ': ' + e.message); } catch (z) {} }
       cola = CP_json_('CP_LIQ_COLA', []);
-      cola = cola.filter(function (c) { return !(c.ruc === x.ruc && c.periodo === x.periodo && c.lib === x.lib); });
+      cola = cola.filter(function (c) { return !(c.ruc === x.ruc && c.lib === x.lib && String(c.anio) === String(x.anio)); });
       CP_guardarJson_('CP_LIQ_COLA', cola);
     }
     if (CP_json_('CP_LIQ_COLA', []).length) ScriptApp.newTrigger('CP_liqTrabajar').timeBased().after(60000).create();
