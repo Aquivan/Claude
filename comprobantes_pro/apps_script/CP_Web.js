@@ -119,7 +119,7 @@ var CP_TAREAS_ = [
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
-  ['descargar_mes', '⬇️ Descargar un mes con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611; vacío = mes anterior)', 'anio'],
+  ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)']
 ];
 
@@ -153,17 +153,39 @@ function CP_tareaCorrer_(d) {
 
 /** Tarea «descargar_mes»: pide a GitHub un mes (aaaamm) de las empresas activas, con las opciones guardadas y la
  *  validez encendida. d.idx (opcional) = número de la empresa en la lista de activas, para pedir solo una. */
+/**
+ * ⬇️ Descargar por GitHub. anio = «aaaamm» o «aaaamm-aaaamm» (rango; vacío = mes anterior).
+ * idx = vacío (todas las activas) · número de fila de la empresa (1, 2…) · o los 4 últimos dígitos del RUC, varios con coma
+ * (así lo pide el bot de Telegram/WhatsApp sin poner el RUC completo en GitHub, cuyos registros son públicos).
+ */
 function CP_tareaDescargarMes_(d) {
-  var per = String((d && d.anio) || '').replace(/\D/g, '') || CP_mesAtras_(1);
-  if (!/^20\d{2}(0[1-9]|1[0-2])$/.test(per)) return { ok: false, error: 'mes no válido (use aaaamm, ej.: 202611)' };
-  var emp = CP_empresas_(true), n = parseInt(d && d.idx, 10);
-  if (n) emp = emp.slice(n - 1, n);
-  if (!emp.length) return { ok: false, error: 'no hay empresas activas' + (n ? ' con ese número' : '') };
+  var txt = String((d && d.anio) || '').replace(/[^\d-]/g, ''), m = txt.match(/^(\d{6})(?:-(\d{6}))?$/);
+  var de = m ? m[1] : CP_mesAtras_(1), a = m && m[2] ? m[2] : de;
+  var ok = function (p) { return /^20\d{2}(0[1-9]|1[0-2])$/.test(p); };
+  if (!ok(de) || !ok(a)) return { ok: false, error: 'mes no válido (use aaaamm o aaaamm-aaaamm, ej.: 202611)' };
+  if (a < de) { var t = de; de = a; a = t; }
+  var pers = [];
+  for (var p = de; p <= a && pers.length < 24; ) {
+    pers.push(p);
+    var y = +p.slice(0, 4), mm = +p.slice(4) + 1;
+    if (mm > 12) { mm = 1; y++; }
+    p = y + ('0' + mm).slice(-2);
+  }
+  var emp = CP_empresas_(true), sel = String((d && d.idx) || '').trim();
+  if (sel) {
+    var partes = sel.split(/\s*,\s*/).filter(String), elegidas = [];
+    partes.forEach(function (x) {
+      var e = /^\d{1,2}$/.test(x) ? emp[+x - 1] : /^\d{4}$/.test(x) ? emp.filter(function (z) { return z.ruc.slice(-4) === x; })[0] : null;
+      if (e && elegidas.indexOf(e) < 0) elegidas.push(e);
+    });
+    emp = elegidas;
+  }
+  if (!emp.length) return { ok: false, error: 'no hay empresas activas' + (sel ? ' con ese número' : '') };
   var c = CP_cfg_();
-  var msg = CP_lanzar_({ rucs: emp.map(function (e) { return e.ruc; }), periodos: [per], motor: 'github',
+  var msg = CP_lanzar_({ rucs: emp.map(function (e) { return e.ruc; }), periodos: pers, motor: 'github',
     opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true, libros: c.libros } });
-  try { CP_log_('🔧 Tarea', 'descargar', per + ' · ' + emp.length + ' empresa(s)'); } catch (x) {}
-  return { ok: msg.indexOf('❌') !== 0, periodo: per, empresas: emp.length, res: msg.split('\n')[0] };
+  try { CP_log_('🔧 Tarea', 'descargar', pers[0] + (pers.length > 1 ? '–' + pers[pers.length - 1] : '') + ' · ' + emp.length + ' empresa(s)'); } catch (x) {}
+  return { ok: msg.indexOf('❌') !== 0, periodo: pers[0], hasta: pers[pers.length - 1], meses: pers.length, empresas: emp.length, res: msg.split('\n')[0] };
 }
 
 /** Entrada de la puerta remota: revisa la clave y corre la tarea. Devuelve {ok, ...}. */

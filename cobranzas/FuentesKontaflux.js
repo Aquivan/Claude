@@ -78,6 +78,25 @@ function KFX_archivo_(carpeta, pref) {
   return null;
 }
 
+/** Carpeta «Nombre (RUC)» de una empresa dentro de ⚡ Kontaflux (o null). */
+function KFX_carpetaEmpresa_(ruc) {
+  var raiz = KFX_raiz_();
+  if (!raiz) return null;
+  var it = raiz.searchFolders("title contains '(" + ruc + ")' and trashed = false");
+  return it.hasNext() ? it.next() : null;
+}
+
+/** Libro «🧮 Liquidación IGV AAAA · Empresa» de Kontaflux (Spreadsheet) o null. */
+function KFX_libroLiquidacion_(ruc, anio) {
+  if (KFX_fuente_(null) === 'ANTIGUO') return null;
+  try {
+    var emp = KFX_carpetaEmpresa_(ruc), ia = emp ? emp.getFoldersByName(String(anio)) : null;
+    if (!ia || !ia.hasNext()) return null;
+    var f = KFX_archivo_(ia.next(), '🧮 Liquidación IGV ' + anio);
+    return f ? SpreadsheetApp.open(f) : null;
+  } catch (e) { console.warn('Kontaflux liquidación ' + anio + ': ' + e.message); return null; }
+}
+
 /** Junta lo de Kontaflux con las Liquidacion IGV antiguas. Primero van los libros de Kontaflux; la hoja antigua de la
  *  misma empresa y año queda como COMPLEMENTO: de ella solo se toman los documentos que Kontaflux no tiene
  *  (meses aún no descargados con Kontaflux). Así nada se pierde aunque se apague la descarga antigua. */

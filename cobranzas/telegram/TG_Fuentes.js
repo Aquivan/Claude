@@ -60,13 +60,18 @@ var TGH_ = {
     var rucs = a.empresa ? [ANA_empresa_(c, a.empresa)] : c.cfg.grupo;
     var res = { columnas: [], filas: [] }, faltan = [];
     rucs.forEach(function (ruc) {
-      var libro = TG_libroSire_(ruc, anio);
+      // ⚡ primero la liquidación de Kontaflux; si esa empresa/año no la tiene, la hoja antigua «Liquidacion IGV»
+      var kf = KFX_libroLiquidacion_(ruc, anio), libro = kf || TG_libroSire_(ruc, anio), t;
       if (!libro) { faltan.push(ANA_nombreEmp_(c, ruc)); return; }
-      var t = TG_tabla_(libro, 'Liquidacion');
-      if (!res.columnas.length) res.columnas = ['empresa'].concat(t.columnas);
-      t.filas.forEach(function (f) { if (f.some(function (v) { return v !== '' && v != null; })) res.filas.push([ANA_nombreEmp_(c, ruc)].concat(f)); });
+      try { t = TG_tabla_(libro, kf ? '🧮 Liquidación' : 'Liquidacion'); }
+      catch (e) { if (!kf || !(libro = TG_libroSire_(ruc, anio))) throw e; kf = null; t = TG_tabla_(libro, 'Liquidacion'); }
+      var cols = ['empresa', 'fuente'].concat(t.columnas), ini = res.filas.length;
+      if (!res.columnas.length) res.columnas = cols;
+      else if (res.columnas.join('|') !== cols.join('|')) res.filas.push(cols.map(function (x) { return '— ' + x; }));   // otra forma de columnas
+      t.filas.forEach(function (f) { if (f.some(function (v) { return v !== '' && v != null; })) res.filas.push([ANA_nombreEmp_(c, ruc), kf ? '⚡ Kontaflux' : 'SIRE antiguo'].concat(f)); });
+      if (res.filas.length === ini) faltan.push(ANA_nombreEmp_(c, ruc) + ' (vacía)');
     });
-    if (faltan.length) res.nota = 'No hay hoja "Liquidacion IGV <RUC> - ' + anio + '" de: ' + faltan.join(', ');
+    if (faltan.length) res.nota = 'Sin liquidación ' + anio + ' (ni en ⚡ Kontaflux ni en la hoja antigua) de: ' + faltan.join(', ');
     return res;
   },
 
@@ -221,17 +226,24 @@ function TG_idsLibros_(c) {
 
 function TG_abrirLibro_(c, libro, a) {
   var k = normHeader_(libro || '');
-  if (/^sire|liquidac/.test(k)) {
-    var ruc = ANA_empresa_(c, a.empresa || '');
-    if (!/^\d{11}$/.test(ruc)) throw new Error('para el libro SIRE indique la empresa');
-    var l = TG_libroSire_(ruc, parseInt(a.anio, 10) || new Date().getFullYear());
-    if (!l) throw new Error('no existe la Liquidacion IGV de esa empresa y año');
+  if (/^sire|liquidac|kontaflux|^compras?$|^ventas?$/.test(k)) {
+    var ruc = ANA_empresa_(c, a.empresa || ''), anio = parseInt(a.anio, 10) || new Date().getFullYear();
+    if (!/^\d{11}$/.test(ruc)) throw new Error('para ese libro indique la empresa');
+    // ⚡ Kontaflux: «compras»/«ventas» = libro de compras o ventas; «sire»/«liquidacion»/«kontaflux» = 🧮 Liquidación IGV
+    if (/^compras?$|^ventas?$/.test(k) || (/kontaflux/.test(k) && /compr|vent/i.test(a.tipo || ''))) {
+      var lib = /vent/.test(k) || /vent/i.test(a.tipo || '') ? 'venta' : 'compra';
+      var x = KFX_libros_({ grupo: [ruc], anios: [anio] }).filter(function (l) { return l.kf === lib; })[0];
+      if (!x) throw new Error('no hay libro de ' + (lib === 'venta' ? 'ventas' : 'compras') + ' ' + anio + ' de esa empresa en ⚡ Kontaflux');
+      return SpreadsheetApp.openById(x.id);
+    }
+    var l = KFX_libroLiquidacion_(ruc, anio) || TG_libroSire_(ruc, anio);
+    if (!l) throw new Error('no existe la Liquidación IGV de esa empresa y año (ni en ⚡ Kontaflux ni la hoja antigua)');
     return l;
   }
   var ids = TG_idsLibros_(c);
   var clave = Object.keys(ids).filter(function (n) { return k.indexOf(n.slice(0, 6)) === 0; })[0];
   var id = clave ? ids[clave] : TG_idDrive_(libro) || String(libro || '').replace(/^.*\/d\/([\w-]+).*$/, '$1');
-  if (!id) throw new Error('libro desconocido "' + libro + '": use notificaciones, retenciones, honorarios, detracciones, cobranzas, vouchers, sire o el ID de una hoja');
+  if (!id) throw new Error('libro desconocido "' + libro + '": use notificaciones, retenciones, honorarios, detracciones, cobranzas, vouchers, sire, compras, ventas o el ID de una hoja');
   c._tgLibros = c._tgLibros || {};
   return c._tgLibros[id] = c._tgLibros[id] || SpreadsheetApp.openById(id);
 }
