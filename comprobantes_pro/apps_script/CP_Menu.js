@@ -176,16 +176,17 @@ function CP_menuOpciones() {
     'button{margin-top:10px;padding:8px 14px;border:0;border-radius:6px;background:#1F3A5F;color:#fff}</style>' +
     '<label>Motor por defecto <select id=m><option value=github' + (c.motor !== 'hoja' ? ' selected' : '') + '>🚀 GitHub</option><option value=hoja' + (c.motor === 'hoja' ? ' selected' : '') + '>⚙️ Apps Script</option></select></label>' +
     '<label>Comprobantes a la vez (GitHub) <input type=number id=p min=4 max=32 value=' + c.paralelo + '></label>' +
-    '<label>Descarga automática: hora <input type=number id=h min=0 max=23 value=' + c.autoHora + '> · meses hacia atrás <input type=number id=n min=1 max=3 value=' + c.autoMeses + '></label>' +
+    '<label>Descarga automática: hora <input type=number id=h min=0 max=23 value=' + c.autoHora + '></label>' +
+    '<label>Mes anterior: bajarlo cada día hasta el día <input type=number id=g min=0 max=28 value=' + c.autoGracia + '> del mes siguiente · y repasarlo los días <input id=rp style="width:110px;padding:5px" value="' + CP_esc_(c.autoRepaso) + '"> <span style="color:#64748B">(ej. 14,25,ult · «ult» = último día)</span></label>' +
     '<label><input type=checkbox id=sv' + (c.sireVersiones ? ' checked' : '') + '> 🗂️ Guardar la propuesta y el registro aceptado del SIRE (y compararlos)</label>' +
     '<label><input type=checkbox id=na' + (c.noAnotados !== false ? ' checked' : '') + '> 🟡 Agregar las compras «No anotadas» del año (estuvieron en una propuesta y no quedaron en ningún aceptado)</label>' +
     '<label><input type=checkbox id=lq' + (c.liquidacion ? ' checked' : '') + '> 🧮 Liquidación de IGV por empresa y año</label>' +
     '<label><input type=checkbox id=gr' + (c.grupo ? ' checked' : '') + '> 🗂️ Compras y ventas del grupo (al terminar cada empresa)</label>' +
-    '<button onclick="google.script.run.withSuccessHandler(function(){google.script.host.close()}).CP_dlgOpciones({motor:document.getElementById(\'m\').value,paralelo:+document.getElementById(\'p\').value,autoHora:+document.getElementById(\'h\').value,autoMeses:+document.getElementById(\'n\').value,sireVersiones:document.getElementById(\'sv\').checked,noAnotados:document.getElementById(\'na\').checked,liquidacion:document.getElementById(\'lq\').checked,grupo:document.getElementById(\'gr\').checked})">Guardar</button>';
+    '<button onclick="google.script.run.withSuccessHandler(function(){google.script.host.close()}).CP_dlgOpciones({motor:document.getElementById(\'m\').value,paralelo:+document.getElementById(\'p\').value,autoHora:+document.getElementById(\'h\').value,autoGracia:+document.getElementById(\'g\').value,autoRepaso:document.getElementById(\'rp\').value,sireVersiones:document.getElementById(\'sv\').checked,noAnotados:document.getElementById(\'na\').checked,liquidacion:document.getElementById(\'lq\').checked,grupo:document.getElementById(\'gr\').checked})">Guardar</button>';
   CP_html_(html, '⚙️ Opciones', 520, 360);
 }
 function CP_dlgOpciones(o) {
-  o.paralelo = Math.max(4, Math.min(32, o.paralelo || 24)); o.autoHora = Math.max(0, Math.min(23, o.autoHora || 7)); o.autoMeses = Math.max(1, Math.min(3, o.autoMeses || 1));
+  o.paralelo = Math.max(4, Math.min(32, o.paralelo || 24)); o.autoHora = Math.max(0, Math.min(23, o.autoHora || 7)); o.autoGracia = Math.max(0, Math.min(28, isNaN(+o.autoGracia) ? 7 : +o.autoGracia)); o.autoRepaso = String(o.autoRepaso || '').replace(/[^0-9a-zA-Z, ]/g, '').slice(0, 40);
   var c = CP_guardarCfg_(o);
   if (c.auto) CP_programarAuto_(true);
 }
@@ -193,11 +194,11 @@ function CP_dlgOpciones(o) {
 function CP_menuAuto() {
   var ui = SpreadsheetApp.getUi(), c = CP_cfg_();
   if (c.auto) {
-    if (ui.alert('⏰ Descarga automática', 'Está ENCENDIDA (todos los días a las ' + c.autoHora + ':00, mes actual y ' + c.autoMeses + ' anterior(es)). ¿Apagarla?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+    if (ui.alert('⏰ Descarga automática', 'Está ENCENDIDA: todos los días a las ' + c.autoHora + ':00 baja el mes en curso; el mes anterior también hasta el día ' + c.autoGracia + ' y los días ' + c.autoRepaso + '. ¿Apagarla?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
     CP_guardarCfg_({ auto: false }); CP_programarAuto_(false); ui.alert('⏰ Apagada.'); return;
   }
-  if (ui.alert('⏰ Descarga automática', 'Todos los días a las ' + c.autoHora + ':00 baja el mes en curso y ' + c.autoMeses + ' mes(es) anterior(es) de las empresas activas ' +
-    '(solo lo nuevo), con el motor ' + (c.motor === 'hoja' ? '⚙️ Apps Script' : '🚀 GitHub (si falla, Apps Script)') + '. ¿Encenderla?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  if (ui.alert('⏰ Descarga automática', 'Todos los días a las ' + c.autoHora + ':00 baja el mes en curso de las empresas activas; el mes anterior también del día 1 al ' + c.autoGracia + ' y en los días de repaso ' + c.autoRepaso + ' ' +
+    '(cada bajada reemplaza el mes, no duplica), con el motor ' + (c.motor === 'hoja' ? '⚙️ Apps Script' : '🚀 GitHub (si falla, Apps Script)') + '. ¿Encenderla?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
   CP_guardarCfg_({ auto: true }); CP_programarAuto_(true); ui.alert('⏰ Encendida.');
 }
 
@@ -212,9 +213,10 @@ function CP_diario() {
   if (!c.auto) return;
   var rucs = CP_empresas_(true).map(function (e) { return e.ruc; });
   if (!rucs.length) return;
-  var hasta = Utilities.formatDate(new Date(), CP_.ZONA, 'yyyyMM'), desde = CP_mesAtras_(c.autoMeses);
-  var t = CP_lanzar_({ rucs: rucs, periodos: CP_periodos_(desde, hasta), opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar, libros: c.libros }, motor: c.motor, respaldo: true });
-  CP_log_('⏰ Automático', rucs.length + ' empresa(s)', t.split('\n')[0]);
+  var pa = CP_periodosAuto_(new Date(), c);
+  CP_props_().setProperty('CP_DIARIO_ULT', CP_hoy_());
+  var t = CP_lanzar_({ rucs: rucs, periodos: pa.periodos, opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar, libros: c.libros }, motor: c.motor, respaldo: true });
+  CP_log_('⏰ Automático', rucs.length + ' empresa(s)', pa.periodos.join(' + ') + ' (' + pa.motivo + ') · ' + t.split('\n')[0]);
 }
 
 function CP_menuEstado() {

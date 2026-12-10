@@ -1,0 +1,22 @@
+name: "⚡ Kontaflux · respaldo de la descarga diaria"
+# Si el disparador diario de la hoja ⚡ Kontaflux no corrió hoy (y el automático está encendido), lo lanza.
+# Si ya corrió o está apagado, no hace nada. Se apaga junto con el automático (menú ⚙️ Configuración → ⏰).
+on:
+  schedule:
+    - cron: "43 14 * * *"   # 9:43 am Lima (el de la hoja corre a las 7 am)
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pedir a la hoja la descarga diaria si no corrió hoy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-comprobantes-pro.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f 'inputs[accion]=ejecutar' -f 'inputs[tarea]=diario_respaldo'
+          echo "Pedido enviado (la tarea revisa si hoy ya corrió)."

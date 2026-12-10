@@ -61,7 +61,7 @@ var CP_AYUDA_ = [
   ['Tipos', 'Facturas (01), boletas (03), liquidaciones de compra (04), notas de crédito (07) y débito (08). Los no electrónicos (recibos, servicios públicos, etc.) ' +
     'quedan en el libro marcados «— no electrónico», sin archivos.'],
   ['📤 Exportar a Excel', 'Descarga el libro de una empresa y año como .xlsx.'],
-  ['⏰ Automático', 'Encendido, todos los días a la hora elegida baja el mes en curso y los anteriores configurados. Si GitHub falla, usa Apps Script. Se apaga igual.'],
+  ['⏰ Automático', 'Encendido, todos los días a la hora elegida baja el mes en curso (del 1 a hoy). El MES ANTERIOR también se baja cada día del 1 al 7 (facturas que llegan tarde) y se repasa los días 14, 25 y el último del mes (propuesta y aceptado para declarar); ambos se cambian en ⚙️ Opciones. Cada bajada REEMPLAZA el mes en el libro: nunca quedan compras ni ventas repetidas, y lo reemplazado o quitado en SUNAT desaparece. Si GitHub falla, usa Apps Script; y si un día no corrió, GitHub lo lanza a las 9:43 como respaldo. Se apaga en ⚙️ Configuración → ⏰.'],
   ['↩️ Deshacer un mes', 'Muestra lo que se va a borrar y pide confirmación: la carpeta del mes va a la papelera de Drive (30 días) y sus filas salen del libro.'],
   ['Seguridad', 'Las claves se guardan en Propiedades del script, nunca en la hoja ni en GitHub. El robot de GitHub usa una llave de un solo uso (8 horas) ' +
     'y en su registro solo aparecen cantidades. Los archivos quedan solo en Drive.'],

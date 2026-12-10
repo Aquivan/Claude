@@ -146,6 +146,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
+  if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t);
   if (t === 'retencion') return CP_tareaRetencion_(d);
   if (t === 'fotos_sire') return CP_tareaFotosSire_(d);
   if (t === 'cre_drive') {   // 🔒 prueba: lo que el robot guardó en Drive da lo mismo que lo de GitHub
@@ -375,5 +376,25 @@ function CP_tareaDuplicados_(d) {
         ' · no anotadas ' + noAno + ' (de ellas ya aceptadas en otra fila: ' + noAnoAcept + ')');
     });
   });
-  return { ok: true, anio: an, automatico: { encendido: c.auto, hora: c.autoHora, mesesAtras: c.autoMeses, motor: c.motor, disparadores: trig }, libros: out };
+  return { ok: true, anio: an, automatico: { encendido: c.auto, hora: c.autoHora, mesAnteriorHastaDia: c.autoGracia, repasos: c.autoRepaso, motor: c.motor, disparadores: trig }, libros: out };
+}
+
+/** ⏰ Tareas del automático: ver (qué baja hoy y los próximos días) · encender · apagar · diario_respaldo (lo corre
+ *  GitHub cada día por si el disparador de la hoja no corrió: si hoy ya corrió o está apagado, no hace nada). */
+function CP_tareaAuto_(t) {
+  if (t === 'auto_encender') { CP_guardarCfg_({ auto: true }); CP_programarAuto_(true); CP_log_('⏰ Automático', 'encendido', 'desde GitHub'); }
+  if (t === 'auto_apagar') { CP_guardarCfg_({ auto: false }); CP_programarAuto_(false); CP_log_('⏰ Automático', 'apagado', 'desde GitHub'); }
+  var c = CP_cfg_();
+  if (t === 'diario_respaldo') {
+    if (!c.auto) return { ok: true, res: 'automático apagado: nada que hacer' };
+    if (CP_prop_('CP_DIARIO_ULT') === CP_hoy_()) return { ok: true, res: 'hoy ya corrió desde la hoja' };
+    CP_diario(); return { ok: true, res: 'no había corrido hoy: lanzado ' + CP_periodosAuto_(new Date(), c).periodos.join(' + ') };
+  }
+  var prox = [];
+  for (var i = 0; i < 40; i++) {
+    var f = new Date(Date.now() + i * 864e5), pa = CP_periodosAuto_(f, c);
+    if (pa.periodos.length > 1) prox.push(Utilities.formatDate(f, CP_.ZONA, 'dd/MM') + ' (' + pa.periodos[0] + ')');
+  }
+  return { ok: true, encendido: c.auto, hora: c.autoHora, disparadores: ScriptApp.getProjectTriggers().filter(function (x) { return x.getHandlerFunction() === 'CP_diario'; }).length,
+    ultimaVez: CP_prop_('CP_DIARIO_ULT') || 'nunca', hoy: CP_periodosAuto_(new Date(), c), diasConMesAnterior40: prox.join(', ') };
 }

@@ -19,7 +19,7 @@ var CP_ = {
 };
 
 var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: true, validar: true, libros: ['compra', 'venta'],
-  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false, sireVersiones: true, noAnotados: true, liquidacion: true, grupo: true };
+  auto: false, autoHora: 7, autoMeses: 1, autoGracia: 7, autoRepaso: '14,25,ult', validarAuto: false, sireVersiones: true, noAnotados: true, liquidacion: true, grupo: true };
 
 /* ============================================================ menú */
 
@@ -104,6 +104,20 @@ function CP_mesAtras_(n) {
   var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (n || 1));
   return Utilities.formatDate(d, CP_.ZONA, 'yyyyMM');
 }
+/** ⏰ Meses que baja el automático en una fecha: siempre el mes en curso (del 1 a hoy); el MES ANTERIOR también
+ *  del día 1 al «autoGracia» (facturas que llegan tarde) y en los días de repaso «autoRepaso» (ej. «14,25,ult»:
+ *  propuesta y aceptado al declarar). Cada bajada REEMPLAZA el mes en el libro, así que nunca se duplica. */
+function CP_periodosAuto_(fecha, c) {
+  c = c || CP_cfg_(); fecha = fecha || new Date();
+  var hoy = Utilities.formatDate(fecha, CP_.ZONA, 'yyyyMMdd'), dia = +hoy.slice(6), y = +hoy.slice(0, 4), m = +hoy.slice(4, 6);
+  var ult = new Date(y, m, 0).getDate(), pm = m - 1, py = y;
+  if (pm < 1) { pm = 12; py--; }
+  var ant = py + ('0' + pm).slice(-2), act = hoy.slice(0, 6);
+  var rep = String(c.autoRepaso || '').toLowerCase().split(/[^0-9a-z]+/).filter(String).map(function (x) { return x === 'ult' || x === 'ultimo' ? ult : +x; });
+  var conAnt = dia <= (+c.autoGracia || 0) || rep.indexOf(dia) >= 0;
+  return { periodos: conAnt ? [ant, act] : [act], motivo: conAnt ? (dia <= (+c.autoGracia || 0) ? 'mes anterior (hasta el día ' + c.autoGracia + ')' : 'repaso del mes anterior (día ' + dia + ')') : 'solo mes en curso' };
+}
+
 /** ['202601', … '202603'] entre dos AAAAMM (máximo 36). */
 function CP_periodos_(desde, hasta) {
   desde = String(desde).replace(/\D/g, ''); hasta = String(hasta || desde).replace(/\D/g, '');
