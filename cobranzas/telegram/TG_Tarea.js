@@ -13,6 +13,7 @@ var TG_TAREAS_ = [
   ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
   ['sire_kf', '📅 Revisar en ⚡ Kontaflux qué meses tienen el SIRE presentado (marca los presentados, como hace solo cada hora)'],
   ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)'],
+  ['fuente_docs', '⚡ Probar de dónde lee Cobranzas las compras y ventas (cuántos libros de Kontaflux / antiguos y cuántos documentos; solo mira)'],
   ['retencion_3', '🧾 Probar la consulta de retención 3% del bot (solo cuenta)'],
   ['guias_tg', '🚚 Probar el botón «Guías de remisión» del bot: pide el mes actual de todas las empresas'],
   ['menu_tg', '⬇ Ver qué opciones tiene hoy el menú de descargas (Telegram y WhatsApp) y a qué robot va cada una (solo mira)'],
@@ -56,6 +57,12 @@ function TG_tareaCorrer_(d) {
       });
     });
     return out;
+  }
+  if (t === 'fuente_docs') {
+    var cf = leerConfig_(ssPrincipal_()), t1 = Date.now(), lqs = buscarLiquidaciones_(cf), dd = leerDocumentosSire_(cf, lqs), porEmp = {};
+    dd.forEach(function (d) { var r = cf.grupo.indexOf(d.receptorRuc) >= 0 ? d.receptorRuc : d.emisorRuc, k = 'Empresa ' + (cf.grupo.indexOf(r) + 1); porEmp[k] = (porEmp[k] || 0) + 1; });
+    return { ok: true, fuente: KFX_fuente_(cf), anios: cf.anios, libros_kontaflux: lqs.filter(function (l) { return l.kf; }).length,
+      libros_antiguos: lqs.filter(function (l) { return !l.kf; }).length, documentos: dd.length, por_empresa: porEmp, seg: Math.round((Date.now() - t1) / 1000) };
   }
   if (t === 'cruce_tg') { var rc = TGX_cruce_(null, { anio: new Date().getFullYear() });
     return { ok: true, empresas: rc.filas.length, filas: rc.filas.map(function (f, i) { return 'Empresa ' + (i + 1) + ': ✅ ' + f[4] + ' · ⚠️ ' + f[6] + ' · ❌ ' + f[7] + ' · 🚚 ' + f[9] + (/^⏳/.test(f[11]) ? ' · ⏳ en curso' : ''); }) }; }
