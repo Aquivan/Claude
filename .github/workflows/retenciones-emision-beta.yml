@@ -3,9 +3,6 @@
 name: Retenciones - prueba emisión CRE (beta)
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/tender-wozniak-vnf3iq]
-    paths: ['.github/workflows/retenciones-emision-beta.yml', 'retenciones/emision/**']
 permissions:
   contents: read
 jobs:

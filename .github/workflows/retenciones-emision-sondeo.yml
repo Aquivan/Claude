@@ -8,9 +8,6 @@ on:
         description: "RUC de la empresa agente (su Environment con claves SOL)"
         required: true
         default: '20999000205'
-  push:
-    branches: [claude/tender-wozniak-vnf3iq]
-    paths: ['.github/workflows/retenciones-emision-sondeo.yml', 'retenciones/emision/sondeo_sol.py']
 permissions:
   contents: read
 jobs:

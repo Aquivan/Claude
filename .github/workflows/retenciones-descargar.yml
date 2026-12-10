@@ -127,6 +127,18 @@ jobs:
         run: |
           [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
           npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          # 🔁 Si Google frena por cuota o da un error pasajero, clasp reintenta solo (hasta 5 veces, esperando cada vez más).
+          CLASP_REAL=$(command -v clasp); mkdir -p "$HOME/.clasp-r"
+          cat > "$HOME/.clasp-r/clasp" <<CLASPEOF
+          #!/bin/bash
+          for i in 1 2 3 4 5; do
+            t=\$(mktemp); "$CLASP_REAL" "\$@" >"\$t.o" 2>"\$t.e"; c=\$?; cat "\$t.o"; cat "\$t.e" >&2
+            if [ \$c -eq 0 ] || ! cat "\$t.o" "\$t.e" | grep -qiE 'quota|rate.?limit|429|503|500 internal|internal error|backendError|ECONNRESET|ETIMEDOUT|socket hang up'; then rm -f "\$t" "\$t.o" "\$t.e"; exit \$c; fi
+            rm -f "\$t" "\$t.o" "\$t.e"; echo "(Google pidió esperar: reintento \$i de 5 en \$((i*20)) s)" >&2; sleep \$((i*20))
+          done
+          exit \$c
+          CLASPEOF
+          chmod +x "$HOME/.clasp-r/clasp"; export PATH="$HOME/.clasp-r:$PATH"; echo "$HOME/.clasp-r" >> "$GITHUB_PATH"
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
           cd cobranzas
           ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
@@ -225,6 +237,18 @@ jobs:
         run: |
           [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
           npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          # 🔁 Si Google frena por cuota o da un error pasajero, clasp reintenta solo (hasta 5 veces, esperando cada vez más).
+          CLASP_REAL=$(command -v clasp); mkdir -p "$HOME/.clasp-r"
+          cat > "$HOME/.clasp-r/clasp" <<CLASPEOF
+          #!/bin/bash
+          for i in 1 2 3 4 5; do
+            t=\$(mktemp); "$CLASP_REAL" "\$@" >"\$t.o" 2>"\$t.e"; c=\$?; cat "\$t.o"; cat "\$t.e" >&2
+            if [ \$c -eq 0 ] || ! cat "\$t.o" "\$t.e" | grep -qiE 'quota|rate.?limit|429|503|500 internal|internal error|backendError|ECONNRESET|ETIMEDOUT|socket hang up'; then rm -f "\$t" "\$t.o" "\$t.e"; exit \$c; fi
+            rm -f "\$t" "\$t.o" "\$t.e"; echo "(Google pidió esperar: reintento \$i de 5 en \$((i*20)) s)" >&2; sleep \$((i*20))
+          done
+          exit \$c
+          CLASPEOF
+          chmod +x "$HOME/.clasp-r/clasp"; export PATH="$HOME/.clasp-r:$PATH"; echo "$HOME/.clasp-r" >> "$GITHUB_PATH"
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
           cd cobranzas
           ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "

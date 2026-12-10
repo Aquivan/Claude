@@ -10,9 +10,6 @@ on:
       solicitud:
         description: 'JSON: {"proveedor_ruc":"…","documentos":[{"tipo":"01","serie":"F001","numero":"1","notas_credito":[{"serie":"FC01","numero":"1"}],"fecha_pago":"dd/mm/aaaa","importe_pago":0,"retencion":0}]}'
         required: true
-  push:
-    branches: [claude/tender-wozniak-vnf3iq]
-    paths: ['.github/workflows/retenciones-cre-vista.yml', 'retenciones/emision/vista_cre.py', 'retenciones/emision/prueba_vista.json']
 permissions:
   contents: read
 jobs:
