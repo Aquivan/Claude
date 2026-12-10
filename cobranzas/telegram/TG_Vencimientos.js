@@ -289,6 +289,7 @@ function TGV_detectarSire_(ss, c) {
  * Presentado = algún libro del mes está aceptado y ninguno quedó solo en propuesta.
  * Ya no lee nada de la descarga SIRE antigua (GitHub). Se consulta como mucho una vez por hora.
  */
+var TGV_SIRE_DIAG_ = { libros: 0, presentados: 0, propuesta: 0 };
 function TGV_detectarSireRepo_(ss) {
   var c = CacheService.getScriptCache();
   if (c.get('tgv_sire_kf')) return 0;
@@ -311,6 +312,7 @@ function TGV_detectarSireRepo_(ss) {
       if (!libro) return;
       var h = SpreadsheetApp.openById(libro.getId()).getSheetByName('🗂️ SIRE');
       if (!h || h.getLastRow() < 2) return;
+      TGV_SIRE_DIAG_.libros++;
       h.getRange(2, 1, h.getLastRow() - 1, 4).getValues().forEach(function (r) {
         var k = String(r[0]).match(/^(\d{6})\|([VC])$/), e = String(r[3] || '');
         if (!k || k[1] < desde) return;
@@ -320,7 +322,8 @@ function TGV_detectarSireRepo_(ss) {
     });
     Object.keys(est).forEach(function (per) {
       var x = est[per], libros = Object.keys(x).filter(function (l) { return x[l]; });
-      if (!libros.some(function (l) { return x[l] === 'Aceptada'; }) || libros.some(function (l) { return x[l] === 'Propuesta'; })) return;
+      if (!libros.some(function (l) { return x[l] === 'Aceptada'; }) || libros.some(function (l) { return x[l] === 'Propuesta'; })) { TGV_SIRE_DIAG_.propuesta++; return; }
+      TGV_SIRE_DIAG_.presentados++;
       if (pres[ruc + '|' + per + '|sire']) return;
       if (TGV_marcar_(ss, ruc, per, 'sire', '⚡ Kontaflux: registro SIRE ' + libros.map(function (l) { return l === 'V' ? 'RVIE' : 'RCE'; }).join(' y ') + ' aceptado (automático)')) {
         n++; pres[ruc + '|' + per + '|sire'] = true;

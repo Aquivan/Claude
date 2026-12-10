@@ -37,7 +37,7 @@ function TG_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cobranzas', v: 2,
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
-  if (t === 'sire_kf') { CacheService.getScriptCache().remove('tgv_sire_kf'); var t0 = Date.now(), nk = TGV_detectarSireRepo_(TG_ss_()); return { ok: true, marcados_nuevos: nk, seg: Math.round((Date.now() - t0) / 1000) }; }
+  if (t === 'sire_kf') { CacheService.getScriptCache().remove('tgv_sire_kf'); var t0 = Date.now(), nk = TGV_detectarSireRepo_(TG_ss_()); return { ok: true, libros_kontaflux: TGV_SIRE_DIAG_.libros, meses_presentados: TGV_SIRE_DIAG_.presentados, meses_solo_propuesta: TGV_SIRE_DIAG_.propuesta, marcados_nuevos: nk, seg: Math.round((Date.now() - t0) / 1000) }; }
   if (t === 'fuentes_kf') return TG_tareaFuentesKf_();
   if (t === 'retencion_3') return TG_tareaRet3_(d);
   if (t === 'guias_tg') { var p = TG_PROYECTOS_.guias, inp = p.inputs({ empresa: 'todas', desde: TG_mes_(0) }); TG_pedirProyecto_(TG_cfg_(TG_ss_()), p, inp);
