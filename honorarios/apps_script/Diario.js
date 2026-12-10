@@ -50,7 +50,14 @@ function HON_importarTrasDescarga__reg() {
     HON_programarRevision_();
     return;
   }
-  HON_importarAhora_();
+  try { HON_importarAhora_(); }
+  catch (e) {
+    // Otra actualización ya está importando lo mismo: no es una falla.
+    if (!/en curso/.test(String(e.message))) throw e;
+    if (n < HON_MAX_REVISIONES_) HON_programarRevision_();
+    console.log('Importación tras descarga: otra actualización estaba trabajando');
+    return;
+  }
 }
 
 function HON_programarRevision_() {

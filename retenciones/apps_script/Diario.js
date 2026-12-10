@@ -50,7 +50,14 @@ function RET_importarTrasDescarga__reg() {
     RET_programarRevision_();
     return;
   }
-  RET_importarAhora_();
+  try { RET_importarAhora_(); }
+  catch (e) {
+    // Otra actualización ya está importando lo mismo: no es una falla.
+    if (!/en curso/.test(String(e.message))) throw e;
+    if (n < RET_MAX_REVISIONES_) RET_programarRevision_();
+    console.log('Importación tras descarga: otra actualización estaba trabajando');
+    return;
+  }
 }
 
 function RET_programarRevision_() {

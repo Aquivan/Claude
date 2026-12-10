@@ -56,7 +56,14 @@ function DET_importarTrasDescarga__reg() {
     DET_programarRevision_();
     return;
   }
-  DET_importarAhora_();
+  try { DET_importarAhora_(); }
+  catch (e) {
+    // Otra actualización ya está importando lo mismo: no es una falla.
+    if (!/en curso/.test(String(e.message))) throw e;
+    if (n < DET_MAX_REVISIONES_) DET_programarRevision_();
+    console.log('Importación tras descarga: otra actualización estaba trabajando');
+    return;
+  }
   DET_revisarFallas_();
 }
 

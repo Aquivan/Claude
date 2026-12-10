@@ -67,7 +67,13 @@ function NOT_importarTrasDescarga__reg() {
     NOT_programarRevision_();
     return;
   }
-  NOT_importarAhora_();
+  try { NOT_importarAhora_(); }
+  catch (e) {
+    // Otra actualización (la de «tras descarga» o la diaria) ya está importando lo mismo: no es una falla.
+    if (!/en curso/.test(String(e.message))) throw e;
+    if (n < NOT_MAX_REVISIONES_) NOT_programarRevision_();
+    console.log('Importación tras descarga: otra actualización estaba trabajando; ' + (n < NOT_MAX_REVISIONES_ ? 'se vuelve a revisar en unos minutos' : 'esa ya trae lo nuevo'));
+  }
 }
 
 function NOT_programarRevision_() {
