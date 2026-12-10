@@ -335,9 +335,16 @@ class Freno:
                 print(f"   ⚠️ SUNAT frena: ahora {self.activos_max} a la vez", flush=True)
 
 
+# Hora tope para BAJAR archivos (segundos desde time.time()); la pone main(). Pasada la hora, lo que falta queda
+# «por reintentar» y la hoja lo pide en la siguiente corrida: así el trabajo no se corta por el límite de GitHub.
+TOPE = [None]
+
+
 def bajar(p, tk, drive_tk, freno, con_datos=False):
     clave, tip = p["clave"], p["tip"]
     motivo, intentos = "", 0
+    if TOPE[0] and time.time() > TOPE[0]:
+        return {"clave": clave, "tip": tip, "estado": "error", "motivo": "tiempo", "intentos": 0}
     for intento in range(4):
         intentos += 1
         with freno.sem:
@@ -391,6 +398,11 @@ def main():
     modo = os.environ.get("MODO") or "dias"
     paralelo = max(2, min(int(os.environ.get("PARALELO") or "20"), 30))
     t0 = time.time()
+    try:   # GUIAS_TOPE_MIN (minutos; 0 = sin tope). Por defecto 75: el trabajo de una empresa tiene 100 minutos.
+        tope_min = float(os.environ.get("GUIAS_TOPE_MIN") or "75")
+    except ValueError:
+        tope_min = 75
+    TOPE[0] = t0 + tope_min * 60 if tope_min > 0 else None
     sol = Sol()
     sol.login(ruc, usuario, clave)
     tk = token_gre(sol)
@@ -453,7 +465,10 @@ def main():
     nx = sum(1 for x in resultados if x["estado"] == "no_xml")
     mal = [x for x in resultados if x["estado"] == "error"]
     resumen(f"- ✅ Bajados y guardados en Drive: {ok} · 📕 SUNAT no tiene XML: {nx} · ❌ por reintentar: {len(mal)} · {t4 - t3:.0f} s")
-    for x in mal[:10]:
+    portope = sum(1 for x in mal if x.get("motivo") == "tiempo")
+    if portope:
+        resumen(f"- ⏱ Se llegó a la hora tope: {portope} archivo(s) quedan para la siguiente corrida (no se pierde nada)")
+    for x in [m for m in mal if m.get("motivo") != "tiempo"][:10]:
         print(f"   ❌ {x['tip']}: {x.get('motivo')}", flush=True)
     # la hoja anota todo (en partes, para no pasar su tiempo) y arma el reporte
     parte = 1000   # la hoja anota cada parte rápido; el reporte se arma una sola vez, al final

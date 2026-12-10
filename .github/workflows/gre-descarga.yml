@@ -103,4 +103,5 @@ jobs:
           HASTA: ${{ inputs.hasta }}
           MODO: ${{ inputs.modo }}
           PARALELO: ${{ inputs.paralelo }}
+          GUIAS_TOPE_MIN: "35"   # varias empresas en una máquina: cada una baja archivos hasta 35 min; lo demás sigue en la próxima corrida
         run: python3 scripts/por_empresa.py --rucs "$LISTA" --minutos 90 -- python3 gre_sunat/scripts/gre_descarga.py
