@@ -67,7 +67,7 @@ function NOT_ordenarPdf_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var padres = DriveApp.getFileById(ss.getId()).getParents();
   var raiz = NOT_subcarpeta_(padres.hasNext() ? padres.next() : DriveApp.getRootFolder(), cfg.carpetaPdf || 'PDF Notificaciones');
-  var cache = {}, nuevos = [], hechos = 0;
+  var cache = {}, nuevos = [], hechos = 0, error1 = '', sinArchivo = 0;
   for (var i = 0; i < pendientes.length; i++) {
     if (Date.now() - inicio > NOT_LIMITE_MS) break;
     var p = pendientes[i];
@@ -84,13 +84,14 @@ function NOT_ordenarPdf_() {
       var yaEsta = cache[clave].getFilesByName(nombreDrive);
       if (!yaEsta.hasNext()) {
         blob = NOT_REF_LEGADO_ ? NOT_leerBlob_(cfg, p.ruta, nombreDrive, NOT_REF_LEGADO_) : null;
-        if (!blob) continue;
+        if (!blob) { sinArchivo++; continue; }
       }
       var r = NOT_guardarEnDrive_(cfg, p, blob, cache);
       nuevos.push(r);
       hechos++;
     } catch (e) {
       console.warn('No se pudo copiar ' + p.ruta + ': ' + e.message);
+      if (!error1) error1 = String(e.message).slice(0, 150);
     }
     if (nuevos.length >= 25) { NOT_guardarEnMapa_(nuevos); nuevos = []; }
   }
@@ -100,7 +101,7 @@ function NOT_ordenarPdf_() {
   var faltan = pendientes.length - hechos;
   var corto = Date.now() - inicio > NOT_LIMITE_MS;
   if (faltan > 0 && corto) NOT_programarContinuacion_(); else NOT_borrarContinuacion_();
-  return { nuevos: hechos, pendientes: corto ? faltan : 0 };
+  return { nuevos: hechos, pendientes: corto ? faltan : 0, sin_archivo: sinArchivo, error: error1 || undefined };
 }
 
 /** Columna PDF: un enlace por archivo ("📄 documento · 📄 constancia"). */

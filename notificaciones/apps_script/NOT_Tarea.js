@@ -14,6 +14,7 @@ var NOT_TAREAS_ = [
   ['rehacer', '🔄 Rehacer las pestañas con lo ya descargado (Notificaciones, Mensajes, Panel)'],
   ['diario_ver', '⏰ Ver a qué horas se actualiza sola la hoja (solo mira)'],
   ['diario_activar', '⏰ Activar las 3 revisiones diarias (8, 13 y 17 h; rehace los horarios)'],
+  ['pdf_drive', '📁 Pasar a Drive los PDF que falten (los de antes siguen solos por tramos) y poner los enlaces'],
   ['motor_estado', '⚙️ Motor Apps Script: ver estado (motor elegido, claves, cola; solo mira)'],
   ['motor_claves', '🔑 Motor Apps Script: traer claves SOL desde GitHub'],
   ['motor_probar', '🧪 Motor Apps Script: probar entrar al Buzón (solo cuenta, no guarda ni abre nada)', '¿Qué empresa? (número de la lista de claves; vacío = 1)', 'idx'],
@@ -43,6 +44,12 @@ function NOT_tareaCorrer_(d) {
     NOT_desactivarDiario(true);
     [8, 13, 17].forEach(function (h) { ScriptApp.newTrigger('NOT_actualizacionAutomatica').timeBased().everyDays(1).atHour(h).create(); });
     return { ok: true, res: NOT_tareaHorarios_() };
+  }
+  if (t === 'pdf_drive') {
+    var antes = NOT_archivosEnHoja_().length, enMapa = Object.keys(NOT_mapaArchivos_()).length;
+    var rp = NOT_conCandado_(function () { return NOT_ordenarPdf_(); });
+    return { ok: !rp.error || rp.nuevos > 0, pdf_en_la_hoja: antes, ya_en_drive_antes: enMapa, copiados_ahora: rp.nuevos, faltan: rp.pendientes,
+      no_encontrados: rp.sin_archivo, apagado: !!rp.apagado, error: rp.error };
   }
   if (t === 'motor_estado') return NOT_motorEstado_();
   if (t === 'motor_claves') { NOT_pedirClaves_(NOT_leerConfig_()); return { ok: true, res: 'Pedido enviado: en 1 a 2 minutos las claves quedan guardadas' }; }
