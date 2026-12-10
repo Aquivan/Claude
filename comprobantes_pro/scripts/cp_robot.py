@@ -205,7 +205,54 @@ def guardar_sire(c_mes, nom, periodo, versiones, ruc):
     return out
 
 
-def marcar_sire(regs, versiones, modo, periodo, libro):
+FOTOS = {}
+
+
+def indice_fotos(ini, anio):
+    """🟡 No anotados de TODO el año (compras). Junta todas las propuestas guardadas en «_sire» de cada mes (la actual, las
+    anteriores «(hasta …)» y las fotos traídas una sola vez de la descarga antigua) y todos los registros aceptados.
+    Lo que estuvo en alguna propuesta y no quedó en ningún aceptado del año es «No anotado»; va al ÚLTIMO mes en que
+    apareció (así sale una sola vez). Si algo falla, se sigue sin esto. → {"ult": {clave: (periodo, fila)}, "acept": set()}"""
+    k = (E.get("RUC", ""), anio)
+    if k in FOTOS:
+        return FOTOS[k]
+    res = FOTOS[k] = {"ult": {}, "acept": set()}
+    try:
+        if anio not in listar_carpetas(ini["c_empresa"]):
+            return res
+        c_anio = carpeta(anio, ini["c_empresa"])
+        meses = listar_carpetas(c_anio)
+        if "Compras" in meses:
+            c_anio = carpeta("Compras", c_anio)
+            meses = listar_carpetas(c_anio)
+        n = 0
+        for nom_mes in meses:
+            m = re.match(r"^(\d\d) · ", nom_mes)
+            if not m:
+                continue
+            per = anio + m.group(1)
+            c_mes = carpeta(nom_mes, c_anio)
+            if "_sire" not in listar_carpetas(c_mes):
+                continue
+            for nombre, fid in listar(carpeta("_sire", c_mes)).items():
+                es_pro, es_reg = nombre.startswith(f"Propuesta compras {per}"), nombre.startswith(f"Registro aceptado compras {per}")
+                if not (es_pro or es_reg):
+                    continue
+                n += 1
+                for f in S.filas_de([bajar(fid)]):
+                    r = M.de_sire(f, per, "compra", E["RUC"])
+                    if es_reg:
+                        res["acept"].add(r["clave"])
+                    elif per >= res["ult"].get(r["clave"], ("",))[0]:
+                        res["ult"][r["clave"]] = (per, f)
+        sin = sum(1 for c in res["ult"] if c not in res["acept"])
+        log(f"  🟡 propuestas guardadas del {anio}: {n} archivo(s) · {sin} comprobante(s) nunca aceptado(s)")
+    except Exception as e:  # noqa: BLE001
+        log(f"  ⚠️ propuestas guardadas del {anio}: {type(e).__name__} → se sigue sin ellas")
+    return res
+
+
+def marcar_sire(regs, versiones, modo, periodo, libro, fotos=None):
     """📋 Registro SIRE de cada comprobante: aceptado, agregado, con otro importe, o solo propuesta. Si el mes ya se presentó,
     los de la propuesta que NO quedaron en el aceptado se agregan al libro como «🟡 No anotado» (no suman en los totales)."""
     v = versiones or {}
@@ -223,13 +270,31 @@ def marcar_sire(regs, versiones, modo, periodo, libro):
                                 "✅ Aceptado · con otro importe que la propuesta" if abs(p["total"] - r["total"]) > 0.01 else "✅ Aceptado")
         for k, x in rp.items():
             if k not in claves:
+                if fotos and (k in fotos["acept"] or fotos["ult"].get(k, ("",))[0] > periodo):
+                    continue   # se anotó en otro mes, o sigue apareciendo en una propuesta posterior: allí se cuenta
                 x["sire_estado"] = "🟡 No anotado (está en la propuesta, no en el aceptado)"
                 regs.append(x)
+                claves.add(k)
+    else:
+        t = {"registro": "✅ Aceptado",
+             "propuesta": "⚠️ Solo propuesta (el registro presentado vino vacío)" if v.get("presentado") else "🔵 Propuesta (mes sin presentar)"}.get(modo, "")
+        for r in regs:
+            r["sire_estado"] = t
+    agregar_no_anotados(regs, fotos, periodo)
+
+
+def agregar_no_anotados(regs, fotos, periodo):
+    """Los «No anotados» del año que tocan a este mes (último mes en que aparecieron en una propuesta guardada)."""
+    if not fotos:
         return
-    t = {"registro": "✅ Aceptado",
-         "propuesta": "⚠️ Solo propuesta (el registro presentado vino vacío)" if v.get("presentado") else "🔵 Propuesta (mes sin presentar)"}.get(modo, "")
-    for r in regs:
-        r["sire_estado"] = t
+    ya = {r["clave"] for r in regs}
+    for k, (per, f) in fotos["ult"].items():
+        if per != periodo or k in ya or k in fotos["acept"]:
+            continue
+        x = M.de_sire(f, periodo, "compra", E["RUC"])
+        x["sire_estado"] = "🟡 No anotado (estuvo en una propuesta anterior, no en el aceptado)"
+        regs.append(x)
+        ya.add(k)
 
 
 # ============================================================================================ un mes
@@ -249,7 +314,10 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     if versiones is None:
         filas, modo = sun.sire(periodo, libro)
     regs = [M.de_sire(f, periodo, libro, E["RUC"]) for f in filas]
-    marcar_sire(regs, versiones, modo, periodo, libro)
+    fotos = None
+    if not venta and op.get("sire_versiones", True) and op.get("no_anotados", True):   # 🟡 se puede apagar en ⚙️ Configuración
+        fotos = indice_fotos(ini, periodo[:4])
+    marcar_sire(regs, versiones, modo, periodo, libro, fotos)
     for r in regs:
         r["emisor_nombre"] = ini.get("empresa") or ""
     st = {"total": len(regs), "modo": modo, "xml": 0, "json": 0, "pdf": 0, "ya": 0, "sin_xml": 0, "sin_json": 0, "no_electronico": 0,

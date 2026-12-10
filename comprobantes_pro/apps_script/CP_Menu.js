@@ -178,9 +178,10 @@ function CP_menuOpciones() {
     '<label>Comprobantes a la vez (GitHub) <input type=number id=p min=4 max=32 value=' + c.paralelo + '></label>' +
     '<label>Descarga automática: hora <input type=number id=h min=0 max=23 value=' + c.autoHora + '> · meses hacia atrás <input type=number id=n min=1 max=3 value=' + c.autoMeses + '></label>' +
     '<label><input type=checkbox id=sv' + (c.sireVersiones ? ' checked' : '') + '> 🗂️ Guardar la propuesta y el registro aceptado del SIRE (y compararlos)</label>' +
+    '<label><input type=checkbox id=na' + (c.noAnotados !== false ? ' checked' : '') + '> 🟡 Agregar las compras «No anotadas» del año (estuvieron en una propuesta y no quedaron en ningún aceptado)</label>' +
     '<label><input type=checkbox id=lq' + (c.liquidacion ? ' checked' : '') + '> 🧮 Liquidación de IGV por empresa y año</label>' +
     '<label><input type=checkbox id=gr' + (c.grupo ? ' checked' : '') + '> 🗂️ Compras y ventas del grupo (al terminar cada empresa)</label>' +
-    '<button onclick="google.script.run.withSuccessHandler(function(){google.script.host.close()}).CP_dlgOpciones({motor:document.getElementById(\'m\').value,paralelo:+document.getElementById(\'p\').value,autoHora:+document.getElementById(\'h\').value,autoMeses:+document.getElementById(\'n\').value,sireVersiones:document.getElementById(\'sv\').checked,liquidacion:document.getElementById(\'lq\').checked,grupo:document.getElementById(\'gr\').checked})">Guardar</button>';
+    '<button onclick="google.script.run.withSuccessHandler(function(){google.script.host.close()}).CP_dlgOpciones({motor:document.getElementById(\'m\').value,paralelo:+document.getElementById(\'p\').value,autoHora:+document.getElementById(\'h\').value,autoMeses:+document.getElementById(\'n\').value,sireVersiones:document.getElementById(\'sv\').checked,noAnotados:document.getElementById(\'na\').checked,liquidacion:document.getElementById(\'lq\').checked,grupo:document.getElementById(\'gr\').checked})">Guardar</button>';
   CP_html_(html, '⚙️ Opciones', 520, 360);
 }
 function CP_dlgOpciones(o) {

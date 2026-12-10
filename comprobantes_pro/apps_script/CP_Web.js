@@ -123,6 +123,7 @@ var CP_TAREAS_ = [
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
   ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['fotos_sire', '🟡 Traer UNA VEZ a Kontaflux las fotos de la propuesta de compras que guardó la descarga SIRE antigua (para las «No anotadas»)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio']
 ];
 
@@ -145,6 +146,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
+  if (t === 'fotos_sire') return CP_tareaFotosSire_(d);
   if (t === 'cre_drive') {   // 🔒 prueba: lo que el robot guardó en Drive da lo mismo que lo de GitHub
     var an = parseInt(d.anio, 10) || new Date().getFullYear(), filas = [];
     CP_empresas_().forEach(function (e, i) {
@@ -315,5 +317,39 @@ function CP_opcRobot_(op) {
   var o = {}, c = CP_cfg_();
   Object.keys(op || {}).forEach(function (k) { o[k] = op[k]; });
   o.sire_versiones = c.sireVersiones !== false;
+  o.no_anotados = c.noAnotados !== false;
   return o;
+}
+
+/**
+ * 🟡 Se usa UNA sola vez: copia a «_sire» de cada mes (compras) las fotos de la propuesta que guardó la descarga SIRE antigua
+ * en el repositorio (sire/<RUC>/historico/<AAAAMM>/Propuesta_compra.zip), con el nombre «Propuesta compras AAAAMM (foto descarga
+ * antigua).zip». Desde ahí el robot de Kontaflux las junta con sus propias propuestas guardadas. Lo que ya está no se repite.
+ */
+function CP_tareaFotosSire_(d) {
+  var anio = String((d && d.anio) || new Date().getFullYear()).replace(/\D/g, '').slice(0, 4), out = [], total = 0;
+  var rama = 'claude/python-codes-izve18';
+  CP_empresas_(true).forEach(function (e, i) {
+    var n = 0, err = '';
+    try {
+      var emp = CP_carpetaEmpresa_(e.ruc), ia = emp.getFoldersByName(anio);
+      var cA = ia.hasNext() ? ia.next() : emp.createFolder(anio);
+      var ic = cA.getFoldersByName('Compras'), base = ic.hasNext() ? ic.next() : cA;
+      for (var m = 1; m <= 12; m++) {
+        var per = anio + ('0' + m).slice(-2);
+        var r = UrlFetchApp.fetch('https://raw.githubusercontent.com/Aquivan/Claude/' + rama + '/sire/' + e.ruc + '/historico/' + per + '/Propuesta_compra.zip', { muteHttpExceptions: true });
+        if (r.getResponseCode() !== 200) continue;
+        var nm = ('0' + m).slice(-2) + ' · ' + CP_.MESES[m], im = base.getFoldersByName(nm), cM = im.hasNext() ? im.next() : base.createFolder(nm);
+        var is = cM.getFoldersByName('_sire'), cS = is.hasNext() ? is.next() : cM.createFolder('_sire');
+        var nombre = 'Propuesta compras ' + per + ' (foto descarga antigua).zip';
+        if (cS.getFilesByName(nombre).hasNext()) continue;
+        cS.createFile(r.getBlob().setName(nombre).setContentType('application/zip'));
+        n++;
+      }
+    } catch (x) { err = String(x.message || x).slice(0, 100); }
+    total += n;
+    out.push({ empresa: i + 1, fotos_copiadas: n, error: err || undefined });
+  });
+  try { CP_log_('🟡 Tarea', 'fotos SIRE', anio + ': ' + total + ' foto(s) copiada(s)'); } catch (z) {}
+  return { ok: true, anio: anio, total: total, empresas: out };
 }

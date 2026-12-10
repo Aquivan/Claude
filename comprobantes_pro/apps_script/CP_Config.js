@@ -19,7 +19,7 @@ var CP_ = {
 };
 
 var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: true, validar: true, libros: ['compra', 'venta'],
-  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false, sireVersiones: true, liquidacion: true, grupo: true };
+  auto: false, autoHora: 7, autoMeses: 1, validarAuto: false, sireVersiones: true, noAnotados: true, liquidacion: true, grupo: true };
 
 /* ============================================================ menú */
 
