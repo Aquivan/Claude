@@ -37,13 +37,14 @@ var TG_SISTEMA_ = [
   '  facturas del SIRE, recibos por honorarios, retenciones y, si no queda claro, IA en internet (RUC validado). Dice dónde lo encontró y si es seguro o dudoso.',
   '  Si hay varias opciones, muéstralas numeradas con su fuente y pregunta cuál es; con la respuesta usa proponer_cambio (id_beneficiario).',
   '- retencion_3 {empresa, anio, lado:"compras"|"ventas"|"ambos", periodo:"AAAAMM", contraparte}: retención del IGV 3% según ⚡ Kontaflux: en compras, a qué proveedores la empresa (si es agente de retención) debe retener y cuánto; en ventas, qué clientes agentes le retienen. Trae totales por empresa.',
+  '- cruce_guias {empresa?, anio?}: resultado del 🔗 Cruce de facturas (⚡ Kontaflux) con guías de remisión, por empresa: facturas con guía (✅), a revisar (⚠️), facturas sin guía (❌), guías sin factura (🚚), y si está en curso. Úsala para "¿cómo va el cruce?", "facturas sin guía".',
   '- sire_liquidacion {empresa, anio}: la Liquidación IGV del año de la empresa (libro «🧮 Liquidación IGV» de ⚡ Kontaflux; si no lo hay, la hoja antigua "Liquidacion IGV <RUC> - <año>"): por mes ventas, compras, IGV,',
   '  saldo a favor, IGV por pagar, renta, etc. Úsala para "¿cuánto IGV pago?", "saldo a favor", "ventas del mes", "IR a cuenta".',
   '- leer_libro {libro:"notificaciones"|"retenciones"|"honorarios"|"detracciones"|"cobranzas"|"vouchers"|"sire" (liquidación IGV, con empresa y anio)|"compras"|"ventas" (libro de ⚡ Kontaflux, con empresa y anio)|<ID o enlace de una Google Sheet>,',
   '  hoja, buscar, max_filas}: lee cualquier pestaña de esas hojas. Sin "hoja" devuelve la lista de pestañas con sus columnas.',
   '- estado_descargas {proyecto}: últimas corridas de GitHub (descargas automáticas de SUNAT: SIRE, retenciones, honorarios, notificaciones, detracciones):',
   '  si terminaron bien, con error, cuándo, qué empresa falló.',
-  '- lanzar_descarga {proyecto:"sire"|"sire_rapido"|"retenciones"|"honorarios"|"notificaciones"|"detracciones"|"guias" (guías de remisión: sin desde = últimos 15 días), empresa:"todas" o RUC/nombre (sire_rapido acepta varias separadas por coma), desde:"AAAAMM", hasta:"AAAAMM", tipo:"compra"|"venta"|"ambos" (solo sire_rapido)}:',
+  '- lanzar_descarga {proyecto:"sire"|"sire_rapido"|"retenciones"|"honorarios"|"notificaciones"|"detracciones"|"guias" (guías de remisión: sin desde = últimos 15 días)|"declaraciones" (PDT 621, 601, 626; siempre todas las empresas; sin desde = los meses de siempre)|"cruce" (cruzar facturas con guías de todas las empresas; desde = el año AAAA), empresa:"todas" o RUC/nombre (sire_rapido acepta varias separadas por coma), desde:"AAAAMM", hasta:"AAAAMM", tipo:"compra"|"venta"|"ambos" (solo sire_rapido)}:',
   '  PROPONE pedir una descarga a SUNAT; el usuario la confirma con un botón (no se lanza sola). "sire" y "sire_rapido" van por ⚡ Kontaflux (lista del SIRE,',
   '  XML, datos y PDF de compras y ventas; una, varias o todas las empresas; un mes o un rango desde-hasta; ~1 min por empresa y mes). Si el usuario apagó',
   '  Kontaflux («kontaflux: no»), van por la descarga antigua. "sire_rapido" admite varias empresas y un rango:',
@@ -85,7 +86,7 @@ var TG_SISTEMA_ = [
 
 // Nombres parecidos que la IA a veces usa para las herramientas nuevas.
 var TG_ALIAS_ = { reporte: 'reporte_vouchers', excel_vouchers: 'reporte_vouchers', exportar_vouchers: 'reporte_vouchers', descargar_vouchers: 'reporte_vouchers', reporte_voucher: 'reporte_vouchers', emitir_retencion: 'proponer_retencion', emitir_cre: 'proponer_retencion', retencion_emitir: 'proponer_retencion', crear_retencion: 'proponer_retencion', buzon: 'notificaciones', notificacion: 'notificaciones', mensajes: 'notificaciones', retencion_sunat: 'retenciones_sunat', cre: 'retenciones_sunat',
-  honorario: 'honorarios', rhe: 'honorarios', recibos: 'honorarios', liquidacion: 'sire_liquidacion', retencion3: 'retencion_3', retencion_igv: 'retencion_3', retener: 'retencion_3', sire: 'sire_liquidacion', igv: 'sire_liquidacion',
+  honorario: 'honorarios', rhe: 'honorarios', recibos: 'honorarios', liquidacion: 'sire_liquidacion', retencion3: 'retencion_3', cruce: 'cruce_guias', cruce_guia: 'cruce_guias', retencion_igv: 'retencion_3', retener: 'retencion_3', sire: 'sire_liquidacion', igv: 'sire_liquidacion',
   libro: 'leer_libro', estado: 'estado_descargas', corridas: 'estado_descargas', descargar: 'lanzar_descarga', descarga: 'lanzar_descarga',
   cambio: 'tipo_cambio', tc: 'tipo_cambio', padron: 'padron_ruc', recordar: 'recordatorio', archivo_enviar: 'enviar_archivo', enviar: 'enviar_archivo', mandar_archivo: 'enviar_archivo',
   imagen_voucher: 'enviar_voucher', vencimiento: 'vencimientos', cronograma: 'vencimientos', obligaciones: 'vencimientos', presentado: 'marcar_presentado', marcar: 'marcar_presentado', foto_voucher: 'enviar_voucher', adjuntar_voucher: 'enviar_voucher', ver_voucher: 'enviar_voucher', mandar_voucher: 'enviar_voucher', voucher_imagen: 'enviar_voucher' };

@@ -76,6 +76,9 @@ function TG_pedirProyecto_(cfg, p, inputs) {
 function TG_proyectoDe_(txt) {
   var n = normHeader_(txt || '');
   if (TG_PROYECTOS_[n]) return n;
+  if (TG_PROYECTOS_.cruce && /cruce|cruzar/.test(n)) return 'cruce';   // 📑🔗 TG_Cruce.js
+  if (TG_PROYECTOS_.declaraciones && /declarac|pdt|0621|0601|0626|plame/.test(n)) return 'declaraciones';
+  if (/guia|remision|gre\b/.test(n)) return 'guias';
   if (/rapid|solo (el )?(reporte|registro)|sin (pdf|xml|factura)/.test(n)) return 'sire_rapido';
   if (/sire|compra|venta|registro/.test(n)) return 'sire';
   if (/reten|cre/.test(n)) return 'retenciones';
@@ -269,6 +272,11 @@ function TG_asistenteDescarga_(ctx, paso) {
       return [{ text: TG_PROYECTOS_[k].nombre, callback_data: 'dw:p:' + k }];
     }).concat([[{ text: '⚙️ Ver estado de las descargas', callback_data: 'c:estado' }]]));
   }
+  if (p[0] === 'p' && TG_PROYECTOS_[p[1]] && TG_PROYECTOS_[p[1]].soloTodas) {   // 📑🔗 siempre todas las empresas (TG_Cruce.js)
+    if (p[1] === 'cruce') { TG_llamar_('editMessageReplyMarkup', { chat_id: ctx.chatId, message_id: ctx.msgId, reply_markup: { inline_keyboard: [] } });
+      return TG_proponerDescarga_(ctx, { t: 'descarga', proyecto: 'cruce', empresa: 'todas', desde: String(new Date().getFullYear()), hasta: '' }); }
+    paso = 'e:' + p[1] + ':todas'; p = paso.split(':');
+  }
   if (p[0] === 'p') {
     var filas = [[{ text: '🏢 Todas las empresas', callback_data: 'dw:e:' + p[1] + ':todas' }]];
     var fila = [];
@@ -322,6 +330,8 @@ function TG_editarOEnviar_(ctx, html, teclado) {
 function TG_textoDescarga_(acc, cob) {
   var p = TG_PROYECTOS_[acc.proyecto];
   var emp = acc.empresa === 'todas' ? 'todas las empresas' : String(acc.empresa).split(',').map(function (r) { return (cob && cob.nombreEmpresa[r]) || r; }).join(', ');
+  if (acc.proyecto === 'cruce') return p.nombre + ' · todas las empresas · año ' + (String(acc.desde || '').slice(0, 4) || new Date().getFullYear());
+  if (acc.proyecto === 'declaraciones' && !acc.desde) return p.nombre + ' · todas las empresas · los meses de siempre (⚙️ Configuración de su hoja)';
   if (acc.proyecto === 'sire_rapido' || p.kontaflux) {
     var h = acc.hasta || TG_mes_(0), d = acc.desde || h;
     return p.nombre + ' · ' + emp + ' · ' + (d === h ? d : d + ' a ' + h) + ' · ' + ({ compra: 'solo compras', venta: 'solo ventas' }[acc.tipo] || 'compras y ventas');
@@ -354,6 +364,7 @@ function TG_confirmarDescarga_(ctx, acc, op) {
   } catch (e) {
     return TG_enviar_(ctx.chatId, '⚠️ No se pudo pedir la descarga: ' + TG_esc_(e.message));
   }
+  if (p.sinSeguir) return TG_enviar_(ctx.chatId, TGX_textoPedido_(acc, TG_esc_(TG_textoDescarga_(acc, cfg.cob))), [[{ text: '📊 Resultado del cruce', callback_data: 'dm:cruce' }]]);   // 🔗 TG_Cruce.js
   var msgD = TG_enviar_(ctx.chatId, '✅ <b>Descarga pedida</b>: ' + TG_esc_(TG_textoDescarga_(acc, cfg.cob)) + '\n⏳ Este mensaje muestra el avance (se actualiza cada minuto). Mientras tanto puede seguir preguntándome.',
     [[{ text: '⚙️ Ver estado', callback_data: 'c:estado' }]]);
   var extra = acc.proyecto === 'sire_rapido' && !p.kontaflux ? { tipo: 'sire_rapido', titulo: TGS_titulo_(inputs) } : {};

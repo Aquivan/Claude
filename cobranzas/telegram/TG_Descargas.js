@@ -73,10 +73,14 @@ function TGDM_menu_(ctx) {
     [b(P.sire.nombre.replace(/\s*\(.*\)/, ' completo'), 'dw:p:sire', 'primary'), b(P.sire_rapido.nombre.replace(/\s*\(.*\)/, '').replace('solo reporte', 'rápido'), 'dw:p:sire_rapido', 'primary')],
     [b(P.retenciones.nombre.replace(/\s*\(.*\)/, ''), 'dw:p:retenciones'), b(P.honorarios.nombre.replace('Recibos por honorarios', 'Honorarios'), 'dw:p:honorarios')],
     [b(P.detracciones.nombre, 'dw:p:detracciones'), b(P.notificaciones.nombre.replace(' SUNAT', ''), 'dw:p:notificaciones')],
-    [b(P.guias.nombre.replace(' SUNAT', ''), 'dw:p:guias'), b('🔎 Un comprobante en SUNAT', 'dm:comp')],
+    [b(P.guias.nombre.replace(' SUNAT', ''), 'dw:p:guias'), b('🔎 Un comprobante en SUNAT', 'dm:comp')]
+  ];
+  if (P.declaraciones && P.cruce) filas.push([b('📑 Declaraciones', 'dw:p:declaraciones'), b('🔗 Cruce facturas-guías', 'dw:p:cruce')],   // 📑🔗 TG_Cruce.js
+    [b('📊 Resultado del cruce', 'dm:cruce')]);
+  filas = filas.concat([
     [b('⏳ En curso' + (curso ? ' (' + curso + ')' : ''), 'dm:curso'), b('🔁 Reintentar fallidas' + (fall ? ' (' + fall + ')' : ''), 'dm:fall', fall ? 'danger' : '')],
     [b('🕘 Últimas 10', 'dm:ult'), b('⚙️ Estado por empresa', 'c:estado')]
-  ];
+  ]);
   var txt = '⬇ <b>Descargas de SUNAT</b>\nElija qué bajar. ' + (curso ? '⏳ ' + curso + ' en curso. ' : '') + (fall ? '❌ ' + fall + ' fallida(s) en las últimas 48 h.' : '') +
     '\n<i>También puede escribirlo: «SIRE de EMPRESA B de agosto 2026» o «retenciones de Empresa E de enero a junio».</i>';
   return TG_editarOEnviar_(ctx, txt, filas);
@@ -217,6 +221,7 @@ function TGDM_boton_(ctx, d) {
   var p = String(d || '').split(':'), cfg;
   if (p[0] === 'no') return;
   if (p[0] === 'menu') return TGDM_menu_(ctx);
+  if (p[0] === 'cruce') return TGX_cruceTg_(ctx);   // 📊 resultado del cruce facturas-guías (TG_Cruce.js)
   if (p[0] === 'curso' || p[0] === 'fall' || p[0] === 'ult') return TGDM_lista_(ctx, p[0]);
   if (p[0] === 'c' || p[0] === 'r') return TGDM_calendario_(ctx, p[1], p[2], p[3], p[0]);
   if (p[0] === 'r2') return TGDM_calendario_(ctx, p[1], p[2], p[4], 'r2', p[3]);
@@ -253,27 +258,39 @@ function TGDM_boton_(ctx, d) {
 var TGDM_WA_OPC_ = [
   ['sire', '⚡ SIRE por Kontaflux (compras, ventas, XML y PDF)'], ['sire_rapido', '⚡ SIRE por Kontaflux · varios meses o empresas'],
   ['retenciones', '🧾 Retenciones (CRE)'], ['honorarios', '🧑‍💼 Recibos por honorarios'], ['detracciones', '🏦 Detracciones'],
-  ['notificaciones', '📬 Buzón SUNAT'], ['guias', '🚚 Guías de remisión'], ['curso', '⏳ En curso'], ['fall', '🔁 Reintentar fallidas'], ['ult', '🕘 Últimas 10']
+  ['notificaciones', '📬 Buzón SUNAT'], ['guias', '🚚 Guías de remisión'], ['declaraciones', '📑 Declaraciones (PDT 621, 601, 626) · todas las empresas'],
+  ['cruce', '🔗 Cruzar facturas con guías · todas las empresas'], ['cruce_ver', '📊 Resultado del cruce facturas-guías'],
+  ['curso', '⏳ En curso'], ['fall', '🔁 Reintentar fallidas'], ['ult', '🕘 Últimas 10']
 ];
+/** Opciones del menú de WhatsApp que están encendidas (📑🔗 se pueden apagar: TG_Cruce.js). */
+function TGDM_waOpc_() {
+  return TGDM_WA_OPC_.filter(function (o) { return !/^(declaraciones|cruce|cruce_ver)$/.test(o[0]) || TGX_activo_(); });
+}
 
 /** «descargar» / «descargas» por WhatsApp → menú con números; «3» → pide empresa y periodo; luego lo arma la IA (lanzar_descarga). */
 function TGDM_wa_(ss, texto, clave) {
   var t = String(texto || '').trim(), ses = TG_sesion_(clave), r = function (x) { return { ok: true, respuesta: x, tablas: [], sugerencias: [], archivos: [], avisos: [] }; };
-  var oo = TGDM_onOff_(t) || TGSD_onOff_(t) || TG_kfOnOff_(t);   // ⚡ «sire directo: sí/no» también por WhatsApp
+  var oo = TGDM_onOff_(t) || TGSD_onOff_(t) || TG_kfOnOff_(t) || TGX_onOff_(t);   // ⚡ «sire directo: sí/no» también por WhatsApp
   if (oo) return r(oo);
   if (!TGDM_activo_()) return null;
   if (/^\/?(descargar|descargas|men[uú] de descargas)$/i.test(t)) {
     ses.esperando = { tipo: 'dm_wa' }; TG_guardarSesion_(clave, ses);
-    return r('⬇ *Descargas de SUNAT* — responda con el número:\n' + TGDM_WA_OPC_.map(function (o, i) { return (i + 1) + '. ' + o[1]; }).join('\n') +
+    return r('⬇ *Descargas de SUNAT* — responda con el número:\n' + TGDM_waOpc_().map(function (o, i) { return (i + 1) + '. ' + o[1]; }).join('\n') +
       '\n\nTambién puede escribirlo directo: «SIRE de EMPRESA B de agosto 2026».');
   }
   if (!ses.esperando || ses.esperando.tipo !== 'dm_wa') return null;
-  var m = t.match(/^([1-9])$/);
+  var m = t.match(/^(\d{1,2})$/);   // hay más de 9 opciones
   ses.esperando = null; TG_guardarSesion_(clave, ses);
   if (!m) return null;   // escribió otra cosa: sigue normal
-  var o = TGDM_WA_OPC_[Number(m[1]) - 1];
+  var o = TGDM_waOpc_()[Number(m[1]) - 1];
   if (!o) return null;
   var cfg = TG_cfg_(ss);
+  if (o[0] === 'cruce_ver') { try { return r(TGX_cruceWa_()); } catch (eX) { return r('⚠️ ' + eX.message); } }
+  if (o[0] === 'cruce') return { reescribir: 'Lanza el cruce de facturas y guías de todas las empresas de este año' };
+  if (o[0] === 'declaraciones') {
+    ses.esperando = { tipo: 'dm_wa_per', proy: o[0] }; TG_guardarSesion_(clave, ses);
+    return r(o[1] + '\n¿Qué periodo? Por ejemplo: «noviembre 2026» o «de enero a junio 2026» (todas las empresas). Escriba «normal» para los meses de siempre.');
+  }
   if (o[0] === 'curso' || o[0] === 'fall' || o[0] === 'ult') {
     var runs = []; try { CacheService.getScriptCache().remove('tgdm_runs'); runs = TGDM_corridas_(cfg); } catch (e) { return r('⚠️ ' + e.message); }
     var wfs = TGDM_wfs_(), sel = o[0] === 'curso' ? runs.filter(function (x) { return x.st !== 'completed'; }) : o[0] === 'fall' ? TGDM_fallidas_(runs) : runs.slice(0, 10);

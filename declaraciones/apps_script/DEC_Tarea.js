@@ -10,7 +10,7 @@
 var DEC_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
-  ['descargar', '⬇ Pedir a SUNAT las declaraciones (todas las empresas)', '¿Qué periodo? (aaaamm; vacío = los meses de Configuración)', 'anio']
+  ['descargar', '⬇ Pedir a SUNAT las declaraciones (todas las empresas)', '¿Qué periodo? (aaaamm o aaaamm-aaaamm; vacío = los meses de Configuración)', 'anio']
 ];
 
 function DEC_tareaSha_(s) {
@@ -30,9 +30,13 @@ function DEC_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'declaraciones', v: 2,
     puerta: (typeof DEC_TAREA_SHA_ !== 'undefined' && DEC_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'descargar') {
-    var cfg = DEC_cfg_(), per = String(d.anio || '').replace(/\D/g, '');
-    if (per && !/^20\d{2}(0[1-9]|1[0-2])$/.test(per)) return { ok: false, error: 'periodo no válido (use aaaamm)' };
-    var r = DEC_pedir_(cfg, { empresa: 'todas', desde: per || DEC_mesAtras_(cfg.meses), hasta: per || DEC_mesAtras_(1) });
+    // un mes (aaaamm) o un rango (aaaamm-aaaamm, lo usa el bot de Telegram/WhatsApp); vacío = los meses de Configuración
+    var cfg = DEC_cfg_(), ps = String(d.anio || '').split(/[-–a]+/).map(function (x) { return x.replace(/\D/g, ''); }).filter(String);
+    var okP = function (x) { return /^20\d{2}(0[1-9]|1[0-2])$/.test(x); };
+    if (ps.length > 2 || !ps.every(okP)) return { ok: false, error: 'periodo no válido (use aaaamm o aaaamm-aaaamm)' };
+    var de = ps[0] || '', ha = ps[1] || de;
+    if (ha < de) { var x0 = de; de = ha; ha = x0; }
+    var r = DEC_pedir_(cfg, { empresa: 'todas', desde: de || DEC_mesAtras_(cfg.meses), hasta: ha || DEC_mesAtras_(1) });
     return { ok: true, res: 'Pedido enviado a GitHub: ' + r.desde + ' a ' + r.hasta + ', todas las empresas' };
   }
   return { ok: false, error: 'tarea desconocida: ' + t };

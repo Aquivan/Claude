@@ -76,6 +76,10 @@ var TGH_ = {
   },
 
   // 🧾 Retención 3% de ⚡ Kontaflux: comprobantes donde la empresa debe retener (compras) o donde su cliente le retiene (ventas)
+  cruce_guias: function (c, a) {   // 🔗 resultado del cruce facturas-guías (TG_Cruce.js)
+    return TGX_cruce_(c, a);
+  },
+
   retencion_3: function (c, a) {
     var anio = parseInt(a.anio || a.año, 10) || new Date().getFullYear();
     var rucs = a.empresa ? [ANA_empresa_(c, a.empresa)] : c.cfg.grupo, lado = String(a.lado || 'ambos').toLowerCase();
@@ -126,7 +130,7 @@ var TGH_ = {
     var p = TG_proyectoDe_(a.proyecto);
     if (!p) throw new Error('proyecto desconocido "' + a.proyecto + '"; los que hay: ' + Object.keys(TG_PROYECTOS_).join(', '));
     var emp = String(a.empresa || 'todas').trim();
-    var ruc = /^tod/i.test(emp) ? 'todas' : ANA_empresa_(c, emp);
+    var ruc = /^tod/i.test(emp) || TG_PROYECTOS_[p].soloTodas ? 'todas' : ANA_empresa_(c, emp);   // 📑🔗 declaraciones y cruce: siempre todas
     if (p === 'sire_rapido' && ruc !== 'todas') {   // ⚡ puede ser una o varias empresas
       var rs = [];
       emp.split(/\s*(?:,|;|\by\b)\s*/).filter(String).forEach(function (x) {

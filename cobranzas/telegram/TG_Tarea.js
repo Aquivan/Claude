@@ -13,7 +13,9 @@ var TG_TAREAS_ = [
   ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
   ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)'],
   ['retencion_3', '🧾 Probar la consulta de retención 3% del bot (solo cuenta)'],
-  ['guias_tg', '🚚 Probar el botón «Guías de remisión» del bot: pide el mes actual de todas las empresas']
+  ['guias_tg', '🚚 Probar el botón «Guías de remisión» del bot: pide el mes actual de todas las empresas'],
+  ['menu_tg', '⬇ Ver qué opciones tiene hoy el menú de descargas (Telegram y WhatsApp) y a qué robot va cada una (solo mira)'],
+  ['cruce_tg', '🔗 Probar «📊 Resultado del cruce» del bot: lee la hoja del Cruce (solo cuenta, sin nombres)']
 ];
 
 function TG_tareaSha_(s) {
@@ -37,6 +39,12 @@ function TG_tareaCorrer_(d) {
   if (t === 'retencion_3') return TG_tareaRet3_(d);
   if (t === 'guias_tg') { var p = TG_PROYECTOS_.guias, inp = p.inputs({ empresa: 'todas', desde: TG_mes_(0) }); TG_pedirProyecto_(TG_cfg_(TG_ss_()), p, inp);
     return { ok: true, pedido: p.wf, modo: inp.modo, desde: inp.desde, hasta: inp.hasta, texto: TG_textoDescarga_({ proyecto: 'guias', empresa: 'todas', desde: TG_mes_(0) }) }; }
+  if (t === 'menu_tg') return { ok: true, kontaflux: TG_kfActivo_(), declaraciones_y_cruce: TGX_activo_(),
+    telegram: Object.keys(TG_PROYECTOS_).map(function (k) { var p = TG_PROYECTOS_[k]; return k + ' → ' + (p.wfPedir ? p.wfPedir + ' → ' : '') + p.wf; }),
+    whatsapp: TGDM_waOpc_().map(function (o, i) { return (i + 1) + '. ' + o[0]; }),
+    prueba_textos: ['declaraciones', 'cruce'].filter(function (k) { return TG_PROYECTOS_[k]; }).map(function (k) { return TG_textoDescarga_({ proyecto: k, empresa: 'todas', desde: '' }); }) };
+  if (t === 'cruce_tg') { var rc = TGX_cruce_(null, { anio: new Date().getFullYear() });
+    return { ok: true, empresas: rc.filas.length, filas: rc.filas.map(function (f, i) { return 'Empresa ' + (i + 1) + ': ✅ ' + f[4] + ' · ⚠️ ' + f[6] + ' · ❌ ' + f[7] + ' · 🚚 ' + f[9] + (/^⏳/.test(f[11]) ? ' · ⏳ en curso' : ''); }) }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
 

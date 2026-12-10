@@ -272,6 +272,7 @@ function TGW_boton_(k, op, numero) {
   try { var sd = TGSD_wa_(TG_ss_(), acc, numero); if (sd) return { ok: true, respuesta: sd }; } catch (eSD) { console.warn('SIRE directo WA: ' + eSD.message); }   // ⚡ sin GitHub (TG_SireDirecto.js)
   try { TG_pedirProyecto_(cfg, p, inputs); }
   catch (e) { return { ok: false, error: 'No se pudo pedir la descarga: ' + e.message }; }
+  if (p.sinSeguir) return { ok: true, respuesta: '✅ *Cruce en cola*: ' + TG_textoDescarga_(acc, cfg.cob) + '\nLa hoja del Cruce lo hace sola por turnos. Para ver cómo va escriba «¿cómo va el cruce?» o «descargas» → 📊 Resultado del cruce.' };   // 🔗 TG_Cruce.js
   if (p.kontaflux && String(numero || '').replace(/\D/g, '')) {   // ⚡ Kontaflux: aviso al terminar
     TG_seguir_('wa' + String(numero || '').replace(/\D/g, ''), p.wf, null, TG_textoDescarga_(acc, cfg.cob), { dm: { p: acc.proyecto, e: acc.empresa, d: acc.desde || '', h: acc.hasta || '' } });
     return { ok: true, seguir: true, respuesta: '✅ *Pedido a ⚡ Kontaflux*: ' + TG_textoDescarga_(acc, cfg.cob) +
