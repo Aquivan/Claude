@@ -14,6 +14,10 @@ inputs:
     description: "secrets.SUNAT_CLAVES"
     required: false
     default: ""
+  js:
+    description: "Opcional: ruta de un archivo .js de Apps Script donde dejar la lista (var EMPRESAS_PRIVADAS_)"
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -21,4 +25,5 @@ runs:
       env:
         LL1: ${{ inputs.llave1 }}
         LL2: ${{ inputs.llave2 }}
+        JS_DESTINO: ${{ inputs.js }}
       run: python3 "$GITHUB_ACTION_PATH/abrir.py"

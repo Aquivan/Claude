@@ -49,8 +49,22 @@ def abrir(pem):
         return None
 
 
+def escribir_js():
+    """Con JS_DESTINO: deja la lista también como archivo de Apps Script (se instala en la hoja, que es privada)."""
+    ruta = os.environ.get("JS_DESTINO", "").strip()
+    if not ruta:
+        return
+    lista = json.load(open(DESTINO, encoding="utf-8"))
+    ruta = ruta if os.path.isabs(ruta) else os.path.join(RAIZ, ruta)
+    with open(ruta, "w", encoding="utf-8") as f:
+        f.write("// Generado al instalar (lista de empresas del grupo). NO se guarda en el repositorio.\n"
+                "var EMPRESAS_PRIVADAS_ = " + json.dumps(lista, ensure_ascii=False) + ";\n")
+    print("Lista de empresas lista para la hoja.")
+
+
 if os.path.exists(DESTINO):
     print("Lista de empresas: ya está en claro en esta máquina.")
+    escribir_js()
     sys.exit(0)
 if not os.path.exists(os.path.join(RAIZ, "empresas.cifrado")):
     print("::error::Falta empresas.cifrado en el repositorio.")
@@ -69,5 +83,6 @@ if not datos:
 open(DESTINO, "wb").write(datos)
 n = len(json.loads(datos).get("empresas", []))
 print(f"Lista de empresas abierta con la clave {cual}: {n} empresa(s).")
+escribir_js()
 if cual == 2 and os.environ.get("LL1"):
     print("::warning::La clave 1 ya no abre la lista: corra «🔐 Cifrar lista de empresas» → llaves para renovarla.")
