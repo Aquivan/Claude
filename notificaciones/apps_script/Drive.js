@@ -63,7 +63,12 @@ function NOT_ordenarPdf_() {
   if (!cfg.copiarPdf) return { nuevos: 0, pendientes: 0, apagado: true };
   var mapa = NOT_mapaArchivos_();
   var pendientes = NOT_archivosEnHoja_().filter(function (p) { return !mapa[p.ruta]; });
-  if (!pendientes.length) { NOT_borrarContinuacion_(); return { nuevos: 0, pendientes: 0 }; }
+  if (!pendientes.length) {
+    NOT_borrarContinuacion_();
+    // Los PDF que llegan directo del robot entran al mapa después de armada la pestaña: aquí se ponen sus enlaces.
+    try { var hn = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(NOT_HOJA.NOTIF); if (hn) NOT_ponerEnlacesPdf_(hn); } catch (e) { console.warn('Enlaces PDF: ' + e.message); }
+    return { nuevos: 0, pendientes: 0 };
+  }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var padres = DriveApp.getFileById(ss.getId()).getParents();
   var raiz = NOT_subcarpeta_(padres.hasNext() ? padres.next() : DriveApp.getRootFolder(), cfg.carpetaPdf || 'PDF Notificaciones');
