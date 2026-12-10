@@ -145,6 +145,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
+  if (t === 'duplicados') return CP_tareaDuplicados_(d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
   if (t === 'fotos_sire') return CP_tareaFotosSire_(d);
   if (t === 'cre_drive') {   // 🔒 prueba: lo que el robot guardó en Drive da lo mismo que lo de GitHub
@@ -352,4 +353,27 @@ function CP_tareaFotosSire_(d) {
   });
   try { CP_log_('🟡 Tarea', 'fotos SIRE', anio + ': ' + total + ' foto(s) copiada(s)'); } catch (z) {}
   return { ok: true, anio: anio, total: total, empresas: out };
+}
+
+/** 🔎 Tarea «duplicados» (solo lee): config. del automático y comprobantes repetidos en los libros del año. */
+function CP_tareaDuplicados_(d) {
+  var an = parseInt(d && d.anio, 10) || new Date().getFullYear(), c = CP_cfg_(), out = [];
+  var trig = ScriptApp.getProjectTriggers().filter(function (x) { return x.getHandlerFunction() === 'CP_diario'; }).length;
+  CP_empresas_(true).forEach(function (e, i) {
+    ['compra', 'venta'].forEach(function (lib) {
+      var libro = CP_libro_(e.ruc, an, false, lib), h = libro ? libro.getSheetByName('🧾 Comprobantes') : null;
+      if (!h) return;
+      var filas = CP_leer_(h, CP_COLS_.length), cnt = {}, acept = {}, rep = 0, noAnoAcept = 0, noAno = 0, ejemplos = [];
+      filas.forEach(function (f) {
+        var k = String(f[CP_C_['Clave']]), est = String(f[CP_C_['📋 Registro SIRE']]);
+        cnt[k] = (cnt[k] || 0) + 1;
+        if (/No anotado/.test(est)) noAno++; else acept[k] = 1;
+      });
+      Object.keys(cnt).forEach(function (k) { if (cnt[k] > 1) { rep += cnt[k] - 1; if (ejemplos.length < 3) ejemplos.push(k.replace(/\d{11}/g, '#RUC') + ' ×' + cnt[k]); } });
+      filas.forEach(function (f) { var k = String(f[CP_C_['Clave']]); if (/No anotado/.test(String(f[CP_C_['📋 Registro SIRE']])) && acept[k]) noAnoAcept++; });
+      out.push('Empresa ' + (i + 1) + ' ' + lib + 's: ' + filas.length + ' filas · repetidas ' + rep + (ejemplos.length ? ' (' + ejemplos.join(', ') + ')' : '') +
+        ' · no anotadas ' + noAno + ' (de ellas ya aceptadas en otra fila: ' + noAnoAcept + ')');
+    });
+  });
+  return { ok: true, anio: an, automatico: { encendido: c.auto, hora: c.autoHora, mesesAtras: c.autoMeses, motor: c.motor, disparadores: trig }, libros: out };
 }
