@@ -130,6 +130,16 @@ function TG_tareaFuentesKf_() {
       Object.keys(ma).forEach(function (c) { if (!mk[c]) { soloAnt++; var tp = normTipo_(ma[c].tipo) + (ma[c].receptorRuc === ruc ? ' compra' : ' venta'); porTipoSoloAnt[tp] = (porTipoSoloAnt[tp] || 0) + 1;
         var fm = ma[c].fecha instanceof Date ? Utilities.formatDate(ma[c].fecha, 'America/Lima', 'yyyy-MM') : String(ma[c].fecha || '').slice(0, 7); porMesSoloAnt[fm] = (porMesSoloAnt[fm] || 0) + 1; var es = String(ma[c].estadoSire || '(vacío)').slice(0, 14); porEstSoloAnt[es] = (porEstSoloAnt[es] || 0) + 1; } });
       fila.solo_antigua_por_estado = porEstSoloAnt;
+      // ¿Por qué faltan? Para cada una (máx. 10), si Kontaflux tiene el mismo número con otra clave (sin datos: solo la forma).
+      var forma = function (x) { return String(x || '').replace(/\d/g, '9').replace(/[A-Za-z]/g, 'A'); };
+      var porNum = {};
+      dk.forEach(function (d) { var n = String(d.serie || '').toUpperCase() + '-' + (+d.numero || d.numero); (porNum[n] = porNum[n] || []).push(d); });
+      fila.solo_antigua_detalle = Object.keys(ma).filter(function (c) { return !mk[c]; }).slice(0, 10).map(function (c) {
+        var a = ma[c], n = String(a.serie || '').toUpperCase() + '-' + (+a.numero || a.numero), p = porNum[n] || [];
+        return { serie: forma(a.serie), tipo: a.tipo, emisor_largo: String(a.emisorRuc || '').length, en_kf_mismo_numero: p.length,
+          kf_tipo: p.map(function (d) { return d.tipo; }).join(','), kf_mismo_emisor: p.some(function (d) { return String(d.emisorRuc) === String(a.emisorRuc); }),
+          kf_mes: p.map(function (d) { return d.fecha instanceof Date ? Utilities.formatDate(d.fecha, 'America/Lima', 'yyyy-MM') : String(d.fecha || '').slice(0, 7); }).join(',') };
+      });
       fila.solo_antigua_por_mes = porMesSoloAnt;
       var juntos = leerDocumentosSire_(cfg, g.kf.concat(g.ant.map(function (l) { return { ruc: l.ruc, anio: l.anio, id: l.id, complemento: g.kf.length > 0 }; })));
       fila.juntos_unicos = Object.keys(mapa(juntos)).length;
