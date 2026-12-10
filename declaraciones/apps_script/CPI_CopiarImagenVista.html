@@ -28,6 +28,14 @@
   table.t tr.tot td { font-weight: bold; background: #f1f3f4; border-top: 2px solid #5f6368; white-space: nowrap; }
   #pie { padding: 4px 10px 12px; color: #5f6368; font-size: 12px; }
   #pie a { color: #5f6368; }
+  #notas { padding: 0 10px; background: #fff; }
+  #notas textarea { width: 100%; min-height: 44px; margin: 6px 0; padding: 5px 7px; font: inherit; border: 1px solid #dadce0; border-radius: 4px; resize: vertical; }
+  .nota { width: 0; min-width: 100%; white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.4; padding: 6px 2px; }
+  table.t td.obs { min-width: 170px; max-width: 320px; white-space: pre-wrap; word-wrap: break-word; background: #fffde7; outline: none; }
+  table.t td.obs:focus { box-shadow: inset 0 0 0 2px #1a73e8; }
+  table.t td.obs:empty:before { content: 'escriba aquí…'; color: #b0b0b0; }
+  .captura table.t td.obs { box-shadow: none; background: #ffffff; }
+  .captura table.t td.obs:empty:before { content: none; }
   #capa { position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 9; overflow: auto; padding: 12px; text-align: center; display: none; }
   #capa div { color: #fff; margin-bottom: 8px; }
   #capa a { color: #90caf9; }
@@ -44,21 +52,35 @@
   <label><input type="checkbox" id="oCortar" onchange="pintar()"> ✂ Ancho igual a la hoja</label>
   <label><input type="checkbox" id="oTit" onchange="pintar()"> Título:</label>
   <input id="titulo" oninput="if($('oTit').checked)pintar()">
+  <label><input type="checkbox" id="oNotaA" onchange="notas()"> 📝 Nota arriba</label>
+  <label><input type="checkbox" id="oNotaB" onchange="notas()"> 📝 Nota abajo</label>
+  <label><input type="checkbox" id="oObs" onchange="pintar()"> 💬 Observación por fila</label>
 </div>
 <div id="cols"></div>
+<div id="notas">
+  <textarea id="notaA" style="display:none" placeholder="Nota que va ARRIBA de la imagen (por ejemplo: Pagos pendientes al 10/12, revisar antes del viernes)" oninput="pintar()"></textarea>
+  <textarea id="notaB" style="display:none" placeholder="Nota que va ABAJO de la imagen (por ejemplo: Enviar constancias a contabilidad)" oninput="pintar()"></textarea>
+</div>
 <div id="msg">⏳ Leyendo la selección…</div>
 <div id="zona"><div id="lienzo"></div></div>
-<div id="pie">Tip: seleccione otras filas en la hoja (también sueltas, con Ctrl) y pulse 🔄. Toque una columna arriba para quitarla o volver a ponerla.
+<div id="pie">Tip: seleccione otras filas en la hoja (también sueltas, con Ctrl) y pulse 🔄. Toque una columna arriba para quitarla o volver a ponerla. Con 💬 Observación por fila, escriba en la columna amarilla de la vista previa (no cambia la hoja).
   La imagen se arma en este navegador; nada sale de la hoja. · <a href="#" onclick="apagar();return false">🔕 Apagar esta opción</a></div>
 <div id="capa"><div>Clic derecho sobre la imagen → «Copiar imagen» (o <a id="capaBajar" download="captura.png" href="#">descárguela</a>)
   <button onclick="$('capa').style.display='none'" style="margin-left:8px">Cerrar</button></div><img id="capaImg"></div>
 
 <script>
-var D = null, QUITADAS = {};
+var D = null, QUITADAS = {}, OBS = {};   // OBS: observación escrita por fila de la hoja (se guarda al tomar otra selección)
 function $(id) { return document.getElementById(id); }
 function aviso(t, tipo) { var m = $('msg'); m.textContent = t; m.className = tipo || ''; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+function notas() {
+  $('notaA').style.display = $('oNotaA').checked ? 'block' : 'none';
+  $('notaB').style.display = $('oNotaB').checked ? 'block' : 'none';
+  if ($('oNotaA').checked && !$('notaA').value) $('notaA').focus(); else if ($('oNotaB').checked && !$('notaB').value) $('notaB').focus();
+  pintar();
+}
+function nota(id) { var t = $(id).value.trim(); return t ? '<div class="nota">' + esc(t) + '</div>' : ''; }
 function cargar() {
   aviso('⏳ Leyendo la selección…');
   google.script.run.withSuccessHandler(function (d) {
@@ -102,24 +124,29 @@ function estilo(c, enc, ancho, cortar) {
 
 function pintar() {
   if (!D) return;
-  var cortar = $('oCortar').checked, conEnc = $('oEnc').checked && D.encabezado, conTot = $('oTot').checked;
+  var cortar = $('oCortar').checked, conEnc = $('oEnc').checked && D.encabezado, conTot = $('oTot').checked, conObs = $('oObs').checked;
+  var encSel = D.filas.filter(function (r) { return r.enc; }), encNom = D.encabezado || (encSel.length ? encSel[encSel.length - 1].c : null);
   var idx = []; D.columnas.forEach(function (c, i) { if (!QUITADAS[i]) idx.push(i); });
   // fichas de columnas (nombre del encabezado o letra)
-  var nom = function (i) { var e = D.encabezado && D.encabezado[i] && D.encabezado[i].v; return (D.columnas[i].letra + (e ? ' · ' + e : '')).slice(0, 40); };
+  var nom = function (i) { var e = encNom && encNom[i] && encNom[i].v; return (D.columnas[i].letra + (e ? ' · ' + e : '')).slice(0, 40); };
   $('cols').innerHTML = '<span style="color:#5f6368">Columnas:</span> ' + D.columnas.map(function (c, i) {
     return '<span class="chip' + (QUITADAS[i] ? ' no' : '') + '" onclick="alternar(' + i + ')">' + esc(nom(i)) + '</span>';
   }).join('');
   if (!idx.length) { $('lienzo').innerHTML = '<i>Sin columnas: toque una arriba.</i>'; return; }
 
-  var h = '';
+  var h = $('oNotaA').checked ? nota('notaA') : '';
   if ($('oTit').checked && $('titulo').value.trim()) h += '<h3>' + esc($('titulo').value.trim()) + '</h3>';
   h += '<table class="t' + (cortar ? ' cortar' : '') + '">';
-  var fila = function (cs, enc) {
-    return '<tr>' + idx.map(function (i) { var c = cs[i]; return '<td' + (enc || cortar ? '' : ' class="nw"') + ' style="' + estilo(c, enc, D.columnas[i].ancho, cortar) + '">' + esc(c.v) + '</td>'; }).join('') + '</tr>';
+  var ultEnc = encNom ? encNom[idx[idx.length - 1]] : null;
+  var fila = function (cs, enc, f) {
+    var x = '<tr>' + idx.map(function (i) { var c = cs[i]; return '<td' + (enc || cortar ? '' : ' class="nw"') + ' style="' + estilo(c, enc, D.columnas[i].ancho, cortar) + '">' + esc(c.v) + '</td>'; }).join('');
+    if (conObs) x += enc ? '<td style="' + (ultEnc ? estilo(ultEnc, true, 170, false) : 'font-weight:bold') + ';text-align:left">Observación</td>'
+      : '<td class="obs" contenteditable="true" data-f="' + f + '" oninput="OBS[this.getAttribute(\'data-f\')]=this.innerText">' + esc(OBS[f] || '') + '</td>';
+    return x + '</tr>';
   };
   if (conEnc) h += fila(D.encabezado, true);
   var datos = D.filas.filter(function (r) { return !r.enc; });
-  D.filas.forEach(function (r) { h += fila(r.c, r.enc); });
+  D.filas.forEach(function (r) { if (r.enc && !$('oEnc').checked) return; h += fila(r.c, r.enc, r.fila); });
 
   if (conTot && datos.length) {
     var tot = {}, hay = false;
@@ -134,10 +161,12 @@ function pintar() {
         var t = tot[i] != null ? tot[i] : '';
         if (tot[i] == null && !puesto) { t = 'TOTAL (' + datos.length + ' fila' + (datos.length > 1 ? 's' : '') + ')'; puesto = true; }
         return '<td style="text-align:' + (tot[i] != null ? 'right' : 'left') + '">' + esc(t) + '</td>';
-      }).join('') + '</tr>';
+      }).join('') + (conObs ? '<td></td>' : '') + '</tr>';
     }
   }
-  $('lienzo').innerHTML = h + '</table>';
+  h += '</table>';
+  if ($('oNotaB').checked) h += nota('notaB');
+  $('lienzo').innerHTML = h;
   $('bCopiar').disabled = $('bBajar').disabled = false;
 }
 function alternar(i) { QUITADAS[i] = !QUITADAS[i]; pintar(); }
@@ -149,7 +178,9 @@ function cargarJS(url, nombre) {
 }
 function lienzo() {
   return cargarJS('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas').then(function () {
-    return window.html2canvas($('lienzo'), { scale: 2, backgroundColor: '#ffffff' });
+    document.body.classList.add('captura');   // sin «escriba aquí…» ni recuadros en la imagen
+    var fin = function () { document.body.classList.remove('captura'); };
+    return window.html2canvas($('lienzo'), { scale: 2, backgroundColor: '#ffffff' }).then(function (cv) { fin(); return cv; }, function (e) { fin(); throw e; });
   });
 }
 function blob() { return lienzo().then(function (cv) { return new Promise(function (ok) { cv.toBlob(ok, 'image/png'); }); }); }
