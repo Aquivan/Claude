@@ -410,8 +410,14 @@ function TG_avisoErrores_(c, V, cfg) {
     var malas = TG_nuevos_(V, 'err' + k, runs, function (r) { return r.id + '#' + (r.run_attempt || 1); })
       .filter(function (r) { return r.conclusion === 'failure' || r.conclusion === 'timed_out'; });
     malas.slice(0, 2).forEach(function (r) {
-      var f = TG_ghJobsFallidos_(cfg, r.id);
-      res.push({ html: '❌ <b>Falló la descarga de ' + p.nombre + '</b> · ' + TG_cuando_(r.created_at) + (f.length ? '\nEmpresas: ' + TG_esc_(f.map(function (x) { return TG_nombreEmpresa_(cfg, x); }).join(', ')) : '') +
+      // Actualización del PROGRAMA de la hoja (al publicar cambios), no una descarga: si una vez posterior ya salió
+      // bien, no hay nada que avisar; si no, se avisa con su nombre correcto.
+      var esPrograma = r.event === 'push';
+      if (esPrograma && runs.some(function (o) { return o.conclusion === 'success' && new Date(o.created_at) > new Date(r.created_at); })) return;
+      var f = TG_ghJobsFallidos_(cfg, r.id).filter(function (x) { return /^\d{11}$/.test(String(x)); });   // solo empresas (no «deploy», «empresas»…)
+      res.push({ html: '❌ <b>' + (esPrograma ? 'No se pudo actualizar el programa de la hoja de ' : 'Falló la descarga de ') + p.nombre + '</b> · ' + TG_cuando_(r.created_at) +
+        (f.length ? '\nEmpresas: ' + TG_esc_(f.map(function (x) { return TG_nombreEmpresa_(cfg, x); }).join(', ')) : '') +
+        (esPrograma ? '\n<i>La hoja sigue funcionando con la versión anterior; se vuelve a intentar en la próxima actualización.</i>' : '') +
         '\n<a href="' + r.html_url + '">ver en GitHub</a>',
         teclado: [[{ text: '🔁 Reintentar lo que falló', callback_data: 'rr:' + r.id }]] });
     });
