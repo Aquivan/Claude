@@ -49,6 +49,8 @@ function onOpen() {
     .addItem('🔑 Traer claves SOL desde GitHub (motor Apps Script)', 'DET_menuTraerClaves')
     .addItem('🗝️ Borrar claves SOL guardadas', 'DET_menuBorrarClaves')
     .addItem('🔧 Tareas de mantenimiento…', 'DET_menuTareas')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 

@@ -40,6 +40,8 @@ function onOpen() {
       .addItem('🔑 Guardar token de GitHub (leer XML en GitHub)', 'CG_menuTokenGh'))
     .addItem('🔧 Tareas de mantenimiento…', 'CG_menuTareas')
     .addItem('📖 Ayuda', 'CG_menuAyuda')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 

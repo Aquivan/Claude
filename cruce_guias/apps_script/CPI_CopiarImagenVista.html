@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<!-- 📸 Copiar selección como imagen. GENERADO por scripts/copiar_imagen.py: no editar aquí. -->
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; font-size: 13px; margin: 0; color: #202124; background: #f1f3f4; }
+  #barra { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid #dadce0; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  #barra label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #dadce0; background: #fff; cursor: pointer; }
+  button.prim { background: #1a73e8; color: #fff; border-color: #1a73e8; font-weight: bold; }
+  button:disabled { opacity: .5; cursor: default; }
+  #titulo { width: 260px; padding: 4px 6px; border: 1px solid #dadce0; border-radius: 4px; font: inherit; }
+  #cols { padding: 6px 10px; background: #fff; border-bottom: 1px solid #dadce0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #cols .chip { border: 1px solid #dadce0; border-radius: 12px; padding: 2px 8px; cursor: pointer; user-select: none; }
+  #cols .chip.no { text-decoration: line-through; opacity: .45; }
+  #msg { padding: 6px 10px; min-height: 18px; color: #5f6368; }
+  #msg.ok { color: #188038; } #msg.mal { color: #c5221f; }
+  #zona { padding: 10px; overflow: auto; }
+  #lienzo { display: inline-block; background: #fff; padding: 10px; }
+  #lienzo h3 { margin: 0 0 6px; font-size: 15px; }
+  table.t { border-collapse: collapse; }
+  table.t td { border: 1px solid #d9d9d9; padding: 3px 6px; vertical-align: middle; }
+  table.t.cortar td { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  table.t td.nw { white-space: nowrap; }
+  table.t tr.tot td { font-weight: bold; background: #f1f3f4; border-top: 2px solid #5f6368; white-space: nowrap; }
+  #pie { padding: 4px 10px 12px; color: #5f6368; font-size: 12px; }
+  #pie a { color: #5f6368; }
+  #capa { position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 9; overflow: auto; padding: 12px; text-align: center; display: none; }
+  #capa div { color: #fff; margin-bottom: 8px; }
+  #capa a { color: #90caf9; }
+  #capa img { max-width: 100%; background: #fff; }
+</style>
+</head>
+<body>
+<div id="barra">
+  <button class="prim" id="bCopiar" onclick="copiar()" disabled>📋 Copiar imagen</button>
+  <button onclick="descargar()" id="bBajar" disabled>⬇ PNG</button>
+  <button onclick="cargar()">🔄 Tomar la selección otra vez</button>
+  <label><input type="checkbox" id="oEnc" checked onchange="pintar()"> Encabezados</label>
+  <label><input type="checkbox" id="oTot" checked onchange="pintar()"> Total al pie</label>
+  <label><input type="checkbox" id="oCortar" onchange="pintar()"> ✂ Ancho igual a la hoja</label>
+  <label><input type="checkbox" id="oTit" onchange="pintar()"> Título:</label>
+  <input id="titulo" oninput="if($('oTit').checked)pintar()">
+</div>
+<div id="cols"></div>
+<div id="msg">⏳ Leyendo la selección…</div>
+<div id="zona"><div id="lienzo"></div></div>
+<div id="pie">Tip: seleccione otras filas en la hoja (también sueltas, con Ctrl) y pulse 🔄. Toque una columna arriba para quitarla o volver a ponerla.
+  La imagen se arma en este navegador; nada sale de la hoja. · <a href="#" onclick="apagar();return false">🔕 Apagar esta opción</a></div>
+<div id="capa"><div>Clic derecho sobre la imagen → «Copiar imagen» (o <a id="capaBajar" download="captura.png" href="#">descárguela</a>)
+  <button onclick="$('capa').style.display='none'" style="margin-left:8px">Cerrar</button></div><img id="capaImg"></div>
+
+<script>
+var D = null, QUITADAS = {};
+function $(id) { return document.getElementById(id); }
+function aviso(t, tipo) { var m = $('msg'); m.textContent = t; m.className = tipo || ''; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function cargar() {
+  aviso('⏳ Leyendo la selección…');
+  google.script.run.withSuccessHandler(function (d) {
+    D = d; QUITADAS = {};
+    if (!$('titulo').value) $('titulo').value = d.hoja;
+    pintar();
+    aviso('✅ ' + d.filas.length + ' fila(s) de «' + d.hoja + '». Pulse 📋 Copiar imagen y pegue con Ctrl+V.' + (d.avisos.length ? ' ⚠️ ' + d.avisos.join(' ') : ''), 'ok');
+  }).withFailureHandler(function (e) { aviso('⚠️ ' + (e && e.message || e), 'mal'); }).CPI_datos();
+}
+
+/* Número de dinero como se ve en la hoja: «1,575.00», «-2,204.70», «(150.00)», «S/ 1,575.00», «1.575,00». Sin decimales no cuenta (RUC, años, N°). */
+function dinero(s) {
+  var t = String(s || '').trim(); if (!t || /%$/.test(t)) return null;
+  var neg = false;
+  if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1).trim(); }
+  t = t.replace(/^(S\/\.?|US\$|\$|USD|PEN)\s*/i, '');
+  if (/^-/.test(t)) { neg = !neg; t = t.slice(1); }
+  var m, dec, eu = false;
+  if ((m = /^(\d{1,3}(?:,\d{3})*|\d+)\.(\d{1,4})$/.exec(t))) { dec = m[2].length; t = m[1].replace(/,/g, '') + '.' + m[2]; }
+  else if ((m = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{1,4})$/.exec(t))) { dec = m[2].length; eu = true; t = m[1].replace(/\./g, '') + '.' + m[2]; }
+  else return null;
+  var n = parseFloat(t); if (isNaN(n)) return null;
+  return { n: neg ? -n : n, dec: dec, eu: eu };
+}
+function fmt(n, dec, eu) {
+  var s = Math.abs(n).toFixed(dec), p = s.split('.'), ent = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, eu ? '.' : ',');
+  return (n < 0 ? '-' : '') + ent + (dec ? (eu ? ',' : '.') + p[1] : '');
+}
+function esNumero(s) { return /^[-(]?\s*(S\/\.?|US\$|\$)?\s*[\d.,]+\)?$/.test(String(s || '').trim()); }
+
+function estilo(c, enc, ancho, cortar) {
+  var al = c.al.replace('general-', '');
+  if (!al || al === 'general') al = (c.num != null ? c.num : esNumero(c.v)) ? 'right' : 'left';
+  var st = 'background:' + (c.bg || '#ffffff') + ';color:' + (c.fc || '#000') + ';text-align:' + al +
+    ';font-size:' + Math.round((c.fs || 10) * 1.333) + 'px;font-family:' + (c.ff || 'Arial') + ',Arial,sans-serif';
+  if (c.b) st += ';font-weight:bold';
+  if (c.it) st += ';font-style:italic';
+  st += cortar ? ';width:' + ancho + 'px;max-width:' + ancho + 'px' : ';min-width:' + Math.min(ancho, 140) + 'px';
+  return st;
+}
+
+function pintar() {
+  if (!D) return;
+  var cortar = $('oCortar').checked, conEnc = $('oEnc').checked && D.encabezado, conTot = $('oTot').checked;
+  var idx = []; D.columnas.forEach(function (c, i) { if (!QUITADAS[i]) idx.push(i); });
+  // fichas de columnas (nombre del encabezado o letra)
+  var nom = function (i) { var e = D.encabezado && D.encabezado[i] && D.encabezado[i].v; return (D.columnas[i].letra + (e ? ' · ' + e : '')).slice(0, 40); };
+  $('cols').innerHTML = '<span style="color:#5f6368">Columnas:</span> ' + D.columnas.map(function (c, i) {
+    return '<span class="chip' + (QUITADAS[i] ? ' no' : '') + '" onclick="alternar(' + i + ')">' + esc(nom(i)) + '</span>';
+  }).join('');
+  if (!idx.length) { $('lienzo').innerHTML = '<i>Sin columnas: toque una arriba.</i>'; return; }
+
+  var h = '';
+  if ($('oTit').checked && $('titulo').value.trim()) h += '<h3>' + esc($('titulo').value.trim()) + '</h3>';
+  h += '<table class="t' + (cortar ? ' cortar' : '') + '">';
+  var fila = function (cs, enc) {
+    return '<tr>' + idx.map(function (i) { var c = cs[i]; return '<td' + (enc || cortar ? '' : ' class="nw"') + ' style="' + estilo(c, enc, D.columnas[i].ancho, cortar) + '">' + esc(c.v) + '</td>'; }).join('') + '</tr>';
+  };
+  if (conEnc) h += fila(D.encabezado, true);
+  var datos = D.filas.filter(function (r) { return !r.enc; });
+  D.filas.forEach(function (r) { h += fila(r.c, r.enc); });
+
+  if (conTot && datos.length) {
+    var tot = {}, hay = false;
+    idx.forEach(function (i) {
+      var suma = 0, dec = 0, eu = false, n = 0, ok = true;
+      datos.forEach(function (r) { var v = r.c[i].v; if (String(v).trim() === '') return; var d = dinero(v); if (!d) { ok = false; return; } suma += d.n; dec = Math.max(dec, d.dec); eu = d.eu; n++; });
+      if (ok && n) { tot[i] = fmt(Math.round(suma * Math.pow(10, dec)) / Math.pow(10, dec), dec, eu); hay = true; }
+    });
+    if (hay) {
+      var puesto = false;
+      h += '<tr class="tot">' + idx.map(function (i) {
+        var t = tot[i] != null ? tot[i] : '';
+        if (tot[i] == null && !puesto) { t = 'TOTAL (' + datos.length + ' fila' + (datos.length > 1 ? 's' : '') + ')'; puesto = true; }
+        return '<td style="text-align:' + (tot[i] != null ? 'right' : 'left') + '">' + esc(t) + '</td>';
+      }).join('') + '</tr>';
+    }
+  }
+  $('lienzo').innerHTML = h + '</table>';
+  $('bCopiar').disabled = $('bBajar').disabled = false;
+}
+function alternar(i) { QUITADAS[i] = !QUITADAS[i]; pintar(); }
+
+function nombreArchivo() { return ((D ? D.hoja : 'captura') + ' ' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]/g, '') + '.png'; }
+function cargarJS(url, nombre) {
+  if (window[nombre]) return Promise.resolve();
+  return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = function () { mal(new Error('No se pudo cargar el generador de imágenes (¿sin internet?).')); }; document.head.appendChild(s); });
+}
+function lienzo() {
+  return cargarJS('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas').then(function () {
+    return window.html2canvas($('lienzo'), { scale: 2, backgroundColor: '#ffffff' });
+  });
+}
+function blob() { return lienzo().then(function (cv) { return new Promise(function (ok) { cv.toBlob(ok, 'image/png'); }); }); }
+function mostrar(b) {
+  var url = URL.createObjectURL(b);
+  $('capaImg').src = url; $('capaBajar').href = url; $('capaBajar').download = nombreArchivo(); $('capa').style.display = 'block';
+  aviso('⚠️ Este navegador no deja copiar directo: use clic derecho sobre la imagen → «Copiar imagen».');
+}
+function copiar() {
+  aviso('⏳ Preparando la imagen…');
+  var p = blob();
+  try {
+    if (!navigator.clipboard || !window.ClipboardItem) throw new Error('sin portapapeles');
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': p })]).then(function () {
+      aviso('📋 Imagen copiada: péguela con Ctrl+V en WhatsApp, el correo o Word.', 'ok');
+    }).catch(function () { p.then(mostrar, function (e) { aviso('❌ ' + e.message, 'mal'); }); });
+  } catch (e) { p.then(mostrar, function (e2) { aviso('❌ ' + e2.message, 'mal'); }); }
+}
+function descargar() {
+  aviso('⏳ Preparando la imagen…');
+  blob().then(function (b) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombreArchivo(); document.body.appendChild(a); a.click(); a.remove();
+    aviso('⬇ Imagen descargada: ' + nombreArchivo(), 'ok');
+  }, function (e) { aviso('❌ ' + e.message, 'mal'); });
+}
+function apagar() {
+  if (!confirm('¿Apagar «Copiar selección como imagen»? Se vuelve a encender desde el mismo menú.')) return;
+  google.script.run.withSuccessHandler(function () { aviso('🔕 Apagado. Para encenderlo: menú → 📸 Copiar selección como imagen.', 'ok'); }).CPI_apagar();
+}
+cargar();
+</script>
+</body>
+</html>

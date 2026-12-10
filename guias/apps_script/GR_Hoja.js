@@ -39,6 +39,8 @@ function onOpen() {
       .addItem('🧰 Preparar / reparar la hoja', 'GR_menuPreparar'))
     .addItem('🌐 Portal web (usuarios y enlace)', 'GR_menuPortal')
     .addItem('📖 Ayuda', 'GR_menuAyuda')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
   var ss = SpreadsheetApp.getActive();
   // Si el código trae una versión nueva de la hoja (columnas, listas), se repara sola al abrir.
@@ -383,6 +385,7 @@ function GR_hojaAyuda_(ss) {
     ['🖥 Mi PC', '🚚 Guías → 🖥 Quesito en mi PC: con la ventana «Robot de guías» abierta en su computadora, Quesito se llena en su Chrome, a la vista. Si la PC está apagada se usa GitHub.'],
     ['Una a la vez', 'Quesito atiende una guía por empresa a la vez: si pide otra, la vista previa que esperaba se cierra sola (no se emite).'],
     ['Botón', '📄 Ver factura (arriba a la izquierda): datos de la factura de la fila seleccionada y su PDF.'],
+    ['📸 Imagen', 'Seleccione filas o celdas (también sueltas, con Ctrl) y use el menú → 📸 Copiar selección como imagen. Sale una vista previa con los colores de la hoja, el encabezado y el TOTAL al pie (de las columnas con importes); toque 📋 Copiar imagen y pegue con Ctrl+V en WhatsApp, el correo o Word. Puede quitar columnas, poner un título o bajarla como PNG. Con la ventana abierta, seleccione otras filas y toque 🔄. Si el navegador no deja copiar directo: clic derecho sobre la imagen → «Copiar imagen». Está en TODAS las hojas del grupo; se apaga con «🔕 Apagar esta opción» (abajo en la ventana) y se enciende desde el mismo menú. Solo lee: no cambia la hoja.'],
     ['Reglas que revisa', '• RUC con dígito verificador · DNI de 8 dígitos · placa ABC-123 · fecha de traslado no pasada · emisión no pasada'],
     ['', '• Partida y llegada con distrito (ubigeo) y dirección real (no «OTROS») · llegada que es de otro cliente · Motivo 04: códigos de local · Motivo 13: descripción'],
   ];

@@ -57,6 +57,8 @@ function onOpen() {
     .addItem('Abrir carpeta de descargas en Drive', 'menuAbrirCarpetaDescargas')
     .addSeparator()
     .addItem('⚠️ Restablecer Drive y reimportar todo desde cero...', 'menuRestablecerDriveYReimportar')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
   try { GRE_menu_(); } catch (e) { try { console.warn('Menú Guías SUNAT: ' + e.message); } catch (x) {} }   // 🚚 GuiasSunat.js
 }

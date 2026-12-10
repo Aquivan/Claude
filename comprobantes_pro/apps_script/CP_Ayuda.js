@@ -68,6 +68,7 @@ var CP_AYUDA_ = [
     'y en su registro solo aparecen cantidades. Los archivos quedan solo en Drive.'],
   ['Si algo falla', '🩺 Estado y registro muestra lo último que pasó. ⚙️ Configuración → 🧪 Probar conexión revisa GitHub, la aplicación web y las claves.'],
   ['🔧 Tareas de mantenimiento', '⚙️ Configuración → 🔧 Tareas de mantenimiento… corre desde la hoja las mismas tareas que el soporte puede correr a distancia: revisar que la puerta responde, 🧮 armar las liquidaciones de un año con lo ya descargado (rehace también el diseño de las pestañas), 🩺 un diagnóstico de la liquidación (solo mira), o ⬇️ descargar un mes con GitHub (empresas activas, con la validez encendida; vacío = mes anterior). No borra ni mueve nada.']
+  ['📸 Copiar como imagen', 'Seleccione filas o celdas (también sueltas, con Ctrl) y use el menú → 📸 Copiar selección como imagen. Sale una vista previa con los colores de la hoja, el encabezado y el TOTAL al pie (de las columnas con importes); toque 📋 Copiar imagen y pegue con Ctrl+V en WhatsApp, el correo o Word. Puede quitar columnas, poner un título o bajarla como PNG. Con la ventana abierta, seleccione otras filas y toque 🔄. Si el navegador no deja copiar directo: clic derecho sobre la imagen → «Copiar imagen». Está en TODAS las hojas del grupo; se apaga con «🔕 Apagar esta opción» (abajo en la ventana) y se enciende desde el mismo menú. Solo lee: no cambia la hoja.'],
 ];
 
 function CP_menuAyuda() {

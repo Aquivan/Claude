@@ -46,6 +46,8 @@ function onOpen() {
     .addSeparator()
     .addItem('🔑 Guardar token de GitHub', 'RET_guardarToken')
     .addItem('🔌 Probar conexión', 'RET_probarConexion')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 

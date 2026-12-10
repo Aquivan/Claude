@@ -49,6 +49,8 @@ function onOpen() {
     .addItem('🏷 Preguntar de quién son los vouchers (sí/no)', 'WA_menuPreguntarNombre')
     .addItem('Conectar app a la cuenta (si no llegan mensajes)', 'WA_menuSuscribir')
     .addItem('Volver a registrar el número del bot (si WhatsApp dice «Invitar a WhatsApp»)', 'WA_menuRegistrar')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 

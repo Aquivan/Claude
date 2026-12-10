@@ -169,6 +169,9 @@ var AYU_SECCIONES_ = [
     '• No mande contraseñas ni códigos por chat. Si un robot necesita iniciar sesión, usted lo hace en su ventana o en el video.',
     '• Si algo se ve raro, pregunte: «¿por qué esta factura sale pendiente?». El asistente explica.'
   ] },
+  { id: 'imagen', e: '📸', t: 'Copiar filas como imagen (todas las hojas)', p: [
+    'Seleccione filas o celdas (también sueltas, con Ctrl) y use el menú → 📸 Copiar selección como imagen. Sale una vista previa con los colores de la hoja, el encabezado y el TOTAL al pie (de las columnas con importes); toque 📋 Copiar imagen y pegue con Ctrl+V en WhatsApp, el correo o Word. Puede quitar columnas, poner un título o bajarla como PNG. Con la ventana abierta, seleccione otras filas y toque 🔄. Si el navegador no deja copiar directo: clic derecho sobre la imagen → «Copiar imagen». Está en TODAS las hojas del grupo; se apaga con «🔕 Apagar esta opción» (abajo en la ventana) y se enciende desde el mismo menú. Solo lee: no cambia la hoja.'
+  ] },
   { id: 'glosario', e: '📚', t: 'Palabras técnicas (glosario)', p: [
     '• **IA (inteligencia artificial)**: programa que entiende texto e imágenes y propone respuestas. Aquí se usa Gemini, de Google.',
     '• **SIRE**: registro de compras y ventas que SUNAT arma con las facturas electrónicas. De ahí salen las facturas de la hoja.',

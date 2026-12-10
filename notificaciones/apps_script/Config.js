@@ -52,6 +52,8 @@ function onOpen() {
     .addItem('🔑 Guardar token de GitHub', 'NOT_guardarToken')
     .addItem('🔌 Probar conexión', 'NOT_probarConexion')
     .addItem('🔧 Tareas de mantenimiento…', 'NOT_menuTareas')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 

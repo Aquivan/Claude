@@ -45,5 +45,7 @@ function onOpen() {
     .addItem('🚫 Desactivar diagnostico remoto', 'desactivarDiagnosticoRemoto')
     .addSeparator()
     .addItem('❓ Ayuda: cómo funciona esta hoja (paso a paso)', 'AYV_menuAbrir')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }

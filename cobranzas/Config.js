@@ -86,6 +86,8 @@ function onOpen() {
     .addItem('🔧 Tareas de mantenimiento…', 'TG_menuTareas')
     .addSeparator()
     .addItem('❓ Ayuda: cómo se usa todo (paso a paso)', 'AYU_menuAbrir')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
   // Menú 🧠 Asistente IA (antes "🤝 Conciliar con IA"; módulo aparte, ver ConciliacionIA.js).
   try { CIA_agregarMenu_(); } catch (e) { Logger.log('Menu Asistente IA: ' + e.message); }

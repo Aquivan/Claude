@@ -71,6 +71,8 @@ function onOpen() {
     .addItem('🩺 Estado y registro', 'CP_menuEstado')
     .addItem('↩️ Deshacer un mes…', 'CP_menuDeshacer')
     .addItem('❓ Ayuda', 'CP_menuAyuda')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 

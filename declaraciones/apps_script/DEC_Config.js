@@ -61,6 +61,8 @@ function onOpen() {
     .addItem('🔧 Tareas de mantenimiento…', 'DEC_menuTareas')
     .addSeparator()
     .addItem('❓ Ayuda', 'DEC_menuAyuda')
+    .addSeparator()
+    .addItem('📸 Copiar selección como imagen', 'CPI_abrir')
     .addToUi();
 }
 
