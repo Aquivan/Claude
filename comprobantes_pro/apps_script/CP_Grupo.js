@@ -28,12 +28,20 @@ function CP_grpFilasLibro_(e, anio, lib) {
   if (!libro) return [];
   var C = CP_C_, url = function (id) { return id ? 'https://drive.google.com/file/d/' + id + '/view' : ''; };
   return CP_leer_(libro.getSheetByName('🧾 Comprobantes'), CP_COLS_.length).map(function (f) {
-    var per = String(f[C['Período']]);
+    var per = CP_grpPeriodo_(f[C['Período']]);
     return [e.nombre, e.ruc, +anio, +per.slice(5, 7) || '', per, f[C['Fecha']], f[C['Tipo']], f[C['Serie-N°']], String(f[C['RUC']]), f[C['Proveedor']], f[C['Mon.']],
       f[C['Base imponible']], f[C['IGV']], f[C['No gravado']], f[C['Total']], f[C['Total S/']], f[C['Neto S/']], f[C['Detracción (bien)']], f[C['Det. S/']],
       f[C['📋 Registro SIRE']], f[C['✔ Validez SUNAT']], f[C['⚠ SSCO']], f[C['Archivos']], url(f[C['ID PDF']]), url(f[C['ID XML']]), libro.getUrl(),
       String(f[C['📦 Productos']] || '').slice(0, 2000)];
   });
+}
+
+/** Período siempre como texto «AAAA-MM» (aunque venga como fecha o como número de fecha de Sheets). */
+function CP_grpPeriodo_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM');
+  if (typeof v === 'number' && v > 20000 && v < 80000) return Utilities.formatDate(new Date(Math.round((v - 25569) * 86400000)), 'GMT', 'yyyy-MM');
+  var t = String(v == null ? '' : v).trim(), m = /^(\d{4})[-\/](\d{1,2})/.exec(t);
+  return m ? m[1] + '-' + ('0' + m[2]).slice(-2) : t;
 }
 
 /** Reemplaza en la pestaña oculta las filas de esas empresas y años. rucs/anios null = todas / los 3 últimos. → n.° de filas. */
@@ -54,6 +62,7 @@ function CP_grpActualizar_(lib, rucs, anios, t0) {
   });
   var n = h.getLastRow() - 1;
   var viejas = n > 0 ? h.getRange(2, 1, n, nc).getValues().filter(function (f) { return f[0] !== '' && !hechas[String(f[1]) + '|' + f[2]]; }) : [];
+  viejas.forEach(function (f) { f[4] = CP_grpPeriodo_(f[4]); });   // filas de antes: el período pudo quedar como fecha (46023)
   var todas = viejas.concat(nuevas).sort(function (a, b) {
     var fa = a[5] instanceof Date ? a[5].getTime() : 0, fb = b[5] instanceof Date ? b[5].getTime() : 0;
     return String(a[0]).localeCompare(String(b[0])) || fa - fb || String(a[7]).localeCompare(String(b[7]));
@@ -61,8 +70,10 @@ function CP_grpActualizar_(lib, rucs, anios, t0) {
   if (n > 0) h.getRange(2, 1, n, nc).clearContent();
   if (h.getMaxRows() < todas.length + 1) h.insertRowsAfter(h.getMaxRows(), todas.length + 1 - h.getMaxRows());
   if (todas.length) {
-    h.getRange(2, 1, todas.length, nc).setValues(todas);
+    // Texto ANTES de escribir: si no, Sheets convierte «2026-01» en fecha y la tabla muestra 46023.
+    h.getRange(2, 5, todas.length, 1).setNumberFormat('@');
     h.getRange(2, 9, todas.length, 1).setNumberFormat('@');
+    h.getRange(2, 1, todas.length, nc).setValues(todas);
   }
   CP_grpVista_(lib, todas);
   return { filas: todas.length, completo: completo };
@@ -119,6 +130,7 @@ function CP_grpVista_(lib, datos) {
     var M = '#,##0.00;[Red]-#,##0.00', nf = h.getMaxRows() - 6;
     h.getRange(7, 3, nf, 1).setNumberFormat('dd/mm/yyyy');
     h.getRange(7, 6, nf, 1).setNumberFormat('@');
+    h.getRange(7, 2, nf, 1).setNumberFormat('yyyy-mm').setHorizontalAlignment('center');   // Período (si llegara como fecha, se ve AAAA-MM)
     h.getRange(7, 10, nf, 6).setNumberFormat(M); h.getRange(7, 17, nf, 1).setNumberFormat('#,##0.00');
     h.getRange(7, 1, nf, 27).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
     h.getRange(7, 1, nf, 1).setFontWeight('bold');
