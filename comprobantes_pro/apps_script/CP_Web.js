@@ -122,7 +122,8 @@ var CP_TAREAS_ = [
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
-  ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio']
+  ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio']
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
@@ -144,6 +145,24 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
+  if (t === 'cre_drive') {   // 🔒 prueba: lo que el robot guardó en Drive da lo mismo que lo de GitHub
+    var an = parseInt(d.anio, 10) || new Date().getFullYear(), filas = [];
+    CP_empresas_().forEach(function (e, i) {
+      var dr = { n: 0, s: 0, meses: 0 }, gh = { n: 0, s: 0, meses: 0 };
+      for (var m = 1; m <= 12; m++) {
+        var ruta = e.ruc + '/' + an + '/' + ('0' + m).slice(-2) + '/cre.csv', tx = CP_rtnDrive_(e.ruc, ruta), tg = null;
+        try { var j = CP_gh_('/contents/retenciones/datos/' + ruta + '?ref=' + encodeURIComponent(CP_.RAMA)); if (j && j.content) tg = Utilities.newBlob(Utilities.base64Decode(String(j.content).replace(/\n/g, ''))).getDataAsString('UTF-8'); } catch (x) {}
+        [[tx, dr], [tg, gh]].forEach(function (par) {
+          if (par[0] == null) return;
+          par[1].meses++;
+          var v = Utilities.parseCsv(String(par[0]).replace(/^\uFEFF/, '')), h = (v[0] || []).map(function (x) { return String(x).trim().toLowerCase(); });
+          v.slice(1).forEach(function (f) { if (String(f[h.indexOf('tipo')] || '').toLowerCase() !== 'recibido') return; par[1].n++; par[1].s += Number(String(f[h.indexOf('importe_retenido')] || '0').replace(/,/g, '')) || 0; });
+        });
+      }
+      filas.push('Empresa ' + (i + 1) + ': Drive ' + dr.meses + ' meses · ' + dr.n + ' CRE · S/ ' + dr.s.toFixed(2) + ' | GitHub ' + gh.meses + ' meses · ' + gh.n + ' CRE · S/ ' + gh.s.toFixed(2) + (dr.n === gh.n && Math.abs(dr.s - gh.s) < 0.01 ? ' ✅ iguales' : ' ⚠️ distinto'));
+    });
+    return { ok: true, anio: an, empresas: filas };
+  }
   if (t === 'grupo') {
     var t0 = Date.now(), r1 = CP_grpActualizar_('compra', null, null, t0), r2 = CP_grpActualizar_('venta', null, null, t0), ss = CP_ss_();
     var chk = function (lib) { var h = ss.getSheetByName(CP_GRP_[lib].vista); return h ? { varias: String(h.getRange('A7').getFormula()).indexOf('Varias') > 0,
