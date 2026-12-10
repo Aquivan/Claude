@@ -79,7 +79,11 @@ function TGF_fecha_(txt) {
   return m ? new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + '-05:00') : new Date();
 }
 
-function TGF_primeraLinea_(d) { return String(d || '').split('\n')[0].slice(0, 160); }
+function TGF_primeraLinea_(d) {
+  var t = String(d || '').split('\n')[0];
+  if (/ppConfig|window\[|<script|<!DOCTYPE|<html/i.test(t)) t = t.replace(/\s*·?\s*(window\[|<).*$/i, '') + ' · Google respondió una página de error (suele ser pasajero)';
+  return t.slice(0, 160);
+}
 
 /** Una sola vez: el aviso de fallas viene prendido para los administradores (cada uno lo puede apagar). */
 function TGF_prenderAdmins_(ss, us) {

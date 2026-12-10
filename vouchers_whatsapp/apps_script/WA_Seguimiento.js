@@ -263,6 +263,16 @@ function WA_urlProcesar_() {
   return WA_prop_('WA_PROCESAR_URL') || '';
 }
 
+/** Texto corto y entendible de una respuesta que no es JSON (sin el código interno de las páginas de error de Google). */
+function WA_textoRespuesta_(r, max) {
+  var t = String(r.getContentText() || '');
+  if (/ppConfig|<script|<!DOCTYPE|<html/i.test(t)) {
+    var tit = (t.match(/<title>([^<]*)<\/title>/i) || [])[1] || '';
+    return 'Google respondió una página de error' + (tit ? ' («' + tit.trim().slice(0, 60) + '»)' : '') + ' (suele ser pasajero)';
+  }
+  return t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 200);
+}
+
 function WA_procesarYa_() {
   var url = WA_urlProcesar_();
   if (!url) return false;
@@ -275,13 +285,13 @@ function WA_procesarYa_() {
     var j = null;
     try { j = JSON.parse(r.getContentText()); } catch (e2) {}
     REG_anotar_('WhatsApp', 'procesar al instante', Math.round((Date.now() - t0) / 1000),   // 🩺 WA_Registro.js
-      'HTTP ' + r.getResponseCode() + (j ? ' · ' + JSON.stringify(j).slice(0, 400) : ' · ' + r.getContentText().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300)));
+      'HTTP ' + r.getResponseCode() + (j ? ' · ' + JSON.stringify(j).slice(0, 400) : ' · ' + WA_textoRespuesta_(r, 300)));
     if (!j || r.getResponseCode() !== 200) {
       // ⚡ La hoja de Vouchers no respondió bien: se reintenta en la revisión del minuto siguiente (no se espera su vuelta de 10 min).
       console.error('Procesar al instante: la hoja de Vouchers no respondió JSON (HTTP ' + r.getResponseCode() + '): ' + r.getContentText().replace(/<[^>]+>/g, ' ').slice(0, 300));
       p.setProperty('WA_PROCESAR_PEND', '1');
       try { CacheService.getScriptCache().remove('wa_url_procesar'); } catch (e3) {}
-      var cuerpo = r.getContentText().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      var cuerpo = WA_textoRespuesta_(r, 300);
       WA_ULT_FALLO_ = 'la hoja de Vouchers respondió HTTP ' + r.getResponseCode() + (/inicia|sign in|acceso|access|permiso|authoriz/i.test(cuerpo) ? ' (pide permiso o inicio de sesión)' : '') +
         (cuerpo ? ' · ' + cuerpo.slice(0, 120) : '');
       p.setProperty('WA_PROCESAR_ERROR', Utilities.formatDate(new Date(), 'America/Lima', 'dd/MM HH:mm') + ' ' + WA_ULT_FALLO_);
@@ -326,12 +336,18 @@ function WA_autoprueba_(props) {
   if (!url) res = '❌ sin dirección (ni automática ni pegada a mano)';
   else {
     var prueba = auto ? url.replace('op=procesarYa', 'op=ping') : url.replace(/([?&]accion=)[^&]*/, '$1diagnostico');
-    try {
-      var r = UrlFetchApp.fetch(prueba, { muteHttpExceptions: true, followRedirects: true }), j = null;
-      try { j = JSON.parse(r.getContentText()); } catch (e) {}
-      res = (j && (j.ok || j.version || j.hoja) ? '✅ ' : '❌ ') + (auto ? 'automática' : 'pegada a mano') + ' · HTTP ' + r.getResponseCode() + ' · ' +
-        (j ? JSON.stringify(j).slice(0, 200) : r.getContentText().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200));
-    } catch (e) { res = '❌ ' + String(e.message).slice(0, 200); }
+    // Si Google falla una vez (HTTP 500 pasajero), se prueba de nuevo a los 20 s antes de anotar ❌.
+    for (var intento = 1; intento <= 2; intento++) {
+      try {
+        var r = UrlFetchApp.fetch(prueba, { muteHttpExceptions: true, followRedirects: true }), j = null;
+        try { j = JSON.parse(r.getContentText()); } catch (e) {}
+        var bien = !!(j && (j.ok || j.version || j.hoja));
+        res = (bien ? '✅ ' : '❌ ') + (auto ? 'automática' : 'pegada a mano') + ' · HTTP ' + r.getResponseCode() + ' · ' +
+          (j ? JSON.stringify(j).slice(0, 200) : WA_textoRespuesta_(r, 200)) + (intento > 1 ? ' (2º intento)' : '');
+        if (bien) break;
+      } catch (e) { res = '❌ ' + String(e.message).slice(0, 200); }
+      if (intento === 1) Utilities.sleep(20000);
+    }
   }
   REG_anotar_('WhatsApp', 'autoprueba procesar al instante', Math.round((Date.now() - t0) / 1000), res);
 }
