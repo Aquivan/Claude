@@ -146,7 +146,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
-  if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t);
+  if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
   if (t === 'fotos_sire') return CP_tareaFotosSire_(d);
   if (t === 'cre_drive') {   // 🔒 prueba: lo que el robot guardó en Drive da lo mismo que lo de GitHub
@@ -381,8 +381,9 @@ function CP_tareaDuplicados_(d) {
 
 /** ⏰ Tareas del automático: ver (qué baja hoy y los próximos días) · encender · apagar · diario_respaldo (lo corre
  *  GitHub cada día por si el disparador de la hoja no corrió: si hoy ya corrió o está apagado, no hace nada). */
-function CP_tareaAuto_(t) {
-  if (t === 'auto_encender') { CP_guardarCfg_({ auto: true }); CP_programarAuto_(true); CP_log_('⏰ Automático', 'encendido', 'desde GitHub'); }
+function CP_tareaAuto_(t, d) {
+  // auto_encender: «anio» = hora (0-23), opcional
+  if (t === 'auto_encender') { var hh = parseInt(d && d.anio, 10); CP_guardarCfg_(hh >= 0 && hh <= 23 ? { auto: true, autoHora: hh } : { auto: true }); CP_programarAuto_(true); CP_log_('⏰ Automático', 'encendido', 'desde GitHub'); }
   if (t === 'auto_apagar') { CP_guardarCfg_({ auto: false }); CP_programarAuto_(false); CP_log_('⏰ Automático', 'apagado', 'desde GitHub'); }
   var c = CP_cfg_();
   if (t === 'diario_respaldo') {

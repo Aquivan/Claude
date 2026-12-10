@@ -3,7 +3,7 @@ name: "⚡ Kontaflux · respaldo de la descarga diaria"
 # Si ya corrió o está apagado, no hace nada. Se apaga junto con el automático (menú ⚙️ Configuración → ⏰).
 on:
   schedule:
-    - cron: "43 14 * * *"   # 9:43 am Lima (el de la hoja corre a las 7 am)
+    - cron: "43 8 * * *"   # 3:43 am Lima (el de la hoja corre a la 1 am)
   workflow_dispatch:
 permissions:
   actions: write
