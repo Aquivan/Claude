@@ -28,8 +28,21 @@ on:
           - comparar
           - subir
           - crear-proyecto
+          - ejecutar
       sheet_id:
         description: "Solo para crear-proyecto: ID de la Google Sheet"
+        required: false
+        default: ""
+      tarea:
+        description: "Tarea remota (solo con accion=ejecutar): ping, leer, importar"
+        required: false
+        default: "ping"
+      anio:
+        description: "Dato para la tarea (si aplica)"
+        required: false
+        default: ""
+      idx:
+        description: "Dato para la tarea (si aplica)"
         required: false
         default: ""
 
@@ -103,11 +116,56 @@ jobs:
             ls "$b".* >/dev/null 2>&1 || echo "SOLO EN LA SHEET (se borraria al subir): $n"
           done
 
-      - name: Subir el codigo a Apps Script
+      - name: Subir el codigo a Apps Script y publicar su puerta de tareas
         if: hashFiles('honorarios/apps_script/.clasp.json') != '' && (github.event_name == 'push' || inputs.accion == 'subir')
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
+          # Huella de la clave de tareas remotas (misma receta en todos los proyectos). La clave nunca va al repositorio.
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"
+          SHA2=$(CLAVE="$CLAVE" python3 -c "import hashlib,os;print(hashlib.sha256(os.environ['CLAVE'].encode()).hexdigest())")
+          printf "/**\n * Honorarios · Grupo — huella de la clave de la puerta de tareas.\n * Este archivo lo REESCRIBE el workflow \"Desplegar Honorarios (hoja)\" en cada despliegue; en el repositorio queda vacío.\n */\nvar HON_TAREA_SHA_ = '%s';\n" "$SHA2" > HON_Despliegue.js
           clasp push --force
-          echo "Codigo subido a la Sheet."
+          ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Honorarios')]
+          print(b[0]['deploymentId'] if b else '')")
+          DESC="Honorarios $(date -u +%Y-%m-%d)"
+          if [ -z "$ID" ]; then
+            clasp create-deployment -d "$DESC" > /dev/null || { echo "::warning::No se pudo crear la aplicación web (la hoja sigue igual)"; exit 0; }
+          else
+            echo "::add-mask::$ID"
+            clasp create-deployment -i "$ID" -d "$DESC" > /dev/null || echo "::warning::No se pudo actualizar la aplicación web"
+          fi
+          echo "Codigo subido a la Sheet y puerta de tareas publicada."
+
+      - name: Ejecutar una tarea remota
+        if: hashFiles('honorarios/apps_script/.clasp.json') != '' && github.event_name == 'workflow_dispatch' && inputs.accion == 'ejecutar'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          TAREA: ${{ inputs.tarea }}
+          ANIO: ${{ inputs.anio }}
+          IDX: ${{ inputs.idx }}
+        run: |
+          CLAVE=$(CLASPRC_JSON="$CLASPRC_JSON" python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"
+          DID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Honorarios')]
+          print(b[0]['deploymentId'] if b else '')")
+          [ -n "$DID" ] || { echo "::error::No se halló la aplicación web"; exit 1; }
+          echo "::add-mask::$DID"
+          URL="https://script.google.com/macros/s/$DID/exec"
+          BODY=$(CLAVE="$CLAVE" python3 -c "import json,os;print(json.dumps({'accion':'tarea','clave':os.environ['CLAVE'],'tarea':os.environ.get('TAREA') or 'ping','anio':os.environ.get('ANIO') or '','idx':os.environ.get('IDX') or ''}))")
+          OUT=$(curl -sS -L -m 360 -H 'Content-Type: application/json' --data-binary "$BODY" "$URL")
+          echo "$OUT" | python3 -c "import json,sys; t=sys.stdin.read(); o=(json.loads(t) if t.strip().startswith('{') else None); print('RESULTADO:', (json.dumps(o.get('res') or o, ensure_ascii=False) if o else 'NO-JSON: ' + t[:200])); sys.exit(0 if (o and o.get('ok')) else 1)"
 
       - name: Limpiar credenciales
         if: always()
