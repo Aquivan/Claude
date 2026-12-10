@@ -387,7 +387,11 @@ function DET_motorProbar_(periodo, n) {
   var rucs = DET_solRucs_();
   if (!rucs.length) return { ok: false, error: 'no hay claves SOL guardadas (🔑 Traer claves SOL desde GitHub)' };
   var ruc = rucs[Math.max(0, (parseInt(n, 10) || 1) - 1)] || rucs[0], t0 = Date.now(), pasos = [];
-  var per = String(periodo || '').replace(/\D/g, '') || Utilities.formatDate(new Date(), 'America/Lima', 'yyyyMM');
+  var hoy = Utilities.formatDate(new Date(), 'America/Lima', 'yyyyMM');
+  var per = String(periodo || '').replace(/\D/g, '') || hoy;
+  // Si llega solo el año (aaaa) u otra cosa rara, se usa un mes válido en vez de mandarle a SUNAT un periodo inválido.
+  if (/^\d{4}$/.test(per)) per = per === hoy.slice(0, 4) ? hoy : per + '12';
+  if (!/^\d{4}(0[1-9]|1[0-2])$/.test(per)) per = hoy;
   try {
     var traza = [];
     var x = DET_solEntrar_(ruc, DET_solCred_(ruc), traza);
