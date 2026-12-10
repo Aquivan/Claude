@@ -58,6 +58,7 @@ function TG_kfAplicar_() {
   return kf;
 }
 TG_kfAplicar_();
+try { TGX_aplicar_(); } catch (eX) {}   // 📑🔗 Declaraciones y Cruce (TG_Cruce.js; si ese archivo carga después, se suman allí)
 /** «kontaflux: sí / no» desde el chat → texto de respuesta, o null si no es ese mensaje. */
 function TG_kfOnOff_(texto) {
   var m = String(texto || '').match(/^\s*\/?kontaflux\s*:?\s*(s[ií]|no)\s*[.!]?\s*$/i);

@@ -44,7 +44,7 @@ function TGX_aplicar_() {
   Object.keys(TGX_PROY_).forEach(function (k) { if (on) TG_PROYECTOS_[k] = TGX_PROY_[k]; else delete TG_PROYECTOS_[k]; });
   return on;
 }
-try { TGX_aplicar_(); } catch (e) { console.warn('Declaraciones y cruce: ' + e.message); }
+try { if (typeof TG_PROYECTOS_ !== 'undefined') TGX_aplicar_(); } catch (e) { console.warn('Declaraciones y cruce: ' + e.message); }   // el orden de carga de los archivos varía
 
 /** Texto al pedirlo (el cruce no es una descarga: se pone en cola en su hoja). */
 function TGX_textoPedido_(acc, txt) {
