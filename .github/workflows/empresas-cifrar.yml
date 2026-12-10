@@ -1,0 +1,36 @@
+name: "🔐 Cifrar lista de empresas"
+# Arma empresas.cifrado.1 y .2 a partir de la lista (en claro si todavía existe, si no la abre con la llave que
+# funcione) y deja el resultado CIFRADO en el resumen, listo para guardarlo en el repositorio. Nunca muestra la
+# lista en claro. Sirve también para renovar las llaves si cambia una de las claves privadas.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cifrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+      - name: Cifrar con las dos llaves
+        env:
+          LL1: ${{ secrets.CLASPRC_JSON }}
+          LL2: ${{ secrets.SUNAT_CLAVES }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, subprocess, json
+          json.load(open("empresas.json"))
+          for i in (1, 2):
+              sec = os.environ.get(f"LL{i}", "")
+              if not sec:
+                  print(f"::error::Falta la clave privada {i}"); raise SystemExit(1)
+              k = hashlib.sha256(("kf-empresas-v1|" + sec).encode()).hexdigest()
+              out = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "100000", "-a", "-A", "-salt",
+                                    "-pass", "env:KF_LL", "-in", "empresas.json"], env=dict(os.environ, KF_LL=k),
+                                   capture_output=True, check=True).stdout.decode()
+              print(f"CIFRADO{i}:{out}")
+          PY
