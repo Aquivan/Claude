@@ -48,7 +48,18 @@ function NOT_tareaCorrer_(d) {
   if (t === 'pdf_drive') {
     var antes = NOT_archivosEnHoja_().length, enMapa = Object.keys(NOT_mapaArchivos_()).length;
     var rp = NOT_conCandado_(function () { return NOT_ordenarPdf_(); });
-    return { ok: !rp.error || rp.nuevos > 0, pdf_en_la_hoja: antes, ya_en_drive_antes: enMapa, copiados_ahora: rp.nuevos, faltan: rp.pendientes,
+    var hn = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(NOT_HOJA.NOTIF), conEnlace = 0, filas = 0;
+    if (hn && hn.getLastRow() > 3) {
+      NOT_ponerEnlacesPdf_(hn);
+      SpreadsheetApp.flush();
+      hn.getRange(4, NOT_COL.PDF, hn.getLastRow() - 3, 1).getRichTextValues().forEach(function (r) {
+        filas++;
+        var hay = false;
+        try { r[0].getRuns().forEach(function (x) { if (x.getLinkUrl()) hay = true; }); } catch (e) {}
+        if (hay) conEnlace++;
+      });
+    }
+    return { ok: !rp.error || rp.nuevos > 0, filas_notif: filas, filas_con_enlace_pdf: conEnlace, col_pdf: NOT_COL.PDF, pdf_en_la_hoja: antes, ya_en_drive_antes: enMapa, copiados_ahora: rp.nuevos, faltan: rp.pendientes,
       no_encontrados: rp.sin_archivo, apagado: !!rp.apagado, error: rp.error };
   }
   if (t === 'motor_estado') return NOT_motorEstado_();
