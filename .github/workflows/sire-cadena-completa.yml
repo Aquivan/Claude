@@ -292,7 +292,10 @@ jobs:
               tareas = []  # ver / cambiar el interruptor no descarga; descargar-ahora baja solo el mes anterior
           # interruptor: con la variable SIRE_ANTIGUO=no la descarga diaria antigua se apaga
           # (la nueva es ⚡ Kontaflux). Las descargas pedidas a mano siguen funcionando.
-          apagada = diaria and (os.environ.get('SIRE_ANTIGUO') or '').strip().lower() in ('no', 'apagado', 'off')
+          # El respaldo automático de GitHub (cron) queda APAGADO salvo SIRE_ANTIGUO=si; si la pide la hoja
+          # (accion=diario), manda el interruptor de la hoja.
+          _ant = (os.environ.get('SIRE_ANTIGUO') or '').strip().lower()
+          apagada = diaria and (_ant in ('no', 'apagado', 'off') or (os.environ.get('EVENTO') == 'schedule' and _ant not in ('si', 'sí', 'on', 'encendido')))
           if apagada:
               saltar_hoy = True
               toca = False
@@ -328,7 +331,7 @@ jobs:
           if accion in ('activar', 'desactivar', 'cambiar'):
               resumen.append(f"- Interruptor actualizado ({accion}). No se descarga nada en esta corrida.")
           if apagada:
-              resumen.append("- 🔌 Descarga diaria ANTIGUA apagada (variable SIRE_ANTIGUO=no): ahora la hace ⚡ Kontaflux. Para volver a encenderla, borre la variable o pongala en si.")
+              resumen.append("- 🔌 Descarga diaria ANTIGUA apagada: ahora la hace ⚡ Kontaflux. Para volver a encenderla, ponga la variable SIRE_ANTIGUO en si (y el interruptor de la hoja Panel SIRE).")
           elif saltar_hoy:
               resumen.append("- La descarga diaria de hoy YA corrio: esta corrida no descarga nada (evita repetir).")
           print('\n'.join(resumen), file=sys.stderr)
