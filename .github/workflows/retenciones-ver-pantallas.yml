@@ -12,7 +12,6 @@ on:
       ruc:
         description: "RUC de la empresa (su Environment con claves SOL)"
         required: true
-        default: "20999000205"
       periodo:
         description: "Mes a buscar AAAAMM"
         required: true

@@ -8,7 +8,6 @@ on:
       ruc:
         description: "RUC de la empresa (su Environment con claves SOL)"
         required: true
-        default: "20999000202"
       periodo:
         description: "Mes AAAAMM"
         required: true

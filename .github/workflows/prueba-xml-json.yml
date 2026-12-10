@@ -10,7 +10,6 @@ on:
       ruc:
         description: "RUC de la empresa (su «environment» con las claves)"
         required: true
-        default: "20999000202"
       periodo:
         description: "Mes AAAAMM (compras)"
         required: true

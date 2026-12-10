@@ -29,7 +29,8 @@ function AE_norm_(t) { return String(t || '').toUpperCase().normalize('NFD').rep
 /** Regex de la abreviatura como palabra (EMPRESA B → «M D» / «EMPRESA B» / «MYD»). */
 function AE_rxAbrev_(ab) {
   const n = AE_norm_(ab);
-  if (/^EMPRESA B$/.test(n)) return /\bM ?(Y )?D\b/;
+  const yy = /^([A-Z]) Y ([A-Z])$/.exec(n);   // sigla «X&Z» → «X Z» / «X Y Z» / «XYZ»
+  if (yy) return new RegExp('\\b' + yy[1] + ' ?(Y )?' + yy[2] + '\\b');
   return new RegExp('\\b' + n.replace(/ /g, ' ?') + '\\b');
 }
 

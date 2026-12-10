@@ -8,7 +8,6 @@ on:
       ruc:
         description: "RUC de la empresa cuyas facturas ya bajadas se vuelven a pedir"
         required: true
-        default: "20999000202"
       niveles:
         description: "Pedidos a la vez a probar, separados por espacio"
         required: true

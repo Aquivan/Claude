@@ -16,7 +16,6 @@ on:
       ruc:
         description: "RUC de la empresa (su Environment con QUESITO_CORREO y QUESITO_CLAVE)"
         required: true
-        default: "20999000202"
       serie:
         description: "Serie de la factura"
         required: true
@@ -48,8 +47,18 @@ jobs:
           sparse-checkout: |
             guias/scripts
             cobranzas/.clasp.json
+            empresas.json
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       # 🧩 Si Quesito pide captcha, el robot se lo manda a la persona por el bot de Telegram/WhatsApp
       # (proyecto Cobranzas). Su dirección se lee con clasp y no se imprime.
       - name: Dirección del bot (para el captcha)
@@ -117,8 +126,11 @@ jobs:
           SERIE: ${{ inputs.serie }}
           NUMERO: ${{ inputs.numero }}
           GITHUB_TOKEN: ${{ github.token }}
-          EMPRESA: ${{ inputs.ruc == '20999000202' && 'EMPRESA B' || inputs.ruc == '20999000203' && 'EMPRESA C' || inputs.ruc }}
-        run: python guias/scripts/quesito_explorar.py --serie "$SERIE" --numero "$NUMERO" --salida pantallas
+          RUC: ${{ inputs.ruc }}
+        run: |
+          # nombre corto de la empresa en Quesito (de la lista cifrada; si no está, el RUC)
+          export EMPRESA=$(python3 -c "import json,os; e=[x for x in json.load(open('empresas.json'))['empresas'] if str(x['ruc'])==os.environ['RUC']]; print((e[0].get('corto') if e else '') or os.environ['RUC'])")
+          python guias/scripts/quesito_explorar.py --serie "$SERIE" --numero "$NUMERO" --salida pantallas
 
       - name: Subir fotos y estructura
         if: always()

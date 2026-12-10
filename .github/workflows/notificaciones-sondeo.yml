@@ -9,7 +9,6 @@ on:
       ruc:
         description: "RUC de la empresa (su Environment con claves SOL)"
         required: true
-        default: "20999000205"
       codigos:
         description: "Códigos de notificación cuyo adjunto llega vacío (separados por espacio). Vacío = sondeo general"
         required: false

@@ -7,14 +7,13 @@ on:
       ruc:
         description: "RUC de la empresa agente (su Environment con claves SOL)"
         required: true
-        default: '20999000205'
 permissions:
   contents: read
 jobs:
   sondeo:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    environment: ${{ inputs.ruc || '20999000205' }}
+    environment: ${{ inputs.ruc }}
     steps:
       - uses: actions/checkout@v4
         with:

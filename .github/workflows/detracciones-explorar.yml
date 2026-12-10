@@ -13,7 +13,6 @@ on:
       ruc:
         description: "RUC de la empresa (su Environment con claves SOL)"
         required: true
-        default: "20999000205"
       modo:
         description: "descarga = probar el descargador directo (sin mandar a la hoja) · sonda = sondeo de bajo nivel del JSON"
         required: true
