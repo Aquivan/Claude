@@ -265,13 +265,22 @@ function CP_escribirMes_(paq) {
   CP_VENTA_ = lib === 'venta';
   var libro = CP_libro_(ruc, anio, true, lib);
   var per = periodo.slice(0, 4) + '-' + periodo.slice(4);
-  var regs = (paq.comprobantes || []).slice().sort(function (a, b) { return (a.fecha + a.serie + ('000000000' + a.numero).slice(-9)) < (b.fecha + b.serie + ('000000000' + b.numero).slice(-9)) ? -1 : 1; });
+  var vistos = {}, regs0 = (paq.comprobantes || []).filter(function (r) {   // 🛡 el mismo comprobante dos veces en el paquete: va una vez
+    if (CP_cfg_().sinRepetidos === false || !r.clave) return true;
+    var k = String(r.clave), ya = vistos[k];
+    if (ya && !(/^🟡/.test(String(ya.sire_estado || '')) && !/^🟡/.test(String(r.sire_estado || '')))) return false;
+    if (ya) ya._fuera = true;
+    vistos[k] = r; return true;
+  }).filter(function (r) { return !r._fuera; });
+  var regs = regs0.slice().sort(function (a, b) { return (a.fecha + a.serie + ('000000000' + a.numero).slice(-9)) < (b.fecha + b.serie + ('000000000' + b.numero).slice(-9)) ? -1 : 1; });
 
   // 🧾 Comprobantes
   var h = libro.getSheetByName('🧾 Comprobantes'), nc = CP_COLS_.length;
   var viejas = CP_leer_(h, nc).filter(function (f) { return String(f[CP_C_['Período']]) !== per; });
   var nuevas = regs.map(function (r) { return CP_fila_(r, per, paq); });
   var todas = viejas.concat(nuevas).sort(CP_orden_);
+  var sr = CP_sinRepetidos_(todas); todas = sr.filas;   // 🛡 una sola fila por comprobante
+  if (sr.n) CP_log_('🛡 Sin repetidos', CP_empresa_(ruc).nombre, periodo + ': ' + sr.n + ' fila(s) repetida(s) quitada(s) (queda la aceptada / la más reciente)');
   CP_reponerLinks_(todas);
   CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1, lib));
   try { CP_retencion_(todas, ruc, lib); } catch (eR) { console.warn('Retención 3%: ' + eR.message); }   // 🧾 CP_Retencion.js
@@ -291,7 +300,7 @@ function CP_escribirMes_(paq) {
         p.valor == null ? '' : Math.round(p.valor * tc * 100) / 100, per, r.clave]);
     });
   });
-  var ptodas = pv.concat(pn).sort(function (a, b) { return CP_orden_(a, b) || (a[5] - b[5]); });
+  var ptodas = CP_prodSin_(pv.concat(pn), sr.quitadas).sort(function (a, b) { return CP_orden_(a, b) || (a[5] - b[5]); });
   CP_volcar_(hp, ptodas, np, CP_PCOLS_);
 
   // análisis
@@ -309,7 +318,62 @@ function CP_escribirMes_(paq) {
   todas.forEach(function (f) { claves[String(f[CP_C_['Clave']])] = 1; });
   var tardias = nuevas.some(function (f) { var k = String(f[CP_C_['Clave modificado']] || ''); return k && !claves[k]; });
   if (tardias) { try { CP_rehacerLibro_(ruc, +anio - 1, lib); } catch (e) { console.warn('libro anterior: ' + e.message); } }
+  // 🛡 enero a marzo: si algo quedó «No anotado» en el año anterior y ahora está aceptado aquí, se quita de allá
+  if (+periodo.slice(4) <= 3) {
+    try {
+      var acep = {};
+      nuevas.forEach(function (f) { if (!/^🟡/.test(String(f[CP_C_['📋 Registro SIRE']]))) acep[String(f[CP_C_['Clave']])] = 1; });
+      CP_quitarNoAnotadosAnterior_(ruc, +anio - 1, lib, acep);
+    } catch (e) { console.warn('sin repetidos (año anterior): ' + e.message); }
+  }
   return { texto: (CP_VENTA_ ? 'ventas: ' : 'compras: ') + regs.length + ' comprobante(s) · ' + pn.length + ' producto(s) · ' + Math.round((Date.now() - t0) / 1000) + ' s' };
+}
+
+/** 🛡 Nunca dos filas del mismo comprobante (misma Clave) en el libro del año. Si se repite, queda UNA: la aceptada
+ *  antes que la «🟡 No anotada» y, entre iguales, la del período más reciente (p. ej. no anotada en octubre y aceptada
+ *  en noviembre → queda la de noviembre). Se apaga en ⚙️ Opciones (sinRepetidos). → {filas, quitadas: {'per|clave':1}, n} */
+function CP_sinRepetidos_(filas) {
+  var out = { filas: filas, quitadas: {}, n: 0 };
+  if (CP_cfg_().sinRepetidos === false) return out;
+  var C = CP_C_, mejor = {};
+  var rango = function (f) { return (/^🟡/.test(String(f[C['📋 Registro SIRE']])) ? '0' : '1') + String(f[C['Período']]); };
+  filas.forEach(function (f, i) {
+    var k = String(f[C['Clave']] || '');
+    if (!k) return;
+    if (mejor[k] === undefined || rango(f) > rango(filas[mejor[k]])) mejor[k] = i;
+  });
+  out.filas = filas.filter(function (f, i) {
+    var k = String(f[C['Clave']] || '');
+    if (!k || mejor[k] === i) return true;
+    var pq = String(f[C['Período']]);
+    if (pq !== String(filas[mejor[k]][C['Período']])) out.quitadas[pq + '|' + k] = 1;   // mismo mes: sus productos son los de la que queda
+    out.n++;
+    return false;
+  });
+  return out;
+}
+function CP_prodSin_(prod, quitadas) {
+  return prod.filter(function (p) { return !quitadas[String(p[CP_P_['Período']]) + '|' + String(p[CP_P_['Clave']])]; });
+}
+
+/** 🛡 Compras «🟡 No anotadas» del año anterior que ahora quedaron aceptadas en este libro: se quitan de allá. */
+function CP_quitarNoAnotadosAnterior_(ruc, anio, lib, aceptadas) {
+  if (CP_cfg_().sinRepetidos === false || !Object.keys(aceptadas).length) return 0;
+  var libro = CP_libro_(ruc, String(anio), false, lib), h = libro ? libro.getSheetByName('🧾 Comprobantes') : null;
+  if (!h) return 0;
+  var filas = CP_leer_(h, CP_COLS_.length), q = {}, n = 0;
+  var quedan = filas.filter(function (f) {
+    var k = String(f[CP_C_['Clave']]);
+    if (/^🟡/.test(String(f[CP_C_['📋 Registro SIRE']])) && aceptadas[k]) { q[String(f[CP_C_['Período']]) + '|' + k] = 1; n++; return false; }
+    return true;
+  });
+  if (!n) return 0;
+  CP_volcar_(h, quedan, CP_COLS_.length);
+  var hp = libro.getSheetByName('📦 Productos');
+  CP_volcar_(hp, CP_prodSin_(CP_leerProd_(hp), q), CP_PCOLS_.length, CP_PCOLS_);
+  CP_rehacerLibro_(ruc, anio, lib);
+  CP_log_('🛡 Sin repetidos', CP_empresa_(ruc).nombre, n + ' «No anotada(s)» de ' + anio + ' ya aceptada(s) en ' + (+anio + 1) + ': quitada(s) de ' + anio);
+  return n;
 }
 
 function CP_leer_(h, nc) {
@@ -428,12 +492,14 @@ function CP_rehacerLibro_(ruc, anio, lib) {
   var libro = CP_libro_(ruc, String(anio), false, lib);
   if (!libro) return null;
   var h = libro.getSheetByName('🧾 Comprobantes'), todas = CP_leer_(h, CP_COLS_.length).sort(CP_orden_);
+  var sr = CP_sinRepetidos_(todas); todas = sr.filas;   // 🛡 una sola fila por comprobante
   CP_derivados_(todas, CP_notasDe_(ruc, +anio + 1, lib));
   try { CP_retencion_(todas, ruc, lib); } catch (eR) { console.warn('Retención 3%: ' + eR.message); }   // 🧾 CP_Retencion.js
   CP_reponerLinks_(todas);
   CP_volcar_(h, todas, CP_COLS_.length);
   CP_productosCelda_(h, todas);
-  var ptodas = CP_leerProd_(libro.getSheetByName('📦 Productos'));
+  var hpr = libro.getSheetByName('📦 Productos'), ptodas = CP_leerProd_(hpr);
+  if (sr.n) { ptodas = CP_prodSin_(ptodas, sr.quitadas); CP_volcar_(hpr, ptodas, CP_PCOLS_.length, CP_PCOLS_); }
   CP_porProducto_(libro, ptodas);
   CP_notas_(libro, todas);
   CP_detracciones_(libro, todas);

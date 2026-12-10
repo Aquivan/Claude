@@ -77,6 +77,8 @@ function CP_grpVista_(lib, datos) {
   var listaAnios = Object.keys(anios).sort().reverse();
   if (!listaAnios.length) listaAnios = [CP_mesAtras_(1).slice(0, 4)];
   var meses = ['Todo el año'].concat(CP_.MESES.slice(1)), sire = ['Todos', '✅ Aceptados', '🟡 No anotados', '🔵 Propuesta', '⚠️ Solo propuesta'];
+  var fA4 = '="🧾 "&TEXT(COUNTA(A7:A),"#,##0")&" comprobantes   ·   Base S/ "&TEXT(SUMIF(R7:R,"<>🟡*",J7:J),"#,##0.00")&"   ·   IGV S/ "&TEXT(SUMIF(R7:R,"<>🟡*",K7:K),"#,##0.00")' +
+      '&"   ·   Total S/ "&TEXT(SUMIF(R7:R,"<>🟡*",N7:N),"#,##0.00")&"   ·   Detracciones S/ "&TEXT(SUMIF(R7:R,"<>🟡*",Q7:Q),"#,##0")&"   ·   🟡 No anotados (no suman): "&COUNTIF(R7:R,"🟡*")';   // 🟡 No anotados: se cuentan aparte y no suman
   var nueva = !h;
   if (nueva) h = ss.insertSheet(g.vista, Math.min(3, ss.getSheets().length));
   var regla = function (lista) { return SpreadsheetApp.newDataValidation().requireValueInList(lista, true).setAllowInvalid(false).build(); };
@@ -98,8 +100,7 @@ function CP_grpVista_(lib, datos) {
     h.getRange('P2:Z3').merge().setFontColor(CP_.GRIS).setFontSize(8).setWrap(true);
     h.setRowHeight(3, 28);
     // resumen de lo que se ve
-    h.getRange('A4:AA4').merge().setFormula('="🧾 "&TEXT(COUNTA(A7:A),"#,##0")&" comprobantes   ·   Base S/ "&TEXT(SUM(J7:J),"#,##0.00")&"   ·   IGV S/ "&TEXT(SUM(K7:K),"#,##0.00")' +
-      '&"   ·   Total S/ "&TEXT(SUM(N7:N),"#,##0.00")&"   ·   Detracciones S/ "&TEXT(SUM(Q7:Q),"#,##0")&"   ·   🟡 No anotados: "&COUNTIF(R7:R,"🟡*")')
+    h.getRange('A4:AA4').merge().setFormula(fA4)
       .setFontWeight('bold').setFontColor(g.color).setBackground('#F8FAFC');
     h.setRowHeight(4, 30);
     var tit = ['Empresa', 'Período', 'Fecha', 'Tipo', 'Serie-N°', 'RUC', g.quien, '📦 Productos', 'Mon.', 'Base imponible', 'IGV', 'No gravado', 'Total', 'Total S/', 'Neto S/',
@@ -137,6 +138,7 @@ function CP_grpVista_(lib, datos) {
   } else if (h.getMaxRows() < (datos || []).length + 10) {
     h.insertRowsAfter(h.getMaxRows(), (datos || []).length + 10 - h.getMaxRows());
   }
+  if (String(h.getRange('A4').getFormula()).indexOf('SUMIF') < 0) h.getRange('A4').setFormula(fA4);   // pestaña de antes: totales sin 🟡
   // listas al día (las empresas y los años cambian)
   h.getRange('B3').setDataValidation(regla(empresas));
   try { CP_grpVarias_(h, D, nombres); } catch (e) { console.warn('grupo varias: ' + e.message); }
