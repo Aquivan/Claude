@@ -11,6 +11,7 @@ var TG_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
+  ['sire_kf', '📅 Revisar en ⚡ Kontaflux qué meses tienen el SIRE presentado (marca los presentados, como hace solo cada hora)'],
   ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)'],
   ['retencion_3', '🧾 Probar la consulta de retención 3% del bot (solo cuenta)'],
   ['guias_tg', '🚚 Probar el botón «Guías de remisión» del bot: pide el mes actual de todas las empresas'],
@@ -36,6 +37,7 @@ function TG_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cobranzas', v: 2,
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
+  if (t === 'sire_kf') { CacheService.getScriptCache().remove('tgv_sire_kf'); var t0 = Date.now(), nk = TGV_detectarSireRepo_(TG_ss_()); return { ok: true, marcados_nuevos: nk, seg: Math.round((Date.now() - t0) / 1000) }; }
   if (t === 'fuentes_kf') return TG_tareaFuentesKf_();
   if (t === 'retencion_3') return TG_tareaRet3_(d);
   if (t === 'guias_tg') { var p = TG_PROYECTOS_.guias, inp = p.inputs({ empresa: 'todas', desde: TG_mes_(0) }); TG_pedirProyecto_(TG_cfg_(TG_ss_()), p, inp);

@@ -36,7 +36,6 @@ function onOpen() {
       .addItem('✏️ Editar la guía con formulario', 'GR_menuEditar')
       .addItem('📄 Duplicar la guía seleccionada', 'GR_menuDuplicar')
       .addItem('📥 Importar datos (del Excel de guías)', 'GR_menuImportar')
-      .addItem('🔑 Token de GitHub (para leer el SIRE)', 'GR_menuToken')
       .addItem('🧰 Preparar / reparar la hoja', 'GR_menuPreparar'))
     .addItem('🌐 Portal web (usuarios y enlace)', 'GR_menuPortal')
     .addItem('📖 Ayuda', 'GR_menuAyuda')
@@ -253,7 +252,7 @@ function GR_hojaProductos_(ss) {
   cols.forEach(function (c, i) { sh.setColumnWidth(i + 1, c[1]); });
   sh.getRange(1, 1).setNote('Solo para guías PARCIALES (¿Todo lo de la factura? = NO) o sin factura: una fila por producto que va en esa guía.\n' +
     'ID guía = el ID de la fila en 🚚 Guías (ej. G-000012). En Quesito se dejan solo estos productos con estas cantidades.');
-  sh.getRange(1, 4).setNote('Como figura en la factura (📥 Traer datos de la factura lo llena, del SIRE o de Quesito): el robot busca la línea por este nombre.');
+  sh.getRange(1, 4).setNote('Como figura en la factura (📥 Traer datos de la factura lo llena, de ⚡ Kontaflux o de Quesito): el robot busca la línea por este nombre.');
   sh.getRange(1, 10).setNote('SI = va toda la cantidad de esa línea de la factura; NO = solo una parte (la cantidad de esta fila).');
   sh.getRange(1, 8).setNote('Si todos los productos de la guía tienen peso (o bultos), la guía los suma sola.');
   sh.setRowHeight(1, 36); sh.setFrozenRows(1);

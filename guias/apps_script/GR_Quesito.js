@@ -1,7 +1,7 @@
 /**
  * 🚚 Guías — 📥 Traer datos de la factura: con solo la empresa y el N° de factura (o de cotización) se completa la fila
  * (cliente, dirección, productos y cantidades). Lo que ya estaba escrito se respeta.
- *   1. 🔎 SIRE de ventas (lo baja el robot de GitHub): al instante, sin sesión. Cliente y productos.
+ *   1. 🔎 Ventas de ⚡ Kontaflux (Drive): al instante, sin sesión. Cliente y productos.
  *   2. 📥 Quesito (gre-quesito.yml, modo leer: NO crea nada), solo cuando hace falta: factura que aún no está en el
  *      SIRE (la de hoy), solo la cotización, productos que se distinguen por el lote, o falta la dirección de llegada.
  *   Guías por SUNAT (empresas sin Quesito): solo el SIRE.
@@ -65,7 +65,7 @@ function GR_traerDatosFila_(ss, sh, fila, op) {
     }
     if (fuente === 'sire') {   // solo el SIRE: no se pide nada a Quesito
       sh.getRange(fila, GR_col_('msg')).setValue((m ? m + ' ' : '') + '⚠️ El SIRE no tiene los productos de esta factura (' + porQue.join('; ') + '): pruebe 🌐 Quesito público o 🔐 Quesito con su cuenta.');
-      return msgs.push(r.id + ': ' + (m ? '🔎 del SIRE, ' : '') + 'sin productos en el SIRE.');
+      return msgs.push(r.id + ': ' + (m ? '🔎 de Kontaflux, ' : '') + 'sin productos en Kontaflux.');
     }
     if (fuente === 'publico' || fuente === 'cuenta') porQue = [fuente === 'publico' ? 'pedido: consulta pública' : 'pedido: con su cuenta'];
     if (!quesito) {   // guía por SUNAT: no hay Quesito que mirar
@@ -78,16 +78,16 @@ function GR_traerDatosFila_(ss, sh, fila, op) {
         fuente: fuente === 'publico' || fuente === 'cuenta' ? fuente : '' } : null } });   // con el total: «Buscar comprobante» (sin sesión)
     if (!c.ok || !c.caso) {
       sh.getRange(fila, GR_col_('msg')).setValue((m ? m + ' ' : '') + '⚠️ Quesito: ' + (c.error || 'el bot no aceptó el pedido'));
-      return msgs.push(r.id + ': ' + (m ? '🔎 del SIRE; ' : '') + '⚠️ Quesito: ' + (c.error || 'el bot no aceptó el pedido'));
+      return msgs.push(r.id + ': ' + (m ? '🔎 de Kontaflux; ' : '') + '⚠️ Quesito: ' + (c.error || 'el bot no aceptó el pedido'));
     }
     sh.getRange(fila, GR_col_('caso')).setValue(c.caso);
     if (c.vivo) PropertiesService.getDocumentProperties().setProperty('GR_VIVO_URL', c.vivo);   // 📺 se abre con «Abrir la última transmisión»
     var ojoM = (m.match(/Ojo: .*$/) || [''])[0];
     sh.getRange(fila, GR_col_('msg')).setValue('📥 Leyendo en Quesito ' + (fac ? 'la factura ' + fac : 'la cotización ' + cot) + ' (' + porQue.join('; ') + ')… 1–3 min, no se crea nada.' +
-      (m ? ' Ya puse lo del SIRE.' + (ojoM ? ' ' + ojoM : '') : ''));
+      (m ? ' Ya puse lo de Kontaflux.' + (ojoM ? ' ' + ojoM : '') : ''));
     sh.getRange(fila, GR_col_('actualizado')).setValue(new Date());
     pedidas++;
-    msgs.push(r.id + ': ' + (sire ? '🔎 cliente del SIRE; ' : '') + '📥 Quesito (' + porQue.join('; ') + ')…');
+    msgs.push(r.id + ': ' + (sire ? '🔎 cliente de Kontaflux; ' : '') + '📥 Quesito (' + porQue.join('; ') + ')…');
   })();
   return { msgs: msgs, pedidas: pedidas };
 }

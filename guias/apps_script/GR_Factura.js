@@ -1,54 +1,73 @@
 /**
- * 🚚 Guías — datos de la factura desde el SIRE (ventas) que baja GitHub: cliente y productos con su cantidad.
- * Lee sire/<RUC>/historico/<AAAAMM>/reporte_parseado_ventas.csv del repositorio (columnas items_descripcion e
- * items_cantidad, sacadas del XML de cada factura).
+ * 🚚 Guías — datos de la factura desde ⚡ Kontaflux (la descarga nueva): cliente y productos con su cantidad.
+ * Lee el libro «📊 Ventas AAAA · Empresa» de la carpeta ⚡ Kontaflux / «Empresa (RUC)» / AAAA (pestañas
+ * 🧾 Comprobantes y 📦 Productos). Ya no usa nada de la descarga SIRE antigua (GitHub).
  *   - Con N° de factura: llena el destinatario y, si la guía es parcial, la descripción de cada producto
  *     (se reconoce por la cantidad).
  *   - Sin N° de factura (solo cotización): busca la factura cuyos productos tienen esas cantidades.
  */
 
-var GR_GH_ = { owner: 'Aquivan', repo: 'Claude', rama: 'claude/python-codes-izve18' };
+var GR_KF_RAIZ_ = ['⚡ Kontaflux', '📒 Comprobantes SUNAT · Pro'];
 
+/** (Se deja por compatibilidad con el menú antiguo: ya no hace falta token de GitHub.) */
 function GR_menuToken() { GR_guardia_();
-  var ui = SpreadsheetApp.getUi(), p = PropertiesService.getScriptProperties();
-  var r = ui.prompt('🔑 Token de GitHub', 'Para leer las facturas del SIRE que guarda GitHub (el mismo token de las otras hojas del grupo, permiso de lectura de "Contents").\n' +
-    (p.getProperty('GR_GITHUB_TOKEN') ? 'Ya hay uno guardado: escriba otro para cambiarlo.' : ''), ui.ButtonSet.OK_CANCEL);
-  if (r.getSelectedButton() !== ui.Button.OK || !r.getResponseText().trim()) return;
-  p.setProperty('GR_GITHUB_TOKEN', r.getResponseText().trim());
-  ui.alert('Token guardado (solo en esta hoja, no en celdas).');
+  SpreadsheetApp.getUi().alert('Ya no hace falta token: las facturas se leen de ⚡ Kontaflux en Drive.');
 }
 
-/** Texto de un archivo del repositorio, o null si no existe. */
-function GR_ghTexto_(ruta) {
-  var tok = PropertiesService.getScriptProperties().getProperty('GR_GITHUB_TOKEN');
-  var url = tok ? 'https://api.github.com/repos/' + GR_GH_.owner + '/' + GR_GH_.repo + '/contents/' + ruta + '?ref=' + encodeURIComponent(GR_GH_.rama)
-    : 'https://raw.githubusercontent.com/' + GR_GH_.owner + '/' + GR_GH_.repo + '/' + GR_GH_.rama + '/' + ruta;
-  var op = { muteHttpExceptions: true, headers: tok ? { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github.raw' } : {} };
-  var r = UrlFetchApp.fetch(url, op), c = r.getResponseCode();
-  if (c === 404) return null;
-  if (c === 401 || c === 403) throw new Error('GitHub no dejó leer (HTTP ' + c + '): ponga el token en 🚚 Guías → 🔑 Token de GitHub.');
-  if (c >= 300) throw new Error('GitHub respondió HTTP ' + c + '.');
-  return r.getContentText('UTF-8');
+/** ID del libro de ventas de Kontaflux de una empresa y año (se recuerda), o '' si no hay. */
+function GR_kfLibro_(ruc, anio) {
+  var p = PropertiesService.getScriptProperties(), k = 'GR_KF_' + ruc + '_' + anio, id = p.getProperty(k);
+  if (id) { try { if (!DriveApp.getFileById(id).isTrashed()) return id; } catch (e) {} }
+  var raiz = null;
+  for (var i = 0; i < GR_KF_RAIZ_.length && !raiz; i++) { var it = DriveApp.getFoldersByName(GR_KF_RAIZ_[i]); if (it.hasNext()) raiz = it.next(); }
+  if (!raiz) throw new Error('no encuentro la carpeta ⚡ Kontaflux en Drive');
+  var ie = raiz.getFolders(), emp = null;
+  while (ie.hasNext()) { var fe = ie.next(); if (fe.getName().indexOf('(' + ruc + ')') >= 0) { emp = fe; break; } }
+  if (!emp) return '';
+  var ia = emp.getFoldersByName(String(anio));
+  if (!ia.hasNext()) return '';
+  var fa = ia.next(), pref = '📊 Ventas ' + anio, busca = function (c) {
+    var it = c.getFiles();
+    while (it.hasNext()) { var f = it.next(); if (!f.isTrashed() && f.getName().indexOf(pref) === 0 && f.getMimeType() === MimeType.GOOGLE_SHEETS) return f.getId(); }
+    return '';
+  };
+  var sub = fa.getFoldersByName('Ventas');
+  id = (sub.hasNext() && busca(sub.next())) || busca(fa);
+  if (id) p.setProperty(k, id);
+  return id;
 }
 
-/** Facturas del SIRE de ventas de una empresa en un periodo: [{serie, numero, fecha, ruc, cliente, items:[{desc, cant}]}]. */
+/** Facturas de ventas de una empresa en un periodo: [{serie, numero, fecha, ruc, cliente, items:[{desc, cant}]}]. */
 var GR_VENTAS_CACHE_ = {};
 function GR_ventas_(ruc, periodo) {
   var k = ruc + '|' + periodo;
   if (GR_VENTAS_CACHE_[k]) return GR_VENTAS_CACHE_[k];
-  var txt = GR_ghTexto_('sire/' + ruc + '/historico/' + periodo + '/reporte_parseado_ventas.csv'), out = [];
-  if (txt) {
-    var v = Utilities.parseCsv(txt.replace(/^﻿/, '')), h = v[0].map(function (x) { return GR_norm_(x); });
-    var c = function (n) { return h.indexOf(GR_norm_(n)); };
-    var iS = c('Serie del CDP'), iN = c('Nro CP o Doc. Nro Inicial (Rango)'), iF = c('Fecha de emisión'), iR = c('Nro Doc Identidad'),
-      iC = c('Apellidos Nombres/ Razón Social'), iD = c('items_descripcion'), iQ = c('items_cantidad'), iT = c('Tipo CP/Doc.'),
-      iTot = c('Total CP'), iMon = c('Moneda'), iBI = c('BI Gravada'), iIGV = c('IGV / IPM');
-    v.slice(1).forEach(function (f) {
-      if (iT >= 0 && ['01', '03', '1', '3'].indexOf(String(f[iT]).trim()) < 0) return;
-      var ds = iD >= 0 ? String(f[iD] || '').split(' || ') : [], qs = iQ >= 0 ? String(f[iQ] || '').split(' || ') : [];
-      out.push({ serie: String(f[iS]).trim(), numero: Number(f[iN]), fecha: f[iF], ruc: String(f[iR]).trim(), cliente: String(f[iC]).trim(),
+  var out = [], id = GR_kfLibro_(ruc, String(periodo).slice(0, 4)), per = String(periodo).slice(0, 4) + '-' + String(periodo).slice(4);
+  if (id) {
+    var ss = SpreadsheetApp.openById(id);
+    var tabla = function (nombre) {
+      var h = ss.getSheetByName(nombre);
+      if (!h || h.getLastRow() < 2) return { v: [], c: function () { return -1; } };
+      var v = h.getRange(1, 1, h.getLastRow(), h.getLastColumn()).getValues(), cab = v[0].map(function (x) { return GR_norm_(x); });
+      return { v: v.slice(1), c: function () { for (var i = 0; i < arguments.length; i++) { var j = cab.indexOf(GR_norm_(arguments[i])); if (j >= 0) return j; } return -1; } };
+    };
+    var C = tabla('🧾 Comprobantes'), P = tabla('📦 Productos');
+    var cP = P.c('Período'), cK = P.c('Clave'), cD = P.c('Descripción'), cQ = P.c('Cantidad'), items = {};
+    P.v.forEach(function (f) {
+      if (cP >= 0 && String(f[cP]) !== per) return;
+      var kk = String(f[cK]); (items[kk] = items[kk] || []).push({ desc: String(f[cD] || '').trim(), cant: Number(f[cQ]) || 0 });
+    });
+    var iF = C.c('Fecha'), iT = C.c('Tipo'), iSN = C.c('Serie-N°'), iR = C.c('RUC'), iC = C.c('Cliente', 'Proveedor'), iTot = C.c('Total'),
+      iMon = C.c('Mon.'), iBI = C.c('Base imponible'), iIGV = C.c('IGV'), iP = C.c('Período'), iK = C.c('Clave');
+    C.v.forEach(function (f) {
+      if (iP >= 0 && String(f[iP]) !== per) return;
+      var tipo = String(f[iT] || '').match(/^\s*(\d{1,2})/);
+      if (!tipo || ['01', '03', '1', '3'].indexOf(tipo[1]) < 0) return;
+      var sn = String(f[iSN] || '').trim(), j = sn.lastIndexOf('-');
+      if (j <= 0) return;
+      out.push({ serie: sn.slice(0, j), numero: Number(sn.slice(j + 1)), fecha: f[iF], ruc: String(f[iR]).trim(), cliente: String(f[iC] || '').trim(),
         total: iTot >= 0 ? f[iTot] : '', moneda: iMon >= 0 ? f[iMon] : '', bi: iBI >= 0 ? f[iBI] : '', igv: iIGV >= 0 ? f[iIGV] : '',
-        items: qs.map(function (q, i) { return { desc: String(ds[i] || '').trim(), cant: Number(String(q).replace(/,/g, '')) || 0 }; }).filter(function (x) { return x.cant > 0 || x.desc; }) });
+        items: (items[String(f[iK])] || []).filter(function (x) { return x.cant > 0 || x.desc; }) });
     });
   }
   GR_VENTAS_CACHE_[k] = out;
@@ -92,7 +111,7 @@ function GR_buscarFactura_(empresaRuc, serie, numero, fecha, cantidades) {
       if (f) return { f: f };
     }
   }
-  if (numero) return { error: 'la factura ' + (serie || '') + '-' + numero + ' no está en el SIRE de ventas de ' + pers.join(', ') + ' (¿ya se descargó?)' };
+  if (numero) return { error: 'la factura ' + (serie || '') + '-' + numero + ' no está en las ventas de ⚡ Kontaflux de ' + pers.join(', ') + ' (¿ya se descargó?)' };
   if (!cantidades || !cantidades.length) return { error: 'sin N° de factura ni productos con cantidad para buscarla' };
   var hits = [];
   pers.forEach(function (p) {
@@ -101,7 +120,7 @@ function GR_buscarFactura_(empresaRuc, serie, numero, fecha, cantidades) {
     });
   });
   if (hits.length === 1) return { f: hits[0], porCantidad: true };
-  return { error: hits.length ? hits.length + ' facturas tienen esas cantidades: ponga el N°' : 'ninguna factura del SIRE tiene esas cantidades (puede que aún no se emita o no se descargue)' };
+  return { error: hits.length ? hits.length + ' facturas tienen esas cantidades: ponga el N°' : 'ninguna factura de ⚡ Kontaflux tiene esas cantidades (puede que aún no se emita o no se descargue)' };
 }
 
 /** Menú 🔎: para las filas seleccionadas de 🚚 Guías. */

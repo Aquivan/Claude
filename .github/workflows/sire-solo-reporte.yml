@@ -234,6 +234,8 @@ jobs:
 
       - name: Guardar en el repositorio
         id: guardar
+        # 🔒 Botón: solo guarda en GitHub (público) si la variable SIRE_EN_GITHUB = si. Apagado por defecto.
+        if: vars.SIRE_EN_GITHUB == 'si'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

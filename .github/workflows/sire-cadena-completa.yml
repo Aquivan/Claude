@@ -2016,7 +2016,8 @@ jobs:
           true
 
       - name: Guardar todo en el repositorio
-        if: env.SIRE_PENDIENTE != '1'
+        # 🔒 Botón: solo guarda en GitHub (público) si la variable SIRE_EN_GITHUB = si. Apagado por defecto.
+        if: env.SIRE_PENDIENTE != '1' && vars.SIRE_EN_GITHUB == 'si'
         env:
           ES_RANGO: ${{ matrix.empresa.es_rango }}
         run: |
@@ -2106,7 +2107,7 @@ jobs:
           fi
 
       - name: Avisar a la Sheet (webhook instantaneo, opcional)
-        if: env.SIRE_PENDIENTE != '1'
+        if: env.SIRE_PENDIENTE != '1' && vars.SIRE_EN_GITHUB == 'si'
         # 100% opcional -- si no configuraste SHEET_WEBHOOK_URL/SHEET_WEBHOOK_SECRET
         # como Repository secrets, este paso se omite solo con un aviso, sin
         # romper nada. Reemplaza la ESPERA de la importacion periodica/el

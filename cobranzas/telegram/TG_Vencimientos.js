@@ -284,37 +284,49 @@ function TGV_detectarSire_(ss, c) {
 }
 
 /**
- * SIRE presentado, segunda verificación: el robot SIRE baja de SUNAT el registro y, si el periodo ya está
- * PRESENTADO, SUNAT entrega el registro generado (se guarda como Aceptada_venta.zip / Aceptada_compra.zip);
- * si no, solo la propuesta (Propuesta_*.zip). Presentado = hay registro aceptado y ningún libro quedó solo en
- * propuesta. Se consulta como mucho una vez por hora (una lectura de GitHub por empresa).
+ * SIRE presentado, segunda verificación: ⚡ Kontaflux guarda en «🧮 Liquidación IGV AAAA · Empresa», pestaña
+ * 🗂️ SIRE, el estado de cada mes y libro (✅ aceptado · 🔁 aceptado con cambios · 🟡/🔵 solo propuesta).
+ * Presentado = algún libro del mes está aceptado y ninguno quedó solo en propuesta.
+ * Ya no lee nada de la descarga SIRE antigua (GitHub). Se consulta como mucho una vez por hora.
  */
 function TGV_detectarSireRepo_(ss) {
   var c = CacheService.getScriptCache();
-  if (c.get('tgv_sire_repo')) return 0;
-  c.put('tgv_sire_repo', '1', 3600);
+  if (c.get('tgv_sire_kf')) return 0;
+  c.put('tgv_sire_kf', '1', 3600);
   var cfg; try { cfg = TG_cfg_(ss); } catch (e) { return 0; }
-  if (!cfg.github) return 0;
-  var n = 0, pres = TGV_presentaciones_(ss), desde = TGV_periodoMenos_(TGV_hoyLima_(), 3);
-  (cfg.cob.grupo || []).forEach(function (ruc) {
-    var arbol;
-    try { arbol = TG_gh_(cfg, '/git/trees/' + encodeURIComponent(cfg.rama + ':sire/' + ruc + '/historico') + '?recursive=1'); } catch (e) { return; }
-    var est = {};
-    (arbol.tree || []).forEach(function (t) {
-      var m = String(t.path).match(/^(\d{6})\/(Aceptada|Propuesta)_(compra|venta)\.zip$/);
-      if (!m || m[1] < desde) return;
-      var x = est[m[1]] = est[m[1]] || {};
-      if (m[2] === 'Aceptada' || !x[m[3]]) x[m[3]] = m[2];
+  var raiz = (typeof KFX_raiz_ === 'function') ? KFX_raiz_() : null;
+  if (!raiz) return 0;
+  var n = 0, pres = TGV_presentaciones_(ss), desde = TGV_periodoMenos_(TGV_hoyLima_(), 3), grupo = (cfg.cob && cfg.cob.grupo) || [];
+  var anios = {}; anios[desde.slice(0, 4)] = 1; anios[Utilities.formatDate(new Date(), 'America/Lima', 'yyyy')] = 1;
+  var ie = raiz.getFolders();
+  while (ie.hasNext()) {
+    var fe = ie.next(), m = fe.getName().match(/\((\d{11})\)\s*$/);
+    if (!m || grupo.indexOf(m[1]) < 0) continue;
+    var ruc = m[1], est = {};
+    Object.keys(anios).forEach(function (anio) {
+      var ia = fe.getFoldersByName(anio);
+      if (!ia.hasNext()) return;
+      var it = ia.next().getFiles(), libro = null;
+      while (it.hasNext()) { var f = it.next(); if (!f.isTrashed() && f.getName().indexOf('🧮 Liquidación IGV ' + anio) === 0) { libro = f; break; } }
+      if (!libro) return;
+      var h = SpreadsheetApp.openById(libro.getId()).getSheetByName('🗂️ SIRE');
+      if (!h || h.getLastRow() < 2) return;
+      h.getRange(2, 1, h.getLastRow() - 1, 4).getValues().forEach(function (r) {
+        var k = String(r[0]).match(/^(\d{6})\|([VC])$/), e = String(r[3] || '');
+        if (!k || k[1] < desde) return;
+        var x = est[k[1]] = est[k[1]] || {};
+        x[k[2]] = /^(✅|🔁|⚠)/.test(e) ? 'Aceptada' : /^(🟡|🔵)/.test(e) ? 'Propuesta' : '';
+      });
     });
     Object.keys(est).forEach(function (per) {
-      var x = est[per], libros = Object.keys(x);
+      var x = est[per], libros = Object.keys(x).filter(function (l) { return x[l]; });
       if (!libros.some(function (l) { return x[l] === 'Aceptada'; }) || libros.some(function (l) { return x[l] === 'Propuesta'; })) return;
       if (pres[ruc + '|' + per + '|sire']) return;
-      if (TGV_marcar_(ss, ruc, per, 'sire', 'SUNAT: registro SIRE ' + libros.map(function (l) { return l === 'venta' ? 'RVIE' : 'RCE'; }).join(' y ') + ' generado (automático)')) {
+      if (TGV_marcar_(ss, ruc, per, 'sire', '⚡ Kontaflux: registro SIRE ' + libros.map(function (l) { return l === 'V' ? 'RVIE' : 'RCE'; }).join(' y ') + ' aceptado (automático)')) {
         n++; pres[ruc + '|' + per + '|sire'] = true;
       }
     });
-  });
+  }
   return n;
 }
 
@@ -426,7 +438,7 @@ function TGV_previo_(ss) {
     (porPer[x.periodo] = porPer[x.periodo] || {})[x.ruc] = true;
   });
   // 📑 SIRE: igual que el 621, antes del aviso se pregunta a SUNAT (solo el registro, rápido): si ya se presentó,
-  // SUNAT entrega el registro generado y TGV_detectarSireRepo_ lo marca solo (así no avisa «por presentar»).
+  // ⚡ Kontaflux anota el registro aceptado y TGV_detectarSireRepo_ lo marca solo (así no avisa «por presentar»).
   Object.keys(sire).forEach(function (per) {
     try {
       var cfg = TG_cfg_(ss), p = TG_PROYECTOS_.sire_rapido;

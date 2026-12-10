@@ -102,6 +102,8 @@ jobs:
           python3 /tmp/convertir_sire.py
 
       - name: Guardar el CSV convertido en el repositorio
+        # 🔒 Botón: solo guarda en GitHub (público) si la variable SIRE_EN_GITHUB = si. Apagado por defecto.
+        if: vars.SIRE_EN_GITHUB == 'si'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
