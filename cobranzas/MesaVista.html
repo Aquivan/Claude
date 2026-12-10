@@ -561,7 +561,7 @@ function iniTab(t) {
     '<input id="iniQ" placeholder="🔎 proveedor/cliente, RUC o número (vacío = todas)" style="width:340px"> <button onclick="iniSire()">Buscar en el SIRE</button>';
   if (t === 'excl') { h = '<div id="excLista">⏳ Leyendo…</div>'; setTimeout(excLista, 0); }
   if (t === 'varias') h = '<div style="color:#475569;font-size:12.5px;margin-bottom:4px">Una por línea (hasta 20): <b>RUC o razón social + serie-número</b>; para notas ponga NC o ND. El robot entra <b>una sola vez</b> a SUNAT con la clave de la empresa elegida arriba y baja el XML y PDF oficiales de todas.</div>' +
-    '<textarea id="iniVar" rows="6" style="width:100%;box-sizing:border-box;font:12.5px monospace" placeholder="20604785775 F001-10892&#10;LACTEOS SUR F001-10780&#10;NC 20999000005 FC01-12"></textarea>' +
+    '<textarea id="iniVar" rows="6" style="width:100%;box-sizing:border-box;font:12.5px monospace" placeholder="20999000004 F001-10892&#10;LACTEOS SUR F001-10780&#10;NC 20999000005 FC01-12"></textarea>' +
     '<div style="margin-top:4px"><button class="p" onclick="iniVarias()">🔎 Buscar todas en SUNAT</button> <span id="iniVarMsg" style="font-size:12.5px"></span></div>';
   if (t === 'una') h = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px">' +
     [['iRuc', 'RUC proveedor / cliente'], ['iNom', 'Nombre'], ['iTipo', 'Tipo'], ['iDoc', 'Serie-número (F001-10892)'], ['iFe', 'Fecha emisión', 'date'], ['iVe', 'Vence', 'date'], ['iMon', 'Moneda'], ['iTot', 'Total'], ['iSal', 'Saldo al corte (vacío = total)'], ['iObs', 'Observación']].map(function (x) {

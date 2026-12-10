@@ -31,7 +31,7 @@
 | ¿Dónde está guardado? | En GitHub, repositorio Aquivan/Claude, carpeta docs/: MANUAL_DEL_PROYECTO.xlsx (este Excel) y MANUAL_DEL_PROYECTO.md (el mismo texto, se lee directo en GitHub). |
 | ¿Cómo se actualiza? | Con «python3 scripts/generar_manual.py». Cada vez que se agrega o mejora algo, se suma su explicación en ese archivo (listas PROYECTOS, COMANDOS, FLUJOS, HISTORIAL…) y se vuelve a generar. Así el manual nunca queda viejo. |
 | Reglas de oro | 1) Las claves nunca van en el código ni en GitHub (solo en Secrets o Propiedades del script). 2) Nada se emite en SUNAT (guía o retención) sin aprobación expresa. 3) Las contraseñas y códigos SMS los escribe la persona, nunca un robot. 4) Toda función nueva se explica en la Ayuda (❓) y en este manual. 5) No se resuelven captchas automáticamente: los resuelve la persona. |
-| Generado | 10/12/2026 04:27 |
+| Generado | 10/12/2026 06:15 |
 
 ## Mapa general
 

@@ -106,7 +106,7 @@ function MESA_scpRuc(tk, nombre) {
 /* ============================================================ varias de una vez (un solo ingreso a SUNAT) */
 
 /**
- * Una línea por comprobante: «20604785775 F001-10892», «LACTEOS SUR F001-10892», «NC 20604785775 FC01-12», «F001-10892 de LACTEOS SUR».
+ * Una línea por comprobante: «20999000004 F001-10892», «LACTEOS SUR F001-10892», «NC 20999000004 FC01-12», «F001-10892 de LACTEOS SUR».
  * Devuelve {consultas, dudas:[{linea, opciones}], malas:[linea]}. Los nombres se buscan entre los RUC ya conocidos.
  */
 function SCP_lineas_(ss, texto, empresa, lado) {
@@ -143,7 +143,7 @@ function MESA_scpVarias(tk, texto, empresa, lado, elegidos) {
 
 var SCP_RX_ = /(\/comprobante\b|\b(consult|busc|verific|trae|jala|saca)\w*\b[^.]*\b(sunat|comprobante)|\b(factura|boleta|nota de cr[eé]dito|nota de d[eé]bito|comprobante)\b[^.]*\b(sunat|saldo inicial))/i;
 
-/** «consulta en SUNAT la factura F001-10892 de LACTEOS SUR (20604785775) para EMPRESA E» → consulta. Devuelve true si la tomó. */
+/** «consulta en SUNAT la factura F001-10892 de LACTEOS SUR (20999000004) para EMPRESA E» → consulta. Devuelve true si la tomó. */
 function SCP_tg_(ctx, texto) {
   var t = String(texto || '');
   if (!SCP_RX_.test(t)) return false;
@@ -151,7 +151,7 @@ function SCP_tg_(ctx, texto) {
   if (conDoc.length > 1) return SCP_variasTG_(ctx, t, conDoc), true;   // varias: un solo ingreso a SUNAT
   var doc = INI_doc_(t.replace(/\b\d{8,11}\b/g, ' '));
   if (!doc || !doc.numero) {
-    if (/^\/comprobante/i.test(t)) { TG_enviar_(ctx.chatId, '🔎 Dígame (o escriba) el RUC o la razón social, la serie y el número. Ej.: <i>/comprobante 20604785775 F001-10892 EMPRESA E</i> o <i>consulta en SUNAT la factura F001-10892 de LACTEOS SUR para EMPRESA E</i>.'); return true; }
+    if (/^\/comprobante/i.test(t)) { TG_enviar_(ctx.chatId, '🔎 Dígame (o escriba) el RUC o la razón social, la serie y el número. Ej.: <i>/comprobante 20999000004 F001-10892 EMPRESA E</i> o <i>consulta en SUNAT la factura F001-10892 de LACTEOS SUR para EMPRESA E</i>.'); return true; }
     return false;
   }
   var cfg = TG_cfg_(ctx.ss), grupo = cfg.cob.grupo, rucs = (t.match(/\b\d{11}\b/g) || []);

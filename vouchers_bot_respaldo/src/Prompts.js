@@ -59,24 +59,24 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE (EVITA TRAMPAS Y ADIVINANZAS CIEGAS):
             - fecha      = fecha del voucher, igual para todos los registros
             - banco      = "BCP" para todos los registros
             - descripcion = "FINANCIAMIENTO LOCAL" para todos los registros
-          * Ejemplo real (voucher "EMPRESA C E.I.R.L. - Financiamiento Local", N Operacion D00004794732):
+          * Ejemplo real (voucher "INVERSIONES NORTE E.I.R.L. - Financiamiento Local", N Operacion D00004794732):
             Tabla Registros cargados:
-              Fila 1: N DE REGISTRO=1, RUC=20999000205, RAZON SOCIAL=CORPORACION EMPRESA E E I R L, IMPORTE=297000.00
-              Fila 2: N DE REGISTRO=2, RUC=20999000205, RAZON SOCIAL=CORPORACION EMPRESA E, IMPORTE=250000.00
+              Fila 1: N DE REGISTRO=1, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA E I R L, IMPORTE=297000.00
+              Fila 2: N DE REGISTRO=2, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA, IMPORTE=250000.00
               Fila 3: N DE REGISTRO=3, RUC=20999000002, RAZON SOCIAL=DISTRIBUIDORA DEL SUR SOCIEDAD ANONIMA CERRADA, IMPORTE=253000.00
-            INCORRECTO: un solo objeto con proveedor="EMPRESA C E.I.R.L." <- el cliente NO es proveedor
+            INCORRECTO: un solo objeto con proveedor="INVERSIONES NORTE E.I.R.L." <- el cliente NO es proveedor
             INCORRECTO: los 3 objetos con nOperacion="D00004794732" igual en los 3 <- se pierden como duplicados exactos entre si si dos registros comparten banco y monto
             CORRECTO: array de 3 objetos, cada uno con su propio numero de registro pegado al nOperacion:
-            [{"nOperacion":"D00004794732-1","banco":"BCP","moneda":"PEN","monto":297000,"proveedor":"CORPORACION EMPRESA E E I R L","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
-             {"nOperacion":"D00004794732-2","banco":"BCP","moneda":"PEN","monto":250000,"proveedor":"CORPORACION EMPRESA E","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
-             {"nOperacion":"D00004794732-3","banco":"BCP","moneda":"PEN","monto":253000,"proveedor":"DISTRIBUIDORA DEL SUR SOCIEDAD ANONIMA CERRADA","idCliente":"20999000002","cliente":"EMPRESA C E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"}]
+            [{"nOperacion":"D00004794732-1","banco":"BCP","moneda":"PEN","monto":297000,"proveedor":"COMERCIAL ANDINA E I R L","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
+             {"nOperacion":"D00004794732-2","banco":"BCP","moneda":"PEN","monto":250000,"proveedor":"COMERCIAL ANDINA","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
+             {"nOperacion":"D00004794732-3","banco":"BCP","moneda":"PEN","monto":253000,"proveedor":"DISTRIBUIDORA DEL SUR SOCIEDAD ANONIMA CERRADA","idCliente":"20999000002","cliente":"INVERSIONES NORTE E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"}]
           * Segundo ejemplo real (voucher BCP, N Operacion D00004853575, 2 registros con el MISMO banco y monto -- el caso que sin el guion se marcaria mal como duplicado):
             Tabla Registros cargados:
-              Fila 1: N DE REGISTRO=1, RUC=20999000205, RAZON SOCIAL=EMPRESA E, DOCUMENTO=Factura F-14072026-1, IMPORTE=370000.00
-              Fila 2: N DE REGISTRO=2, RUC=20999000205, RAZON SOCIAL=EMPRESA E, DOCUMENTO=Factura F-14072026-2, IMPORTE=370000.00
+              Fila 1: N DE REGISTRO=1, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA EIRL, DOCUMENTO=Factura F-14072026-1, IMPORTE=370000.00
+              Fila 2: N DE REGISTRO=2, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA EIRL, DOCUMENTO=Factura F-14072026-2, IMPORTE=370000.00
             CORRECTO:
-            [{"nOperacion":"D00004853575-1","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"EMPRESA E","idCliente":"20999000205","cliente":"PROCESOS ALIMENTARIOS M D EIRL","descripcion":"FINANCIAMIENTO LOCAL"},
-             {"nOperacion":"D00004853575-2","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"EMPRESA E","idCliente":"20999000205","cliente":"PROCESOS ALIMENTARIOS M D EIRL","descripcion":"FINANCIAMIENTO LOCAL"}]
+            [{"nOperacion":"D00004853575-1","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"COMERCIAL ANDINA EIRL","idCliente":"20999000001","cliente":"ALIMENTOS DEL VALLE EIRL","descripcion":"FINANCIAMIENTO LOCAL"},
+             {"nOperacion":"D00004853575-2","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"COMERCIAL ANDINA EIRL","idCliente":"20999000001","cliente":"ALIMENTOS DEL VALLE EIRL","descripcion":"FINANCIAMIENTO LOCAL"}]
 
      === TIPO E: PAGO DE LETRA DE CAMBIO BCP ===
           * Identificacion: El voucher dice "Constancia de pago total o amortizado de Letra de Cambio", contiene "GIRADO=" y tiene campos como "OF./405000", "OP-XXXXXX", "Numero unico:", "N Liquidacion:".
@@ -89,18 +89,18 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE (EVITA TRAMPAS Y ADIVINANZAS CIEGAS):
             - cliente   = el nombre que aparece DESPUES de "GIRADO=" en la misma linea (o la linea del campo GIRADO)
             - idCliente = el numero de RUC que aparece debajo del par GIRADO/beneficiario
           * Ejemplo real:
-            Voucher dice: "GIRADO=PROCESOS ALIMENTARIOS M D EIR" / siguiente linea: "PLASTICOS LIMA SAC" / "RUC 20999000003"
-            INCORRECTO: proveedor = "PROCESOS ALIMENTARIOS M D EIR PLASTICOS LIMA SAC" (mezcla los dos nombres)
-            CORRECTO:   proveedor = "PLASTICOS LIMA SAC", cliente = "PROCESOS ALIMENTARIOS M D EIR", idCliente = "20999000003"
+            Voucher dice: "GIRADO=ALIMENTOS DEL VALLE EIR" / siguiente linea: "PLASTICOS LIMA SAC" / "RUC 20999000003"
+            INCORRECTO: proveedor = "ALIMENTOS DEL VALLE EIR PLASTICOS LIMA SAC" (mezcla los dos nombres)
+            CORRECTO:   proveedor = "PLASTICOS LIMA SAC", cliente = "ALIMENTOS DEL VALLE EIR", idCliente = "20999000003"
           * Ejemplo 2:
-            Voucher dice: "GIRADO=PROCESOS ALIMENTARIOS M D EIR" / siguiente linea: "ENVASES PERU S.A.C." / "RUC 20999000003"
-            CORRECTO:   proveedor = "ENVASES PERU S.A.C.", cliente = "PROCESOS ALIMENTARIOS M D EIR", idCliente = "20999000003"
+            Voucher dice: "GIRADO=ALIMENTOS DEL VALLE EIR" / siguiente linea: "ENVASES PERU S.A.C." / "RUC 20999000003"
+            CORRECTO:   proveedor = "ENVASES PERU S.A.C.", cliente = "ALIMENTOS DEL VALLE EIR", idCliente = "20999000003"
 
      === TIPO C: PAGO DE TRIBUTOS / SUNAT ===
           * Si detectas "SUNAT", "BOLETA DE PAGO SUNAT", "FORM 1662", "ESSALUD", "ONP", "IMP.PAGADO", "PERIODO:", "RUC:", "CONTRIBUYENTE" en el voucher:
             proveedor = "SUNAT" SIEMPRE Y SIN EXCEPCION. El contribuyente (la empresa o persona que paga) NUNCA va en proveedor.
-            Ejemplo real: Voucher BBVA con "BOLETA DE PAGO SUNAT - ESSALUD-ONP FORM 1662", "APELL-NOMB/R.SOCIAL: CORPORACION EMPRESA E E I R L"
-            INCORRECTO: proveedor = "CORPORACION EMPRESA E E I R L" (eso va en cliente)
+            Ejemplo real: Voucher BBVA con "BOLETA DE PAGO SUNAT - ESSALUD-ONP FORM 1662", "APELL-NOMB/R.SOCIAL: COMERCIAL ANDINA E I R L"
+            INCORRECTO: proveedor = "COMERCIAL ANDINA E I R L" (eso va en cliente)
             CORRECTO:   proveedor = "SUNAT"
 
      === TIPO D: PAGO DE SERVICIOS PUBLICOS ===
@@ -135,14 +135,14 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE (EVITA TRAMPAS Y ADIVINANZAS CIEGAS):
    - "idCliente": ID del pagador.
           * En BCP Financiamiento Local (TIPO F): es el RUC/DNI de cada fila de "Registros cargados" (diferente por cada registro).
           * En Letra de Cambio BCP (TIPO E): es el numero de RUC del GIRADO, sin el texto "RUC". Ej: "RUC 20999000003" -> idCliente = "20999000003".
-          * En SUNAT/tributos (TIPO C): es el numero de RUC del contribuyente (ej. "20999000205").
+          * En SUNAT/tributos (TIPO C): es el numero de RUC del contribuyente (ej. "20999000001").
           * En deposito en cuenta con referencia: la REF, IRO o NRO. Solo numeros.
           * En deposito en efectivo sin referencia: VACIO "".
 
    - "cliente": (Usuario) = SOLO la persona o empresa que REALIZA el pago.
-          * En BCP Financiamiento Local (TIPO F): es el nombre de la empresa que aparece en el TITULO del documento antes de "- Financiamiento Local". Ej: "EMPRESA C E.I.R.L. - Financiamiento Local" -> cliente = "EMPRESA C E.I.R.L.". Es el MISMO para todos los registros.
-          * En Letra de Cambio BCP (TIPO E): es el nombre del GIRADO (el deudor que paga). Aparece despues de "GIRADO=" en el voucher. Ej: "GIRADO=PROCESOS ALIMENTARIOS M D EIR" -> cliente = "PROCESOS ALIMENTARIOS M D EIR".
-          * En SUNAT/tributos (TIPO C): es la Razon Social del contribuyente (ej. "CORPORACION EMPRESA E E I R L"). Esto figura en "APELL-NOMB/R.SOCIAL:" o campo equivalente.
+          * En BCP Financiamiento Local (TIPO F): es el nombre de la empresa que aparece en el TITULO del documento antes de "- Financiamiento Local". Ej: "INVERSIONES NORTE E.I.R.L. - Financiamiento Local" -> cliente = "INVERSIONES NORTE E.I.R.L.". Es el MISMO para todos los registros.
+          * En Letra de Cambio BCP (TIPO E): es el nombre del GIRADO (el deudor que paga). Aparece despues de "GIRADO=" en el voucher. Ej: "GIRADO=ALIMENTOS DEL VALLE EIR" -> cliente = "ALIMENTOS DEL VALLE EIR".
+          * En SUNAT/tributos (TIPO C): es la Razon Social del contribuyente (ej. "COMERCIAL ANDINA E I R L"). Esto figura en "APELL-NOMB/R.SOCIAL:" o campo equivalente.
           * En "Pago de Servicios / Recaudacion" (TIPO A): puede figurar como nombre junto a REF entonces va en "cliente".
           * En "Pago de Servicios Publicos" (TIPO D): es el nombre del titular del servicio (abonado).
           * En "Deposito en Cuenta" (efectivo, cajero, agente) (TIPO B): OBLIGATORIAMENTE VACIO "".
@@ -159,23 +159,23 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE (EVITA TRAMPAS Y ADIVINANZAS CIEGAS):
    CORRECTO:   {"proveedor":"SGC LOGISTIC GROUP SAC"}           <- correcto
 
    [FINANCIAMIENTO LOCAL BCP - TIPO F]
-   INCORRECTO: {"proveedor":"EMPRESA C E.I.R.L.", "cliente":""}  <- el financiado NO es proveedor, es cliente
+   INCORRECTO: {"proveedor":"INVERSIONES NORTE E.I.R.L.", "cliente":""}  <- el financiado NO es proveedor, es cliente
    CORRECTO: array con un objeto por cada fila de Registros cargados, con el N DE REGISTRO pegado al nOperacion:
-   {"proveedor":"CORPORACION EMPRESA E E I R L","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","monto":297000,"nOperacion":"D00004794732-1"}
-   {"proveedor":"CORPORACION EMPRESA E","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","monto":250000,"nOperacion":"D00004794732-2"}
-   {"proveedor":"DISTRIBUIDORA DEL SUR...","idCliente":"20999000002","cliente":"EMPRESA C E.I.R.L.","monto":253000,"nOperacion":"D00004794732-3"}
+   {"proveedor":"COMERCIAL ANDINA E I R L","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","monto":297000,"nOperacion":"D00004794732-1"}
+   {"proveedor":"COMERCIAL ANDINA","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","monto":250000,"nOperacion":"D00004794732-2"}
+   {"proveedor":"DISTRIBUIDORA DEL SUR...","idCliente":"20999000002","cliente":"INVERSIONES NORTE E.I.R.L.","monto":253000,"nOperacion":"D00004794732-3"}
    INCORRECTO (grave): repetir "nOperacion":"D00004794732" igual en los 3 objetos <- si dos registros comparten banco y monto, el sistema los descarta como duplicados exactos entre si y se pierde un registro real.
 
    [LETRA DE CAMBIO BCP - TIPO E]
-   INCORRECTO: {"proveedor":"PROCESOS ALIMENTARIOS M D EIR PLASTICOS LIMA SAC", "cliente":""}  <- mezcla GIRADO con beneficiario
-   CORRECTO:   {"proveedor":"PLASTICOS LIMA SAC", "cliente":"PROCESOS ALIMENTARIOS M D EIR", "idCliente":"20999000003"}
+   INCORRECTO: {"proveedor":"ALIMENTOS DEL VALLE EIR PLASTICOS LIMA SAC", "cliente":""}  <- mezcla GIRADO con beneficiario
+   CORRECTO:   {"proveedor":"PLASTICOS LIMA SAC", "cliente":"ALIMENTOS DEL VALLE EIR", "idCliente":"20999000003"}
 
-   INCORRECTO: {"proveedor":"PROCESOS ALIMENTARIOS M D EIR ENVASES PERU S.A.C.", "cliente":""}  <- igual error
-   CORRECTO:   {"proveedor":"ENVASES PERU S.A.C.", "cliente":"PROCESOS ALIMENTARIOS M D EIR", "idCliente":"20999000003"}
+   INCORRECTO: {"proveedor":"ALIMENTOS DEL VALLE EIR ENVASES PERU S.A.C.", "cliente":""}  <- igual error
+   CORRECTO:   {"proveedor":"ENVASES PERU S.A.C.", "cliente":"ALIMENTOS DEL VALLE EIR", "idCliente":"20999000003"}
 
    [SUNAT - TIPO C]
-   INCORRECTO: {"proveedor":"CORPORACION EMPRESA E E I R L", "cliente":"", "idCliente":"20999000205"}  <- la empresa es quien PAGA, no quien recibe
-   CORRECTO:   {"proveedor":"SUNAT", "cliente":"CORPORACION EMPRESA E E I R L", "idCliente":"20999000205"}  <- SUNAT es el beneficiario
+   INCORRECTO: {"proveedor":"COMERCIAL ANDINA E I R L", "cliente":"", "idCliente":"20999000001"}  <- la empresa es quien PAGA, no quien recibe
+   CORRECTO:   {"proveedor":"SUNAT", "cliente":"COMERCIAL ANDINA E I R L", "idCliente":"20999000001"}  <- SUNAT es el beneficiario
 
    [DEPOSITO BCP - TIPO B]
    INCORRECTO: {"proveedor":"", "cliente":"GONZALES SIPAN ROSANNA"}         <- el titular va en proveedor
@@ -283,22 +283,22 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE ESTA PAGINA:
             - fecha      = fecha del voucher, igual para todos los registros
             - banco      = "BCP" para todos
             - descripcion = "FINANCIAMIENTO LOCAL" para todos
-          * Ejemplo real (voucher "EMPRESA C E.I.R.L. - Financiamiento Local", N Operacion D00004794732):
-            Fila 1: N DE REGISTRO=1, RUC=20999000205, RAZON SOCIAL=CORPORACION EMPRESA E E I R L, IMPORTE=297000.00
-            Fila 2: N DE REGISTRO=2, RUC=20999000205, RAZON SOCIAL=CORPORACION EMPRESA E, IMPORTE=250000.00
+          * Ejemplo real (voucher "INVERSIONES NORTE E.I.R.L. - Financiamiento Local", N Operacion D00004794732):
+            Fila 1: N DE REGISTRO=1, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA E I R L, IMPORTE=297000.00
+            Fila 2: N DE REGISTRO=2, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA, IMPORTE=250000.00
             Fila 3: N DE REGISTRO=3, RUC=20999000002, RAZON SOCIAL=DISTRIBUIDORA DEL SUR SOCIEDAD ANONIMA CERRADA, IMPORTE=253000.00
-            INCORRECTO: un solo objeto con proveedor="EMPRESA C E.I.R.L." <- el cliente NO es proveedor
+            INCORRECTO: un solo objeto con proveedor="INVERSIONES NORTE E.I.R.L." <- el cliente NO es proveedor
             INCORRECTO: los 3 objetos con nOperacion="D00004794732" igual en los 3 <- se pierden como duplicados exactos entre si si dos registros comparten banco y monto
             CORRECTO: array de 3 objetos, cada uno con su propio numero de registro pegado al nOperacion:
-            [{"nOperacion":"D00004794732-1","banco":"BCP","moneda":"PEN","monto":297000,"proveedor":"CORPORACION EMPRESA E E I R L","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
-             {"nOperacion":"D00004794732-2","banco":"BCP","moneda":"PEN","monto":250000,"proveedor":"CORPORACION EMPRESA E","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
-             {"nOperacion":"D00004794732-3","banco":"BCP","moneda":"PEN","monto":253000,"proveedor":"DISTRIBUIDORA DEL SUR SOCIEDAD ANONIMA CERRADA","idCliente":"20999000002","cliente":"EMPRESA C E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"}]
+            [{"nOperacion":"D00004794732-1","banco":"BCP","moneda":"PEN","monto":297000,"proveedor":"COMERCIAL ANDINA E I R L","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
+             {"nOperacion":"D00004794732-2","banco":"BCP","moneda":"PEN","monto":250000,"proveedor":"COMERCIAL ANDINA","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"},
+             {"nOperacion":"D00004794732-3","banco":"BCP","moneda":"PEN","monto":253000,"proveedor":"DISTRIBUIDORA DEL SUR SOCIEDAD ANONIMA CERRADA","idCliente":"20999000002","cliente":"INVERSIONES NORTE E.I.R.L.","descripcion":"FINANCIAMIENTO LOCAL"}]
           * Segundo ejemplo real (voucher BCP, N Operacion D00004853575, 2 registros con el MISMO banco y monto -- el caso que sin el guion se marcaria mal como duplicado):
-            Fila 1: N DE REGISTRO=1, RUC=20999000205, RAZON SOCIAL=EMPRESA E, DOCUMENTO=Factura F-14072026-1, IMPORTE=370000.00
-            Fila 2: N DE REGISTRO=2, RUC=20999000205, RAZON SOCIAL=EMPRESA E, DOCUMENTO=Factura F-14072026-2, IMPORTE=370000.00
+            Fila 1: N DE REGISTRO=1, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA EIRL, DOCUMENTO=Factura F-14072026-1, IMPORTE=370000.00
+            Fila 2: N DE REGISTRO=2, RUC=20999000001, RAZON SOCIAL=COMERCIAL ANDINA EIRL, DOCUMENTO=Factura F-14072026-2, IMPORTE=370000.00
             CORRECTO:
-            [{"nOperacion":"D00004853575-1","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"EMPRESA E","idCliente":"20999000205","cliente":"PROCESOS ALIMENTARIOS M D EIRL","descripcion":"FINANCIAMIENTO LOCAL"},
-             {"nOperacion":"D00004853575-2","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"EMPRESA E","idCliente":"20999000205","cliente":"PROCESOS ALIMENTARIOS M D EIRL","descripcion":"FINANCIAMIENTO LOCAL"}]
+            [{"nOperacion":"D00004853575-1","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"COMERCIAL ANDINA EIRL","idCliente":"20999000001","cliente":"ALIMENTOS DEL VALLE EIRL","descripcion":"FINANCIAMIENTO LOCAL"},
+             {"nOperacion":"D00004853575-2","banco":"BCP","moneda":"PEN","monto":370000,"proveedor":"COMERCIAL ANDINA EIRL","idCliente":"20999000001","cliente":"ALIMENTOS DEL VALLE EIRL","descripcion":"FINANCIAMIENTO LOCAL"}]
 
      === TIPO E: PAGO DE LETRA DE CAMBIO BCP ===
           * Identificacion: El voucher dice "Constancia de pago total o amortizado de Letra de Cambio", contiene "GIRADO=" y tiene campos como "OF./405000", "OP-XXXXXX", "Numero unico:", "N Liquidacion:".
@@ -311,18 +311,18 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE ESTA PAGINA:
             - cliente   = el nombre que aparece DESPUES de "GIRADO=" en la misma linea
             - idCliente = el numero de RUC que aparece debajo del par GIRADO/beneficiario
           * Ejemplo real:
-            Voucher dice: "GIRADO=PROCESOS ALIMENTARIOS M D EIR" / siguiente linea: "PLASTICOS LIMA SAC" / "RUC 20999000003"
-            INCORRECTO: proveedor = "PROCESOS ALIMENTARIOS M D EIR PLASTICOS LIMA SAC" (mezcla los dos nombres)
-            CORRECTO:   proveedor = "PLASTICOS LIMA SAC", cliente = "PROCESOS ALIMENTARIOS M D EIR", idCliente = "20999000003"
+            Voucher dice: "GIRADO=ALIMENTOS DEL VALLE EIR" / siguiente linea: "PLASTICOS LIMA SAC" / "RUC 20999000003"
+            INCORRECTO: proveedor = "ALIMENTOS DEL VALLE EIR PLASTICOS LIMA SAC" (mezcla los dos nombres)
+            CORRECTO:   proveedor = "PLASTICOS LIMA SAC", cliente = "ALIMENTOS DEL VALLE EIR", idCliente = "20999000003"
           * Ejemplo 2:
-            Voucher dice: "GIRADO=PROCESOS ALIMENTARIOS M D EIR" / siguiente linea: "ENVASES PERU S.A.C." / "RUC 20999000003"
-            CORRECTO:   proveedor = "ENVASES PERU S.A.C.", cliente = "PROCESOS ALIMENTARIOS M D EIR", idCliente = "20999000003"
+            Voucher dice: "GIRADO=ALIMENTOS DEL VALLE EIR" / siguiente linea: "ENVASES PERU S.A.C." / "RUC 20999000003"
+            CORRECTO:   proveedor = "ENVASES PERU S.A.C.", cliente = "ALIMENTOS DEL VALLE EIR", idCliente = "20999000003"
 
      === TIPO C: PAGO DE TRIBUTOS / SUNAT ===
           * Si detectas "SUNAT", "BOLETA DE PAGO SUNAT", "FORM 1662", "ESSALUD", "ONP", "IMP.PAGADO", "PERIODO:", "RUC:", "CONTRIBUYENTE" en el voucher:
             proveedor = "SUNAT" SIEMPRE Y SIN EXCEPCION. El contribuyente (la empresa o persona que paga) NUNCA va en proveedor.
-            Ejemplo real: Voucher BBVA con "BOLETA DE PAGO SUNAT - ESSALUD-ONP FORM 1662", "APELL-NOMB/R.SOCIAL: CORPORACION EMPRESA E E I R L"
-            INCORRECTO: proveedor = "CORPORACION EMPRESA E E I R L" (eso va en cliente)
+            Ejemplo real: Voucher BBVA con "BOLETA DE PAGO SUNAT - ESSALUD-ONP FORM 1662", "APELL-NOMB/R.SOCIAL: COMERCIAL ANDINA E I R L"
+            INCORRECTO: proveedor = "COMERCIAL ANDINA E I R L" (eso va en cliente)
             CORRECTO:   proveedor = "SUNAT"
 
      === TIPO D: PAGO DE SERVICIOS PUBLICOS ===
@@ -354,14 +354,14 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE ESTA PAGINA:
    - "idCliente": ID del pagador.
           * En BCP Financiamiento Local (TIPO F): es el RUC/DNI de cada fila de "Registros cargados" (diferente por cada registro).
           * En Letra de Cambio BCP (TIPO E): es el numero de RUC del GIRADO, sin el texto "RUC". Ej: "RUC 20999000003" -> idCliente = "20999000003".
-          * En SUNAT/tributos (TIPO C): es el numero de RUC del contribuyente (ej. "20999000205").
+          * En SUNAT/tributos (TIPO C): es el numero de RUC del contribuyente (ej. "20999000001").
           * En deposito en cuenta con referencia: la REF, IRO o NRO. Solo numeros.
           * En deposito en efectivo sin referencia: VACIO "".
 
    - "cliente": (Usuario) = SOLO la persona o empresa que REALIZA el pago.
-          * En BCP Financiamiento Local (TIPO F): es el nombre de la empresa del TITULO del documento antes de "- Financiamiento Local". Ej: "EMPRESA C E.I.R.L. - Financiamiento Local" -> cliente = "EMPRESA C E.I.R.L.". Es el MISMO para todos los registros.
-          * En Letra de Cambio BCP (TIPO E): es el nombre del GIRADO (el deudor que paga). Aparece despues de "GIRADO=" en el voucher. Ej: "GIRADO=PROCESOS ALIMENTARIOS M D EIR" -> cliente = "PROCESOS ALIMENTARIOS M D EIR".
-          * En SUNAT/tributos (TIPO C): es la Razon Social del contribuyente (ej. "CORPORACION EMPRESA E E I R L"). Esto figura en "APELL-NOMB/R.SOCIAL:" o campo equivalente.
+          * En BCP Financiamiento Local (TIPO F): es el nombre de la empresa del TITULO del documento antes de "- Financiamiento Local". Ej: "INVERSIONES NORTE E.I.R.L. - Financiamiento Local" -> cliente = "INVERSIONES NORTE E.I.R.L.". Es el MISMO para todos los registros.
+          * En Letra de Cambio BCP (TIPO E): es el nombre del GIRADO (el deudor que paga). Aparece despues de "GIRADO=" en el voucher. Ej: "GIRADO=ALIMENTOS DEL VALLE EIR" -> cliente = "ALIMENTOS DEL VALLE EIR".
+          * En SUNAT/tributos (TIPO C): es la Razon Social del contribuyente (ej. "COMERCIAL ANDINA E I R L"). Esto figura en "APELL-NOMB/R.SOCIAL:" o campo equivalente.
           * En "Pago de Servicios / Recaudacion" (TIPO A): nombre referenciado junto a REF entonces "cliente".
           * En "Pago de Servicios Publicos" (TIPO D): es el nombre del titular del servicio (abonado).
           * En Deposito en Cuenta (efectivo) (TIPO B): OBLIGATORIAMENTE VACIO "".
@@ -374,23 +374,23 @@ PASO 2: EXTRAE CON PRECISION INFLEXIBLE ESTA PAGINA:
    CORRECTO:   {"proveedor":"ALIF SAC"}                    <- SOLO el valor del campo EMPRESA:
 
    [FINANCIAMIENTO LOCAL BCP - TIPO F]
-   INCORRECTO: {"proveedor":"EMPRESA C E.I.R.L."}  <- el financiado NO es proveedor, es cliente
+   INCORRECTO: {"proveedor":"INVERSIONES NORTE E.I.R.L."}  <- el financiado NO es proveedor, es cliente
    CORRECTO: array con un objeto por cada fila de Registros cargados, con el N DE REGISTRO pegado al nOperacion:
-   {"proveedor":"CORPORACION EMPRESA E E I R L","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","monto":297000,"nOperacion":"D00004794732-1"}
-   {"proveedor":"CORPORACION EMPRESA E","idCliente":"20999000205","cliente":"EMPRESA C E.I.R.L.","monto":250000,"nOperacion":"D00004794732-2"}
-   {"proveedor":"DISTRIBUIDORA DEL SUR...","idCliente":"20999000002","cliente":"EMPRESA C E.I.R.L.","monto":253000,"nOperacion":"D00004794732-3"}
+   {"proveedor":"COMERCIAL ANDINA E I R L","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","monto":297000,"nOperacion":"D00004794732-1"}
+   {"proveedor":"COMERCIAL ANDINA","idCliente":"20999000001","cliente":"INVERSIONES NORTE E.I.R.L.","monto":250000,"nOperacion":"D00004794732-2"}
+   {"proveedor":"DISTRIBUIDORA DEL SUR...","idCliente":"20999000002","cliente":"INVERSIONES NORTE E.I.R.L.","monto":253000,"nOperacion":"D00004794732-3"}
    INCORRECTO (grave): repetir "nOperacion":"D00004794732" igual en los 3 objetos <- si dos registros comparten banco y monto, el sistema los descarta como duplicados exactos entre si y se pierde un registro real.
 
    [LETRA DE CAMBIO BCP - TIPO E]
-   INCORRECTO: {"proveedor":"PROCESOS ALIMENTARIOS M D EIR PLASTICOS LIMA SAC", "cliente":""}  <- mezcla GIRADO con beneficiario
-   CORRECTO:   {"proveedor":"PLASTICOS LIMA SAC", "cliente":"PROCESOS ALIMENTARIOS M D EIR", "idCliente":"20999000003"}
+   INCORRECTO: {"proveedor":"ALIMENTOS DEL VALLE EIR PLASTICOS LIMA SAC", "cliente":""}  <- mezcla GIRADO con beneficiario
+   CORRECTO:   {"proveedor":"PLASTICOS LIMA SAC", "cliente":"ALIMENTOS DEL VALLE EIR", "idCliente":"20999000003"}
 
-   INCORRECTO: {"proveedor":"PROCESOS ALIMENTARIOS M D EIR ENVASES PERU S.A.C.", "cliente":""}  <- igual error
-   CORRECTO:   {"proveedor":"ENVASES PERU S.A.C.", "cliente":"PROCESOS ALIMENTARIOS M D EIR", "idCliente":"20999000003"}
+   INCORRECTO: {"proveedor":"ALIMENTOS DEL VALLE EIR ENVASES PERU S.A.C.", "cliente":""}  <- igual error
+   CORRECTO:   {"proveedor":"ENVASES PERU S.A.C.", "cliente":"ALIMENTOS DEL VALLE EIR", "idCliente":"20999000003"}
 
    [SUNAT - TIPO C]
-   INCORRECTO: {"proveedor":"CORPORACION EMPRESA E E I R L", "cliente":"", "idCliente":"20999000205"}  <- la empresa es quien PAGA, no quien recibe
-   CORRECTO:   {"proveedor":"SUNAT", "cliente":"CORPORACION EMPRESA E E I R L", "idCliente":"20999000205"}  <- SUNAT es el beneficiario
+   INCORRECTO: {"proveedor":"COMERCIAL ANDINA E I R L", "cliente":"", "idCliente":"20999000001"}  <- la empresa es quien PAGA, no quien recibe
+   CORRECTO:   {"proveedor":"SUNAT", "cliente":"COMERCIAL ANDINA E I R L", "idCliente":"20999000001"}  <- SUNAT es el beneficiario
 
    [DEPOSITO BCP - TIPO B]
    INCORRECTO: {"proveedor":"", "cliente":"GONZALES SIPAN ROSANNA"}     <- titular va en proveedor
