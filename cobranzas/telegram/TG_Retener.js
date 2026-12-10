@@ -869,6 +869,9 @@ function TGR_pedirSunat_(acc, chat) {
 }
 
 function TGR_ghRaw_(cfg, ruta) {
+  // 🔒 Lo de Retenciones ahora está en Drive (TG_DatosDrive.js); GitHub solo para lo antiguo. Devuelve algo con getBlob() y getContentText().
+  var m = String(ruta).match(/^retenciones\/datos\/(.+)$/);
+  if (m) { try { var b = DAT_blob_('retenciones', m[1]); if (b) return { getBlob: function () { return b; }, getContentText: function (cs) { return b.getDataAsString(cs || 'UTF-8'); } }; } catch (e) {} }
   var r = UrlFetchApp.fetch('https://api.github.com/repos/' + cfg.owner + '/' + cfg.nombreRepo + '/contents/' + ruta + '?ref=' + encodeURIComponent(cfg.rama),
     { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + cfg.github, Accept: 'application/vnd.github.raw' } });
   return r.getResponseCode() === 200 ? r : null;

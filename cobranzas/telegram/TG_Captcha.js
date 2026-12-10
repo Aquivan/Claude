@@ -42,6 +42,10 @@ function TGC_doPost_(e) {
       if (!run || !TGC_runValido_(cfg, run, /(^|\/)sunat-comprobante\.ya?ml$/)) return TGW_json_({ ok: false, error: 'Forbidden' });
       return TGW_json_(SCP_gh_(q));
     }
+    if (/^dat_/.test(String(q.accion || ''))) {   // 🔒 Retenciones y Honorarios guardan en Drive, no en GitHub (TG_DatosDrive.js)
+      if (!run || !TGC_runValido_(cfg, run, /(^|\/)(retenciones-descargar|honorarios-descargar|datos-a-drive)\.ya?ml$/)) return TGW_json_({ ok: false, error: 'Forbidden' });
+      return TGW_json_(DAT_gh_(q));
+    }
     if (/^cpr_/.test(String(q.accion || ''))) {   // 🧾 comprobantes rápido: XML + JSON + PDF a Drive (TG_Comprobantes.js)
       if (!run || !TGC_runValido_(cfg, run, /(^|\/)comprobantes-rapido\.ya?ml$/)) return TGW_json_({ ok: false, error: 'Forbidden' });
       return TGW_json_(CPR_gh_(q));

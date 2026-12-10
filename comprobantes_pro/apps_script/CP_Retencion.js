@@ -186,17 +186,40 @@ function CP_rtnResumen_(anio) {
 
 /* ============================================================ CRE recibidos → «Retenciones del mes» de la liquidación */
 
+/** 🔒 El robot de Retenciones guarda en Drive («🔒 Datos robot · Retenciones», con un índice por empresa), ya no en GitHub.
+ *  Devuelve el texto de un archivo de ahí, o null si no está (entonces se busca en GitHub, lo antiguo). */
+var CP_RTN_DD_ = {};
+function CP_rtnDrive_(ruc, ruta) {
+  try {
+    if (!(ruc in CP_RTN_DD_)) {
+      CP_RTN_DD_[ruc] = null;
+      var p = PropertiesService.getScriptProperties(), id = p.getProperty('CP_RTN_DD_ID'), raiz = null;
+      if (id) { try { raiz = DriveApp.getFolderById(id); } catch (e) { raiz = null; } }
+      if (!raiz) { var it = DriveApp.getFoldersByName('🔒 Datos robot · Retenciones'); if (it.hasNext()) { raiz = it.next(); p.setProperty('CP_RTN_DD_ID', raiz.getId()); } }
+      if (raiz) {
+        var c = raiz.getFoldersByName(ruc), fi = c.hasNext() ? c.next().getFilesByName('_indice.json') : null;
+        if (fi && fi.hasNext()) CP_RTN_DD_[ruc] = JSON.parse(fi.next().getBlob().getDataAsString('UTF-8') || '{}');
+      }
+    }
+    var x = CP_RTN_DD_[ruc] && CP_RTN_DD_[ruc][ruta];
+    return x ? DriveApp.getFileById(x.id).getBlob().getDataAsString('UTF-8') : null;
+  } catch (e) { return null; }
+}
+
 /** CRE recibidos de la empresa en el año (proyecto Retenciones: retenciones/datos/<RUC>/<año>/<mes>/cre.csv). Se guarda 6 h. */
 function CP_rtnCre_(ruc, anio) {
   var key = 'CP_CRE_' + ruc + '_' + anio, c = CacheService.getScriptCache(), hit = c.get(key);
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   var out = [];
   for (var m = 1; m <= 12; m++) {
-    var mm = ('0' + m).slice(-2), j = null;
-    try { j = CP_gh_('/contents/retenciones/datos/' + ruc + '/' + anio + '/' + mm + '/cre.csv?ref=' + encodeURIComponent(CP_.RAMA)); }
-    catch (e) { if (!/HTTP 404/.test(e.message)) throw e; }
-    if (!j || !j.content) continue;
-    var v = Utilities.parseCsv(Utilities.newBlob(Utilities.base64Decode(String(j.content).replace(/\n/g, ''))).getDataAsString('UTF-8').replace(/^﻿/, ''));
+    var mm = ('0' + m).slice(-2), j = null, txt = CP_rtnDrive_(ruc, ruc + '/' + anio + '/' + mm + '/cre.csv');   // 🔒 Drive primero
+    if (txt == null) {
+      try { j = CP_gh_('/contents/retenciones/datos/' + ruc + '/' + anio + '/' + mm + '/cre.csv?ref=' + encodeURIComponent(CP_.RAMA)); }
+      catch (e) { if (!/HTTP 404/.test(e.message)) throw e; }
+      if (!j || !j.content) continue;
+      txt = Utilities.newBlob(Utilities.base64Decode(String(j.content).replace(/\n/g, ''))).getDataAsString('UTF-8');
+    }
+    var v = Utilities.parseCsv(String(txt).replace(/^﻿/, ''));
     if (v.length < 2) continue;
     var hd = v[0].map(function (x) { return String(x).trim().toLowerCase(); }), col = function (n) { return hd.indexOf(n); };
     v.slice(1).forEach(function (f) {

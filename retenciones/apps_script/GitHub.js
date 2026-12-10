@@ -32,6 +32,19 @@ function RET_pedir_(cfg, ruta, crudo) {
 
 /** Lista todos los archivos de retenciones/datos: [{path, sha, size}] (path relativo a datos/). */
 function RET_listarArchivos_(cfg) {
+  // 🔒 Primero lo guardado en Drive (DatosDrive.js); de GitHub solo lo que aún no está en Drive (lo antiguo).
+  var dd = null;
+  try { dd = RET_ddIndice_(); } catch (e) { console.warn('Datos en Drive: ' + e.message); }
+  var gh = [];
+  if (cfg.token) { try { gh = RET_listarArchivosGh_(cfg); } catch (e) { if (!dd) throw e; console.warn('GitHub: ' + e.message); } }
+  else if (!dd) throw new Error('No hay datos en Drive («' + RET_CARPETA_DRIVE + '») ni token de GitHub.');
+  if (!dd) return gh;
+  var out = Object.keys(dd).filter(function (k) { return !/(^|\/)_indice\.json$/.test(k); }).map(function (k) { return { path: k, sha: dd[k].md5, size: dd[k].size, drive: dd[k].id }; });
+  gh.forEach(function (x) { if (!dd[x.path]) out.push(x); });
+  return out;
+}
+
+function RET_listarArchivosGh_(cfg) {
   var rama = encodeURIComponent(cfg.rama);
   var r = RET_pedir_(cfg, '/contents/retenciones?ref=' + rama);
   if (!r) throw new Error('No se encontró la carpeta retenciones/ en la rama ' + cfg.rama + '.');
@@ -45,7 +58,15 @@ function RET_listarArchivos_(cfg) {
 
 /** Descarga varios archivos de texto a la vez. rutas: relativas a retenciones/datos/. */
 function RET_leerTextos_(cfg, rutas) {
-  var res = {};
+  var res = {}, dd = null;
+  try { dd = RET_ddIndice_(); } catch (e) {}
+  if (dd) {   // 🔒 lo que está en Drive se lee de Drive
+    rutas = rutas.filter(function (r) {
+      if (!dd[r]) return true;
+      try { res[r] = DriveApp.getFileById(dd[r].id).getBlob().getDataAsString('UTF-8'); return false; } catch (e) { return true; }
+    });
+    if (!cfg.token) return res;
+  }
   for (var i = 0; i < rutas.length; i += 20) {
     var lote = rutas.slice(i, i + 20);
     var pedidos = lote.map(function (ruta) {
@@ -62,6 +83,8 @@ function RET_leerTextos_(cfg, rutas) {
 
 /** Descarga un archivo binario (PDF) como Blob. */
 function RET_leerBlob_(cfg, ruta, nombre) {
+  try { var dd = RET_ddIndice_(); if (dd && dd[ruta]) return DriveApp.getFileById(dd[ruta].id).getBlob().setName(nombre); } catch (e) {}   // 🔒 Drive primero
+  if (!cfg.token) return null;
   var r = RET_pedir_(cfg, '/contents/' + RET_RUTA_DATOS + '/' + ruta + '?ref=' + encodeURIComponent(cfg.rama), true);
   return r ? r.getBlob().setName(nombre) : null;
 }

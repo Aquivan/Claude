@@ -119,6 +119,39 @@ jobs:
       - name: Preparar lector de PDF
         run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
 
+      - name: Permiso de Drive (lo bajado se guarda en Drive, no en GitHub)
+        if: ${{ vars.DATOS_EN_GITHUB != 'si' }}
+        continue-on-error: true   # si falla, igual baja de SUNAT; el paso «Guardar en Drive» avisará el error
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
+          npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
+          cd cobranzas
+          ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Asistente Telegram')]
+          print(b[0]['deploymentId'] if b else '')")
+          rm -f "$HOME/.clasprc.json"
+          [ -n "$ID" ] || { echo "::error::No encontré la aplicación web del bot"; exit 1; }
+          echo "::add-mask::$ID"
+          echo "BOT_URL=https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_ENV"
+
+      - name: Traer de Drive lo ya guardado de esos meses (para no volver a pedirlo a SUNAT)
+        if: ${{ vars.DATOS_EN_GITHUB != 'si' }}
+        continue-on-error: true
+        env:
+          RUCS: '["${{ matrix.ruc }}"]'
+          PERIODO: ${{ inputs.periodo }}
+          HASTA: ${{ inputs.hasta }}
+        run: |
+          if [ -z "$PERIODO" ]; then PERIODO=$(TZ=America/Lima date -d "$(TZ=America/Lima date +%Y-%m-01) -1 month" +%Y%m); fi
+          python3 scripts/datos_drive.py bajar --proyecto retenciones --local retenciones/datos --rucs "$RUCS" --desde "$PERIODO" --hasta "${HASTA:-$(TZ=America/Lima date +%Y%m)}"
+
       - name: Descargar CRE emitidos y recibidos
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
@@ -145,7 +178,7 @@ jobs:
           python3 retenciones/scripts/descargar_cre.py --periodo "$PERIODO" --hasta "$HASTA" --salida retenciones/datos $extra
 
       - name: Guardar en el repositorio
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.diario || inputs.guardar) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.diario || inputs.guardar) && vars.DATOS_EN_GITHUB == 'si' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -163,6 +196,12 @@ jobs:
           done
           [ "$logrado" -eq 1 ] || { echo "ERROR: no se pudo subir retenciones/datos"; exit 1; }
 
+      - name: Guardar en Drive (no en GitHub)
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.diario || inputs.guardar) && vars.DATOS_EN_GITHUB != 'si' }}
+        env:
+          RUCS: '["${{ matrix.ruc }}"]'
+        run: python3 scripts/datos_drive.py subir --proyecto retenciones --local retenciones/datos --rucs "$RUCS"
+
   # Todas las empresas una tras otra en UNA máquina (GitHub cobra cada máquina aparte, mínimo 1 min).
   # Se usa cuando existe el secreto del repositorio SUNAT_CLAVES (una línea por empresa: RUC USUARIO CLAVE);
   # si no existe, corre "descargar" de arriba (una máquina por empresa, como antes).
@@ -177,6 +216,39 @@ jobs:
 
       - name: Preparar lector de PDF
         run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+
+      - name: Permiso de Drive (lo bajado se guarda en Drive, no en GitHub)
+        if: ${{ vars.DATOS_EN_GITHUB != 'si' }}
+        continue-on-error: true   # si falla, igual baja de SUNAT; el paso «Guardar en Drive» avisará el error
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
+          npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
+          cd cobranzas
+          ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Asistente Telegram')]
+          print(b[0]['deploymentId'] if b else '')")
+          rm -f "$HOME/.clasprc.json"
+          [ -n "$ID" ] || { echo "::error::No encontré la aplicación web del bot"; exit 1; }
+          echo "::add-mask::$ID"
+          echo "BOT_URL=https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_ENV"
+
+      - name: Traer de Drive lo ya guardado de esos meses (para no volver a pedirlo a SUNAT)
+        if: ${{ vars.DATOS_EN_GITHUB != 'si' }}
+        continue-on-error: true
+        env:
+          RUCS: ${{ needs.empresas.outputs.lista }}
+          PERIODO: ${{ inputs.periodo }}
+          HASTA: ${{ inputs.hasta }}
+        run: |
+          if [ -z "$PERIODO" ]; then PERIODO=$(TZ=America/Lima date -d "$(TZ=America/Lima date +%Y-%m-01) -1 month" +%Y%m); fi
+          python3 scripts/datos_drive.py bajar --proyecto retenciones --local retenciones/datos --rucs "$RUCS" --desde "$PERIODO" --hasta "${HASTA:-$(TZ=America/Lima date +%Y%m)}"
 
       - name: Descargar CRE emitidos y recibidos de todas las empresas
         env:
@@ -199,7 +271,7 @@ jobs:
           python3 scripts/por_empresa.py --rucs "$LISTA" --minutos 30 -- python3 retenciones/scripts/descargar_cre.py --periodo "$PERIODO" --hasta "$HASTA" --salida retenciones/datos $extra
 
       - name: Guardar en el repositorio
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.diario || inputs.guardar) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.diario || inputs.guardar) && vars.DATOS_EN_GITHUB == 'si' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -216,3 +288,10 @@ jobs:
             sleep $((intento * 2 + RANDOM % 5))
           done
           [ "$logrado" -eq 1 ] || { echo "ERROR: no se pudo subir retenciones/datos"; exit 1; }
+
+
+      - name: Guardar en Drive (no en GitHub)
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.diario || inputs.guardar) && vars.DATOS_EN_GITHUB != 'si' }}
+        env:
+          RUCS: ${{ needs.empresas.outputs.lista }}
+        run: python3 scripts/datos_drive.py subir --proyecto retenciones --local retenciones/datos --rucs "$RUCS"

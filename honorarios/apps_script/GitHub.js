@@ -32,6 +32,19 @@ function HON_pedir_(cfg, ruta, crudo) {
 
 /** Lista todos los archivos de honorarios/datos: [{path, sha, size}] (path relativo a datos/). */
 function HON_listarArchivos_(cfg) {
+  // 🔒 Primero lo guardado en Drive (DatosDrive.js); de GitHub solo lo que aún no está en Drive (lo antiguo).
+  var dd = null;
+  try { dd = HON_ddIndice_(); } catch (e) { console.warn('Datos en Drive: ' + e.message); }
+  var gh = [];
+  if (cfg.token) { try { gh = HON_listarArchivosGh_(cfg); } catch (e) { if (!dd) throw e; console.warn('GitHub: ' + e.message); } }
+  else if (!dd) throw new Error('No hay datos en Drive («' + HON_CARPETA_DRIVE + '») ni token de GitHub.');
+  if (!dd) return gh;
+  var out = Object.keys(dd).filter(function (k) { return !/(^|\/)_indice\.json$/.test(k); }).map(function (k) { return { path: k, sha: dd[k].md5, size: dd[k].size, drive: dd[k].id }; });
+  gh.forEach(function (x) { if (!dd[x.path]) out.push(x); });
+  return out;
+}
+
+function HON_listarArchivosGh_(cfg) {
   var rama = encodeURIComponent(cfg.rama);
   var r = HON_pedir_(cfg, '/contents/honorarios?ref=' + rama);
   if (!r) throw new Error('No se encontró la carpeta honorarios/ en la rama ' + cfg.rama + '.');
@@ -45,7 +58,15 @@ function HON_listarArchivos_(cfg) {
 
 /** Descarga varios archivos de texto a la vez. rutas: relativas a honorarios/datos/. */
 function HON_leerTextos_(cfg, rutas) {
-  var res = {};
+  var res = {}, dd = null;
+  try { dd = HON_ddIndice_(); } catch (e) {}
+  if (dd) {   // 🔒 lo que está en Drive se lee de Drive
+    rutas = rutas.filter(function (r) {
+      if (!dd[r]) return true;
+      try { res[r] = DriveApp.getFileById(dd[r].id).getBlob().getDataAsString('UTF-8'); return false; } catch (e) { return true; }
+    });
+    if (!cfg.token) return res;
+  }
   for (var i = 0; i < rutas.length; i += 20) {
     var lote = rutas.slice(i, i + 20);
     var pedidos = lote.map(function (ruta) {
@@ -62,6 +83,8 @@ function HON_leerTextos_(cfg, rutas) {
 
 /** Descarga un archivo binario (PDF) como Blob. */
 function HON_leerBlob_(cfg, ruta, nombre) {
+  try { var dd = HON_ddIndice_(); if (dd && dd[ruta]) return DriveApp.getFileById(dd[ruta].id).getBlob().setName(nombre); } catch (e) {}   // 🔒 Drive primero
+  if (!cfg.token) return null;
   var r = HON_pedir_(cfg, '/contents/' + HON_RUTA_DATOS + '/' + ruta + '?ref=' + encodeURIComponent(cfg.rama), true);
   return r ? r.getBlob().setName(nombre) : null;
 }
