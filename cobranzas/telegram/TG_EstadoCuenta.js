@@ -2,7 +2,7 @@
  * 📨 ESTADO DE CUENTA de un proveedor o cliente desde Telegram — el mismo de 🧩 Mesa de conciliación → 📊 Estado de cuenta →
  * 📨 Para enviar, armado en el servidor con los datos guardados (MESA_datos).
  *
- *   «estado de cuenta empresa e» · «/cuenta 20601234567» · 📋 Menú → 💰 Cobranzas → 📨 Estado de cuenta
+ *   «estado de cuenta empresa e» · «/cuenta 20999000104» · 📋 Menú → 💰 Cobranzas → 📨 Estado de cuenta
  * Busca la contraparte por nombre o RUC (por pagar y por cobrar); si hay varias, se elige con botones.
  * Tarjeta con filtros (botones): 🏢 empresa · 💱 moneda · 📅 periodo · 👁 vista (📋 Resumen · 📑 Por tipo · 🔎 Detallado por fecha).
  * Muestra en el chat el resumen, los totales por tipo y las facturas pendientes; y manda: 📄 PDF · 🖼 Imagen (1.ª página)
@@ -216,7 +216,7 @@ function ECS_norm_(t) { return String(t || '').toLowerCase().normalize('NFD').re
 function ECS_buscarTG_(ctx, q) {
   if (!q) {
     var ses = TG_sesion_(ctx.chatId); ses.esperando = { tipo: 'ecs_q' }; TG_guardarSesion_(ctx.chatId, ses);
-    return TG_enviar_(ctx.chatId, '📨 <b>Estado de cuenta</b>: ¿de qué proveedor o cliente? Escriba su nombre o RUC (por ejemplo <i>empresa e</i> o <i>20601234567</i>).');
+    return TG_enviar_(ctx.chatId, '📨 <b>Estado de cuenta</b>: ¿de qué proveedor o cliente? Escriba su nombre o RUC (por ejemplo <i>empresa e</i> o <i>20999000104</i>).');
   }
   TG_accion_(ctx.chatId, 'typing');
   var nq = ECS_norm_(q), hall = {};

@@ -19,7 +19,7 @@ las guías en [Quesito](https://www.quesito.pe) con un robot (próxima etapa) y 
 
 - **ID** (`G-000001`) y **Estado** se ponen solos. `✏️ Borrador · falta: …` dice exactamente qué falta; `✅ Lista para emitir` cuando está completa (con "ojo:" si hay algo que revisar). `👁 Vista previa`, `⏳ Emitiendo`, `🚚 Emitida`, `⚠️ Error`, `🚫 Anulada` los pondrá el robot.
 - **Columnas en gris** = no aplican (transporte público → sin vehículo ni conductor; privado → sin transportista; M1/L → sin placa ni conductor; cód. de local solo en el motivo 04; descripción solo en el motivo 13).
-- **Reglas que revisa** (`GR_validar_`): RUC con dígito verificador (detecta RUC mal escritos, como `20447623673`), DNI de 8 dígitos, placa `ABC-123`, licencia, serie de 4 caracteres, con factura el destinatario va con RUC, fecha de inicio no anterior a hoy, peso > 0, partida y llegada con ubigeo válido y distintas, motivo 04 con códigos de local, motivo 13 con descripción, parcial o sin factura con productos.
+- **Reglas que revisa** (`GR_validar_`): RUC con dígito verificador (detecta RUC mal escritos, como `20999000105`), DNI de 8 dígitos, placa `ABC-123`, licencia, serie de 4 caracteres, con factura el destinatario va con RUC, fecha de inicio no anterior a hoy, peso > 0, partida y llegada con ubigeo válido y distintas, motivo 04 con códigos de local, motivo 13 con descripción, parcial o sin factura con productos.
 - **Menú 🚚 Guías**: ➕ Nueva guía (formulario lateral con listas, búsqueda de distritos, autocompletado y productos) · ✏️ Editar · 📄 Duplicar (para varias guías de una misma factura) · 🔍 Revisar todas · 📦 Ver productos · 🧰 Preparar / reparar (nunca borra datos) · 📖 Ayuda.
 
 ## Despliegue

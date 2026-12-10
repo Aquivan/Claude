@@ -242,7 +242,7 @@ function INI_parsear_(filas, opc, cfg) {
   cuerpo.forEach(function (r) {
     var linea = r.join(' ');
     if (/^\s*(total|sub ?total|saldo (final|total)|totales)\b/i.test(normHeader_(r.filter(String)[0] || ''))) { omit.total++; return; }
-    // RUC y nombre: de su columna, o de una fila-título del grupo («20604785775 UNIDAD DE PROCESAMIENTOS …») como en Contasis
+    // RUC y nombre: de su columna, o de una fila-título del grupo («20999000103 EMPRESA EJEMPLO …») como en Contasis
     var ruc = aRuc_(col('ruc', r)), nombre = col('nombre', r);
     var doc = null;
     if (M.serie != null && col('serie', r)) doc = INI_doc_(col('numero', r) ? col('serie', r) + '-' + col('numero', r) : col('serie', r));   // «Serie» + «Número», o «Serie-Número» en una

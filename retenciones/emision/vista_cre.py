@@ -4,7 +4,7 @@ con un navegador real y se DETIENE en la "Vista preliminar". NO EMITE: este prog
 para emitir. Sirve para comprobar que el comprobante se llena bien antes de hacerlo de verdad.
 
 Solicitud (JSON, en --solicitud o en la variable SOLICITUD):
-  {"proveedor_ruc": "20537036312", "fecha_emision": "22/10/2026" (opcional: hoy), "observacion": "",
+  {"proveedor_ruc": "20999000106", "fecha_emision": "22/10/2026" (opcional: hoy), "observacion": "",
    "documentos": [{"tipo": "01", "serie": "F001", "numero": "4800",
                    "notas_credito": [{"serie": "FC01", "numero": "12"}]   (opcional: SUNAT trae su fecha e importe),
                    "fecha_pago": "02/10/2026", "importe_pago": 7119.00,

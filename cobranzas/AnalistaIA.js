@@ -63,7 +63,7 @@ var ANA_SISTEMA_ = [
   '- proponer_cambio {fila:"Originales!120", campo:"factura"|"id_beneficiario"|"empresa"|"id_usuario"|"por_retener"|"nota"|<encabezado exacto>, valor, motivo}:',
   '  propone escribir un dato que FALTA en la hoja de vouchers (ej. la factura que paga, el RUC del beneficiario). NO se escribe nada: el usuario lo aprueba.',
   '  Facturas como en la hoja: "01_F001-123" (varias separadas por coma). Propón solo lo que esté respaldado por los datos; explica el motivo.',
-  '- asignar_voucher {fila:"Fotos!330", empresa:"EMPRESA B", proveedor_ruc:"20602034675", facturas:"01_F002-18500", motivo}: propone de una vez empresa,',
+  '- asignar_voucher {fila:"Fotos!330", empresa:"EMPRESA B", proveedor_ruc:"20999000101", facturas:"01_F002-18500", motivo}: propone de una vez empresa,',
   '  ID usuario (RUC de la empresa), ID beneficiario (RUC del proveedor) y factura(s) de ese voucher. Úsala para "asigna / completa este voucher".',
   'MUY IMPORTANTE: si el usuario pide asignar, completar, escribir, registrar, llenar o actualizar datos, DEBES llamar asignar_voucher o proponer_cambio',
   '(una vez por voucher) ANTES de responder. Nunca lo describas solo en una tabla: si no llamas la herramienta, no aparece el botón ✅ para escribirlo.',

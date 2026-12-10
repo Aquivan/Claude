@@ -320,7 +320,7 @@ function IMP_ops_(s) {
     .filter(function (x, i, a) { return x && a.indexOf(x) === i; });
 }
 
-/** "20610668241-1-E001-502" → {ruc, tipo:'01', serie:'E001', numero:502, codigo:'01_E001-502'} */
+/** "20999000102-1-E001-502" → {ruc, tipo:'01', serie:'E001', numero:502, codigo:'01_E001-502'} */
 function IMP_codSunat_(s) {
   var m = String(s == null ? '' : s).toUpperCase().match(/(\d{11})\s*[-_ ]\s*(\d{1,2})\s*[-_ ]\s*([A-Z0-9]{4})\s*[-_ ]\s*0*(\d+)/);
   if (!m) return null;
