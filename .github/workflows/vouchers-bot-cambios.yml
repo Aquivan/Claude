@@ -19,6 +19,11 @@ on:
         options:
           - revisar
           - subir
+      reemplazar:
+        description: "Solo si se pide a mano: archivos (separados por coma) que se reemplazan aunque la hoja tenga otro texto (la copia de la hoja queda en el artefacto)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -78,6 +83,8 @@ jobs:
           path: /tmp/copia
           retention-days: 90
       - name: Aplicar los cambios (solo si la hoja tiene el codigo esperado)
+        env:
+          REEMPLAZAR: ${{ inputs.reemplazar }}
         run: |
           python3 - <<'PY'
           import os, sys, difflib, shutil
@@ -96,6 +103,7 @@ jobs:
               return False
           base_raiz = 'vouchers_bot_respaldo'   # el respaldo guarda cada archivo donde está en la hoja (raíz o src/)
           errores = []
+          forzar = {x.strip() for x in os.environ.get('REEMPLAZAR', '').split(',') if x.strip()}
           for f in sorted(os.listdir(cambios)):
               vivo = buscar(f)
               if not vivo:
@@ -112,6 +120,8 @@ jobs:
               if esperado is None: print(f + ': lo agregó una subida anterior (aún no está en el respaldo); se actualiza')
               elif actual.strip() != esperado.strip() and ya_subido(f, actual):
                   print(f + ': la hoja tiene una versión anterior subida por este flujo; se actualiza')
+              elif actual.strip() != esperado.strip() and f in forzar:
+                  print(f + ': se reemplaza aunque la hoja tenía otro texto (pedido a mano; la copia de la hoja quedó en el artefacto)')
               elif actual.strip() != esperado.strip():
                   errores.append(f + ': el código de la hoja no es el del respaldo (¿se cambió a mano?)'); continue
               print('================ ' + f + ' ================')
