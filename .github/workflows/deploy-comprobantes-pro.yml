@@ -13,6 +13,7 @@ on:
     branches:
       - claude/python-codes-izve18
     paths:
+      - 'empresas.cifrado'
       - 'comprobantes_pro/apps_script/**'
       - '.github/workflows/deploy-comprobantes-pro.yml'
   workflow_dispatch:
@@ -60,6 +61,13 @@ jobs:
         working-directory: comprobantes_pro/apps_script
     steps:
       - uses: actions/checkout@v4
+
+      - name: 🔐 Lista de empresas para la hoja (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+          js: comprobantes_pro/apps_script/_EmpresasPrivadas.js
 
       - uses: actions/setup-node@v4
         with:

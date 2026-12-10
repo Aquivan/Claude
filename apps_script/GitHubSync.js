@@ -189,9 +189,13 @@ function leerArchivoBinarioGitHub_(cfg, rutaArchivo, nombreParaBlob) {
  * ambos sistemas.
  */
 function listarEmpresasGitHub_(cfg, soloActivas) {
-  var contenido = leerArchivoTextoGitHub_(cfg, 'empresas.json');
-  if (!contenido) throw new Error('No se encontro empresas.json en el repo/rama configurados.');
-  var data = JSON.parse(contenido);
+  var data;
+  if (typeof EMPRESAS_PRIVADAS_ !== 'undefined') data = EMPRESAS_PRIVADAS_;   // instalada con la hoja (repo: cifrada)
+  else {
+    var contenido = leerArchivoTextoGitHub_(cfg, 'empresas.json');
+    if (!contenido) throw new Error('No se encontro la lista de empresas (se instala con la hoja).');
+    data = JSON.parse(contenido);
+  }
   var empresas = data.empresas || [];
   return soloActivas === false ? empresas : empresas.filter(function (e) { return e.activo; });
 }

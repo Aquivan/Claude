@@ -22,6 +22,7 @@ on:
       # la rama de trabajo gastaba 2 versiones de Apps Script por cada cambio (límite: 200).
       - claude/python-codes-izve18
     paths:
+      - 'empresas.cifrado'
       - 'cobranzas/**'
       - 'vouchers_bot_cambios/src/Prompts.js'   # instrucciones del lector de vouchers (prueba «nvidia» del bot)
   workflow_dispatch:
@@ -75,6 +76,13 @@ jobs:
     steps:
       - name: Descargar el codigo
         uses: actions/checkout@v4
+
+      - name: 🔐 Lista de empresas para la hoja (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+          js: cobranzas/_EmpresasPrivadas.js
 
       - name: ¿Cambió algo del bot de Telegram?
         id: cambios

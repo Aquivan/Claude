@@ -165,7 +165,7 @@ MANTENIMIENTO = [
     ('Ramas de GitHub', 'Los robots y hojas usan la rama claude/python-codes-izve18. Los cambios se hacen en una rama de trabajo y se unen a esa.'),
     ('Respaldos', 'Cobranzas respalda sola el registro manual y reasignaciones (Respaldos.js). El código de Vouchers se respalda cada lunes en vouchers_bot_respaldo/.'),
     ('Repositorio público', 'Mientras el repositorio sea público, sus datos (facturas, buzón, etc.) se pueden ver. Se recomienda pasarlo a privado: GitHub → Settings → General → Danger Zone → Change visibility. Privado gasta minutos (2,000 gratis al mes): ver «minutos».'),
-    ('Agregar una empresa', 'Agregarla en empresas.json, crear su Environment en GitHub con SUNAT_RUC / SUNAT_USUARIO / SUNAT_CLAVE (y su línea en SUNAT_CLAVES), y verificar con «Verificar SUNAT_CLAVES».'),
+    ('Agregar una empresa', 'Agregarla en la lista de empresas (la copia que se edita está en el repositorio PRIVADO voucher, archivo privado/empresas.json; en el público solo va cifrada como empresas.cifrado: se vuelve a cerrar con «python3 .github/actions/empresas/cerrar.py» o pidiéndoselo a Claude, y las hojas se reinstalan solas con la lista nueva), crear su Environment en GitHub con SUNAT_RUC / SUNAT_USUARIO / SUNAT_CLAVE (y su línea en SUNAT_CLAVES), y verificar con «Verificar SUNAT_CLAVES».'),
 ]
 
 GLOSARIO = [
@@ -193,6 +193,7 @@ GLOSARIO = [
 
 # Cada mejora nueva: sumar una línea aquí (la más nueva arriba).
 HISTORIAL = [
+    ('10/12/2026', '🔐 RUC y nombres de las empresas fuera del código público', 'La lista de empresas del grupo ya no se ve en el repositorio público: va cifrada (empresas.cifrado). Los robots de GitHub la abren solo mientras trabajan, con dos claves privadas distintas (si una cambia, sirve la otra), y cada hoja la recibe al instalarse. La copia editable está en el repositorio privado. Para comprobar que se abre bien: robot «🔐 Cifrar lista de empresas» → probar.'),
     ('10/12/2026', '⚡ Cobranzas y el bot usan SOLO ⚡ Kontaflux', 'Se comparó empresa por empresa: Kontaflux ya tiene todos los comprobantes que tenía la descarga antigua (las 2 boletas que parecían faltar eran las mismas, con la serie escrita «0001» en un lado y «1» en el otro; ahora se reconocen como iguales). Por eso Cobranzas, la Mesa, saldos, Telegram, WhatsApp y el asistente ya no leen la hoja antigua «Liquidacion IGV». Deshacer: ⚙️ Config → «Fuente de compras y ventas» = MIXTO (Kontaflux y lo que le falte de la hoja antigua) o ANTIGUO.'),
     ('10/12/2026', '📬 Buzón SUNAT: los avisos llegan con su PDF', 'Los PDF que llegaban a Drive después de armada la pestaña Notificaciones quedaban sin enlace, y el bot los dejaba «esperando PDF». Ahora, al terminar cada revisión, la hoja vuelve a poner los enlaces. Además hay una tarea «📁 Pasar a Drive los PDF que falten» para revisarlo.'),
     ('10/12/2026', '🚚 Guías SUNAT: un año entero ya no se corta', 'Pedir muchas guías de una vez (por ejemplo un año) podía pasar el tiempo máximo de GitHub y perder el informe. Ahora el robot deja de bajar archivos a los 75 minutos (35 si son todas las empresas juntas), entrega a la hoja lo bajado y lo que falte se baja solo en la siguiente corrida.'),

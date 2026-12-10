@@ -15,6 +15,7 @@ on:
       # Solo esta rama (los cambios llegan aquí por merge): publicar desde dos ramas gastaba 2 versiones por cambio.
       - claude/python-codes-izve18
     paths:
+      - 'empresas.cifrado'
       - 'guias/apps_script/**'
       - '.github/workflows/deploy-guias.yml'
   workflow_dispatch:
@@ -46,6 +47,13 @@ jobs:
     steps:
       - name: Descargar el codigo
         uses: actions/checkout@v4
+
+      - name: 🔐 Lista de empresas para la hoja (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+          js: guias/apps_script/_EmpresasPrivadas.js
 
       - name: Preparar Node.js
         uses: actions/setup-node@v4

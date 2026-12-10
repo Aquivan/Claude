@@ -4,15 +4,14 @@
  * hoja ⚙️ Config.
  */
 
-var EMPRESAS_INICIALES_ = [
-  ['20999000201', 'EMPRESA A', 'EMPRESA A E.I.R.L.'],
-  ['20999000202', 'EMPRESA B', 'EMPRESA B E.I.R.L.'],
-  ['20999000203', 'EMPRESA C', 'EMPRESA C E.I.R.L.'],
-  ['20999000204', 'EMPRESA D', 'EMPRESA D E.I.R.L.'],
-  ['20999000205', 'EMPRESA E', 'EMPRESA E E.I.R.L.'],
-  ['20999000206', 'EMPRESA F', 'EMPRESA F'],
-  ['20999000207', 'EMPRESA G', 'EMPRESA G'],
-];
+// Empresas del grupo para la primera instalación: salen de la lista que se instala con la hoja
+// (EMPRESAS_PRIVADAS_, el repositorio la guarda cifrada). [RUC, alias corto, razón social].
+function EMPRESAS_INICIALES_() {
+  if (typeof EMPRESAS_PRIVADAS_ === 'undefined') return [];
+  return (EMPRESAS_PRIVADAS_.empresas || []).map(function (e) {
+    return [String(e.ruc), String(e.corto || e.nombre || ''), String(e.razon_social || e.nombre || '')];
+  });
+}
 
 // Pagos que NO tienen factura de compra (no deben quedar como "sin cruzar").
 // Palabra o frase (en beneficiario, descripcion o "Tipo y Nº Doc.") → categoria.
@@ -195,7 +194,8 @@ function crearConfig_(ss) {
 
   sh.getRange('E1').setValue('EMPRESAS DEL GRUPO').setFontWeight('bold').setFontSize(12);
   sh.getRange('E2:G2').setValues([['RUC', 'Alias (como se escribe en Vouchers → Empresa)', 'Razón social']]);
-  sh.getRange(3, 5, EMPRESAS_INICIALES_.length, 3).setValues(EMPRESAS_INICIALES_);
+  var ini = EMPRESAS_INICIALES_();
+  if (ini.length) sh.getRange(3, 5, ini.length, 3).setValues(ini);
 
   sh.getRange('I1').setValue('ALIAS DE NOMBRES (voucher sin RUC → RUC)').setFontWeight('bold').setFontSize(12);
   sh.getRange('I2:J2').setValues([['Nombre como aparece en el voucher', 'RUC']]);

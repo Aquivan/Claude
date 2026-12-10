@@ -283,7 +283,10 @@ function GR_hojaCatalogo_(ss, nombre) {
   if (sh.getMaxRows() < 200) sh.insertRowsAfter(sh.getMaxRows(), 200 - sh.getMaxRows());
   if (!sh.getBandings().length) sh.getRange(1, 1, sh.getMaxRows(), n).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false);
   sh.getRange(2, 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');   // RUC, DNI y placas como texto (no pierden ceros)
-  if (nombre === GR_EMP_ && sh.getLastRow() < 2) sh.getRange(2, 1, GR_EMPRESAS_INICIALES_.length, n).setValues(GR_EMPRESAS_INICIALES_);
+  if (nombre === GR_EMP_ && sh.getLastRow() < 2) {
+    var ini = GR_EMPRESAS_INICIALES_();
+    if (ini.length) sh.getRange(2, 1, ini.length, n).setValues(ini);
+  }
   if (nombre === GR_EMP_) sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('@');
   return sh;
 }

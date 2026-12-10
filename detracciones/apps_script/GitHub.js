@@ -61,6 +61,11 @@ function DET_leerTextos_(cfg, rutas, ref) {
 
 /** Empresas de empresas.json (las mismas de SIRE): [{ruc, nombre, activo}] */
 function DET_listarEmpresas_(cfg) {
+  if (typeof EMPRESAS_PRIVADAS_ !== 'undefined') {   // lista instalada con la hoja (el repositorio la guarda cifrada)
+    return (EMPRESAS_PRIVADAS_.empresas || []).map(function (e) {
+      return { ruc: String(e.ruc).trim(), nombre: String(e.nombre || '').trim(), activo: e.activo !== false };
+    });
+  }
   var r = DET_pedir_(cfg, '/contents/empresas.json?ref=' + encodeURIComponent(cfg.rama), true);
   if (!r) return [];
   return (JSON.parse(r.getContentText('UTF-8')).empresas || []).map(function (e) {

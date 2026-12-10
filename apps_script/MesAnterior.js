@@ -108,6 +108,7 @@ function ramaPrincipalGitHub_(cfg) {
 /** Bloque "mes_anterior" de empresas.json (en la rama principal). */
 function leerInterruptorMesAnterior_(cfg, rama) {
   try {
+    if (typeof EMPRESAS_PRIVADAS_ !== 'undefined') return EMPRESAS_PRIVADAS_.mes_anterior || { activo: false, dias: [] };
     var texto = leerArchivoTextoGitHub_({
       GITHUB_TOKEN: cfg.GITHUB_TOKEN, GITHUB_OWNER: cfg.GITHUB_OWNER, GITHUB_REPO: cfg.GITHUB_REPO, GITHUB_BRANCH: rama,
     }, 'empresas.json');

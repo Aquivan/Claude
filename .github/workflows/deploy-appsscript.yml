@@ -38,6 +38,7 @@ on:
       - claude/python-codes-izve18
       - claude/tender-wozniak-vnf3iq
     paths:
+      - 'empresas.cifrado'
       - 'apps_script/**'
   workflow_dispatch:
     inputs:
@@ -78,6 +79,13 @@ jobs:
     steps:
       - name: Descargar el codigo
         uses: actions/checkout@v4
+
+      - name: 🔐 Lista de empresas para la hoja (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+          js: apps_script/_EmpresasPrivadas.js
 
       - name: Preparar Node.js
         uses: actions/setup-node@v4
@@ -163,6 +171,7 @@ jobs:
             [ -f "$remoto" ] || remoto="/tmp/actual/${base%.js}.gs"
             [ -f "$remoto" ] || continue
             diff -q --strip-trailing-cr "$remoto" "$f" >/dev/null && continue
+            [ "$base" = "_EmpresasPrivadas.js" ] && { echo "(lista de empresas: cambió, no se muestra)"; continue; }
             diff -u --strip-trailing-cr "$remoto" "$f" | head -80 || true
           done
           for r in /tmp/actual/*.js /tmp/actual/*.gs; do

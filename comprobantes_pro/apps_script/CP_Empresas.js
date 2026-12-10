@@ -28,8 +28,12 @@ function CP_empresa_(ruc) { return CP_empresas_(false).filter(function (e) { ret
 function CP_menuCargarEmpresas() {
   var ui = SpreadsheetApp.getUi();
   try {
-    var j = CP_gh_('/contents/empresas.json?ref=' + encodeURIComponent(CP_.RAMA));
-    var lista = JSON.parse(Utilities.newBlob(Utilities.base64Decode(j.content.replace(/\n/g, ''))).getDataAsString('UTF-8')).empresas || [];
+    var lista;
+    if (typeof EMPRESAS_PRIVADAS_ !== 'undefined') lista = EMPRESAS_PRIVADAS_.empresas || [];   // instalada con la hoja
+    else {
+      var j = CP_gh_('/contents/empresas.json?ref=' + encodeURIComponent(CP_.RAMA));
+      lista = JSON.parse(Utilities.newBlob(Utilities.base64Decode(j.content.replace(/\n/g, ''))).getDataAsString('UTF-8')).empresas || [];
+    }
     var h = CP_hojaEmp_(), ya = {}, nuevas = 0;
     CP_empresas_(false).forEach(function (e) { ya[e.ruc] = 1; });
     lista.filter(function (e) { return e.activo; }).forEach(function (e) {

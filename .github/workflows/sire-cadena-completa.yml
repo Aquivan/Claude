@@ -142,6 +142,7 @@ jobs:
         with:
           llave1: ${{ secrets.CLASPRC_JSON }}
           llave2: ${{ secrets.SUNAT_CLAVES }}
+      - run: cp empresas.json /tmp/empresas.antes.json
 
       - name: ¿Ya corrio hoy la descarga diaria? (para no repetirla)
         id: hoy
@@ -363,20 +364,22 @@ jobs:
       - name: Guardar el interruptor del mes anterior (si se cambio)
         if: inputs.mes_anterior == 'activar' || inputs.mes_anterior == 'desactivar' || inputs.mes_anterior == 'cambiar'
         run: |
-          if git diff --quiet -- empresas.json; then
+          if cmp -s empresas.json /tmp/empresas.antes.json; then
             echo "El interruptor ya estaba asi; nada que guardar."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add empresas.json
+          if git ls-files --error-unmatch empresas.json >/dev/null 2>&1; then git add empresas.json; fi
+          python3 .github/actions/empresas/cerrar.py   # la lista se guarda cifrada
+          git add empresas.cifrado
           git commit -m "SIRE mes anterior: interruptor actualizado (${{ inputs.mes_anterior }}) [skip ci]"
           for intento in 1 2 3 4; do
             git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
             sleep $((intento * 5))
             git pull --rebase origin "$GITHUB_REF_NAME"
           done
-          echo "::error::No se pudo guardar el interruptor en empresas.json."
+          echo "::error::No se pudo guardar el interruptor en la lista de empresas."
           exit 1
 
   sire_y_facturas:

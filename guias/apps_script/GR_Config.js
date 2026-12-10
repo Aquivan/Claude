@@ -122,12 +122,15 @@ GR_CATALOGOS_[GR_CON_] = { color: '#2e7d32', cols: [['DNI', 90], ['Nombres', 160
 GR_CATALOGOS_[GR_DIR_] = { color: '#00838f', cols: [['Local (nombre corto)', 170], ['RUC / DNI', 105], ['Nombre (empresa o cliente)', 240], ['Uso', 80], ['Ubigeo', 190], ['Dirección', 320], ['Cód. local', 75], ['Nota', 160]],
   nota: 'Almacenes propios (uso Partida: una empresa puede tener varios) y direcciones de clientes (uso Llegada). El "Local" es el nombre que se elige en la guía (ej. "EMPRESA B Taparachi", "FASUE Tacna"). Si escribe la dirección con "- DISTRITO - PROVINCIA - DEPARTAMENTO" al final, el ubigeo se pone solo.' };
 
-// Empresas precargadas (las que hoy emiten en Quesito; EMPRESA E queda inactiva para más adelante).
-var GR_EMPRESAS_INICIALES_ = [
-  ['EMPRESA B', '20999000202', 'EMPRESA B E.I.R.L.', '', '', '', '', '0000', 'SI', 'FQQ1'],
-  ['EMPRESA C', '20999000203', 'EMPRESA C E.I.R.L.', '', '', '', '', '0000', 'SI', 'FQQ1'],
-  ['EMPRESA E', '20999000205', 'EMPRESA E E.I.R.L.', '', '', '', '', '0000', 'NO', ''],
-];
+// Empresas precargadas (las que tienen datos de guías en la lista que se instala con la hoja; el repositorio la
+// guarda cifrada en EMPRESAS_PRIVADAS_).
+function GR_EMPRESAS_INICIALES_() {
+  if (typeof EMPRESAS_PRIVADAS_ === 'undefined') return [];
+  return (EMPRESAS_PRIVADAS_.empresas || []).filter(function (e) { return e.guias; }).map(function (e) {
+    return [String(e.corto || ''), String(e.ruc), String(e.razon_social || e.nombre || ''), '', '', '', '', '0000',
+      e.guias.activo || 'NO', e.guias.serie || ''];
+  });
+}
 
 /** Índice (0-based) de cada clave en GR_COLS_. */
 function GR_idx_() {
