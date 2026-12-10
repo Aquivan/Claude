@@ -32,8 +32,10 @@ jobs:
         with:
           sparse-checkout: |
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
           sparse-checkout-cone-mode: false
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
@@ -60,8 +62,10 @@ jobs:
           sparse-checkout: |
             comprobantes_pro/scripts
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
           sparse-checkout-cone-mode: false
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)

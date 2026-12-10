@@ -59,8 +59,10 @@ jobs:
         with:
           sparse-checkout: |
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
           sparse-checkout-cone-mode: false
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
@@ -106,8 +108,10 @@ jobs:
             retenciones/scripts
             scripts/por_empresa.py
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
           sparse-checkout-cone-mode: false
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
@@ -157,8 +161,10 @@ jobs:
             declaraciones/scripts
             retenciones/scripts
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
         uses: ./.github/actions/empresas

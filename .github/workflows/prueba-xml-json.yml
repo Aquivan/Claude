@@ -40,8 +40,10 @@ jobs:
             scripts/
             facturas_descargadas/${{ inputs.ruc }}/*/compra/${{ inputs.periodo }}/oficial/*-XML.zip
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
           sparse-checkout-cone-mode: false
 

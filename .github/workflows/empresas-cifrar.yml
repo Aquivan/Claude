@@ -1,15 +1,20 @@
 name: "🔐 Cifrar lista de empresas"
-# Arma empresas.cifrado.1 y .2 a partir de la lista (en claro si todavía existe, si no la abre con la llave que
-# funcione) y deja el resultado CIFRADO en el resumen, listo para guardarlo en el repositorio. Nunca muestra la
-# lista en claro. Sirve también para renovar las llaves si cambia una de las claves privadas.
+# La lista de empresas (RUC, nombre, configuración) va CIFRADA en el repositorio público:
+#   empresas.cifrado      → la lista, cerrada con la llave pública (empresas.llave.pub)
+#   empresas.llave.1 / .2 → la llave privada, cerrada con dos claves privadas distintas de GitHub
+# Cifrar NO necesita ninguna clave (cualquiera con la llave pública puede actualizar la lista); abrirla solo se
+# puede aquí dentro, con las claves privadas. Nunca se muestra la lista en claro.
+#   llaves  = crea un par de llaves nuevo (solo la primera vez o para renovarlas) y deja en el registro la llave
+#             pública y la privada cerrada (CIFRADO_PUB / CIFRADO_LL1 / CIFRADO_LL2), listas para guardar.
+#   probar  = abre la lista guardada con cada clave por separado y dice cuántas empresas tiene.
 on:
   workflow_dispatch:
     inputs:
       accion:
-        description: "cifrar = arma la copia cifrada · probar = comprueba que la copia guardada se abre con cada llave"
+        description: "probar = comprueba que la lista se abre con cada clave · llaves = genera llaves nuevas"
         type: choice
-        options: [cifrar, probar]
-        default: cifrar
+        options: [probar, llaves]
+        default: probar
 permissions:
   contents: read
 jobs:
@@ -18,42 +23,46 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Probar la copia cifrada guardada (sin la lista en claro)
+        with:
+          sparse-checkout: |
+            empresas.json
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
+            .github/actions/empresas
+          sparse-checkout-cone-mode: false
+      - name: Generar llaves nuevas
+        if: inputs.accion == 'llaves'
+        env:
+          LL1: ${{ secrets.CLASPRC_JSON }}
+          LL2: ${{ secrets.SUNAT_CLAVES }}
+        run: |
+          set -e
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/priv.pem 2>/dev/null
+          echo "CIFRADO_PUB:$(openssl pkey -in /tmp/priv.pem -pubout | base64 -w0)"
+          for i in 1 2; do
+            v="LL$i"; [ -n "${!v}" ] || { echo "::error::Falta la clave privada $i"; exit 1; }
+            k=$(printf 'kf-empresas-v1|%s' "${!v}" | sha256sum | cut -d' ' -f1)
+            echo "CIFRADO_LL$i:$(KF_LL="$k" openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -a -A -salt -pass env:KF_LL -in /tmp/priv.pem)"
+          done
+          rm -f /tmp/priv.pem
+      - name: Probar la lista guardada con cada clave por separado
         if: inputs.accion == 'probar'
         env:
           LL1: ${{ secrets.CLASPRC_JSON }}
           LL2: ${{ secrets.SUNAT_CLAVES }}
         run: |
-          h0=""; [ -f empresas.json ] && h0=$(python3 -c "import json;print(hash(json.dumps(json.load(open('empresas.json')),sort_keys=True)))") && mv empresas.json /tmp/claro.json
+          [ -f empresas.json ] && mv empresas.json /tmp/claro.json
+          ok=1
           for i in 1 2; do
             rm -f empresas.json
-            if [ $i = 1 ]; then LL1="$LL1" LL2="" python3 .github/actions/empresas/abrir.py; else LL1="" LL2="$LL2" python3 .github/actions/empresas/abrir.py; fi
-            if [ -n "$h0" ]; then
-              python3 -c "import json,sys;a=json.load(open('empresas.json'));b=json.load(open('/tmp/claro.json'));print('Llave $i:', 'IGUAL a la lista en claro' if a==b else 'DISTINTA'); sys.exit(0 if a==b else 1)"
+            if [ $i = 1 ]; then LL1="$LL1" LL2="" python3 .github/actions/empresas/abrir.py || ok=0
+            else LL1="" LL2="$LL2" python3 .github/actions/empresas/abrir.py || ok=0; fi
+            if [ -f /tmp/claro.json ] && [ -f empresas.json ]; then
+              python3 -c "import json;a=json.load(open('empresas.json'));b=json.load(open('/tmp/claro.json'));print('Clave $i:', 'IGUAL a la lista en claro' if a==b else 'DISTINTA a la lista en claro')"
             fi
           done
-          rm -f empresas.json; [ -f /tmp/claro.json ] && mv /tmp/claro.json empresas.json; true
-      - uses: ./.github/actions/empresas
-        if: inputs.accion != 'probar'
-        with:
-          llave1: ${{ secrets.CLASPRC_JSON }}
-          llave2: ${{ secrets.SUNAT_CLAVES }}
-      - name: Cifrar con las dos llaves
-        if: inputs.accion != 'probar'
-        env:
-          LL1: ${{ secrets.CLASPRC_JSON }}
-          LL2: ${{ secrets.SUNAT_CLAVES }}
-        run: |
-          python3 - <<'PY'
-          import hashlib, os, subprocess, json
-          json.load(open("empresas.json"))
-          for i in (1, 2):
-              sec = os.environ.get(f"LL{i}", "")
-              if not sec:
-                  print(f"::error::Falta la clave privada {i}"); raise SystemExit(1)
-              k = hashlib.sha256(("kf-empresas-v1|" + sec).encode()).hexdigest()
-              out = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "100000", "-a", "-A", "-salt",
-                                    "-pass", "env:KF_LL", "-in", "empresas.json"], env=dict(os.environ, KF_LL=k),
-                                   capture_output=True, check=True).stdout.decode()
-              print(f"CIFRADO{i}:{out}")
-          PY
+          rm -f empresas.json; [ -f /tmp/claro.json ] && mv /tmp/claro.json empresas.json
+          [ $ok = 1 ]

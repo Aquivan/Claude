@@ -44,8 +44,10 @@ jobs:
           sparse-checkout: |
             scripts
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
         uses: ./.github/actions/empresas
@@ -147,8 +149,10 @@ jobs:
             scripts
             sire
             empresas.json
-            empresas.cifrado.1
-            empresas.cifrado.2
+            empresas.cifrado
+            empresas.llave.1
+            empresas.llave.2
+            empresas.llave.pub
             .github/actions/empresas
 
       - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)

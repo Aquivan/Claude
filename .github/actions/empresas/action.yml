@@ -1,9 +1,10 @@
 name: "Abrir la lista de empresas"
 description: >
   La lista de empresas del grupo (RUC, nombre y configuración) NO está legible en el repositorio público: va
-  cifrada en empresas.cifrado.1 y empresas.cifrado.2 (dos llaves distintas, por si una de las claves privadas
-  cambia). Este paso la abre como empresas.json SOLO dentro de la máquina de GitHub, mientras trabaja; nunca se
-  sube. Si empresas.json ya existe (copia en claro), no hace nada.
+  cifrada en empresas.cifrado (se cierra con la llave pública empresas.llave.pub, ver cerrar.py) y solo se abre
+  con la llave privada, que a su vez va cerrada en empresas.llave.1 / .2 con dos claves privadas de GitHub
+  (por si una cambia). Este paso la abre como empresas.json SOLO dentro de la máquina de GitHub, mientras
+  trabaja; nunca se sube. Si empresas.json ya existe (copia en claro), no hace nada.
 inputs:
   llave1:
     description: "secrets.CLASPRC_JSON"
