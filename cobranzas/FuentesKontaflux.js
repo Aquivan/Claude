@@ -8,26 +8,30 @@
  * siguen igual.
  *
  * ⚙️ Config → «Fuente de compras y ventas» (fila 16):
- *   KONTAFLUX (por defecto) = libros de Kontaflux; si una empresa/año no tiene libro de Kontaflux, usa la
- *                             Liquidacion IGV antigua (si existe). Nada se pierde.
- *   ANTIGUO                 = solo las hojas «Liquidacion IGV» (como antes). Sirve de deshacer.
- * Si algo falla al leer Kontaflux, se sigue con la hoja antigua y queda anotado en el registro (no traba nada).
+ *   KONTAFLUX (por defecto) = SOLO los libros de Kontaflux (la descarga antigua ya no se usa para nada).
+ *   MIXTO                   = Kontaflux y, lo que Kontaflux no tenga, de la Liquidacion IGV antigua (como era antes).
+ *   ANTIGUO                 = solo las hojas «Liquidacion IGV». MIXTO y ANTIGUO sirven de deshacer.
+ * Si no se pueden buscar los libros de Kontaflux (falla de Drive), por esa vez se usa la hoja antigua y queda
+ * anotado en el registro: así no se traba nada.
  */
 
 var KFX_RAIZ_ = '⚡ Kontaflux';
 var KFX_RAIZ_VIEJA_ = '📒 Comprobantes SUNAT · Pro';   // nombre anterior de Kontaflux
 var KFX_FILA_FUENTE_ = 16;
 
-/** 'KONTAFLUX' o 'ANTIGUO' (⚙️ Config, fila 16). */
+/** 'KONTAFLUX', 'MIXTO' o 'ANTIGUO' (⚙️ Config, fila 16). */
+var KFX_FUENTE_LEIDA_ = '';   // lo leído en esta ejecución (no se relee ⚙️ Config por cada empresa)
 function KFX_fuente_(cfg) {
   if (cfg && cfg.fuenteSire) return cfg.fuenteSire;
+  if (!cfg && KFX_FUENTE_LEIDA_) return KFX_FUENTE_LEIDA_;
   var v = 'KONTAFLUX';
   try {
     var sh = ssPrincipal_().getSheetByName(HOJA.CONFIG);
     if (sh) v = String(sh.getRange(KFX_FILA_FUENTE_, 2).getValue() || 'KONTAFLUX');
   } catch (e) {}
-  v = /^ANT|^SIRE|^LIQ/i.test(v.trim()) ? 'ANTIGUO' : 'KONTAFLUX';
+  v = /^ANT|^SIRE|^LIQ/i.test(v.trim()) ? 'ANTIGUO' : /^MIX|^AMB|^COMPLE/i.test(v.trim()) ? 'MIXTO' : 'KONTAFLUX';
   if (cfg) cfg.fuenteSire = v;
+  KFX_FUENTE_LEIDA_ = v;
   return v;
 }
 
@@ -105,6 +109,7 @@ function KFX_mezclar_(cfg, antiguas) {
   var kf;
   try { kf = KFX_libros_(cfg); }
   catch (e) { console.warn('Kontaflux: no se pudo buscar los libros (' + e.message + '); se usa la Liquidacion IGV antigua'); return antiguas; }
+  if (KFX_fuente_(cfg) === 'KONTAFLUX') return kf;   // solo Kontaflux: la hoja antigua no se lee
   var hay = {};
   kf.forEach(function (l) { hay[l.ruc + '|' + l.anio] = 1; });
   return kf.concat(antiguas.map(function (l) {

@@ -289,6 +289,7 @@ function TG_tablaLibro_(c, libro, hoja) {
 }
 
 function TG_libroSire_(ruc, anio) {
+  if (KFX_fuente_() === 'KONTAFLUX') return null;   // ⚙️ Config «Fuente de compras y ventas» = KONTAFLUX: la hoja antigua no se usa
   var it = DriveApp.getFilesByName('Liquidacion IGV ' + ruc + ' - ' + anio);
   while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) return SpreadsheetApp.open(f); }
   return null;
