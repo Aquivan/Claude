@@ -137,6 +137,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+
       - name: ¿Ya corrio hoy la descarga diaria? (para no repetirla)
         id: hoy
         if: github.event_name == 'schedule' || inputs.mes_anterior == 'diario'
@@ -433,6 +439,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
 
       - name: Calcular periodo (mes actual si no se especifico)
         id: periodo

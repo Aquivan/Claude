@@ -30,8 +30,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: empresas.json
+          sparse-checkout: |
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - id: e
         env:
           N: ${{ inputs.empresa }}
@@ -48,8 +57,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: comprobantes_pro/scripts
+          sparse-checkout: |
+            comprobantes_pro/scripts
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - run: pip install --quiet requests==2.32.3 openpyxl==3.1.5
       - name: Sondeo
         env:

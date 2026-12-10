@@ -66,8 +66,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: empresas.json
+          sparse-checkout: |
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: ¿Ya corrio la descarga diaria? (para no repetirla)
         id: hoy
         if: github.event_name == 'schedule' || inputs.diario
@@ -116,6 +125,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Preparar lector de PDF
         run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
 
@@ -226,6 +240,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Preparar lector de PDF
         run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
 

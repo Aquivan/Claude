@@ -60,8 +60,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: empresas.json
+          sparse-checkout: |
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: ¿Ya corrio la descarga diaria? (para no repetirla)
         id: hoy
         if: github.event_name == 'schedule' || inputs.diario
@@ -110,6 +119,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Permiso de Drive (lo bajado se guarda en Drive, no en GitHub)
         if: ${{ vars.DATOS_EN_GITHUB != 'si' }}
         continue-on-error: true   # si falla, igual baja de SUNAT; el paso «Guardar en Drive» avisará el error
@@ -207,6 +221,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Permiso de Drive (lo bajado se guarda en Drive, no en GitHub)
         if: ${{ vars.DATOS_EN_GITHUB != 'si' }}
         continue-on-error: true   # si falla, igual baja de SUNAT; el paso «Guardar en Drive» avisará el error

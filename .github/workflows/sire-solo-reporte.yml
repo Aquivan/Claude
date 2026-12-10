@@ -41,7 +41,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Empresas y meses a bajar
         id: leer
         env:
@@ -136,7 +146,16 @@ jobs:
           sparse-checkout: |
             scripts
             sire
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Bajar el registro del SIRE (API oficial)
         id: bajar
         env:

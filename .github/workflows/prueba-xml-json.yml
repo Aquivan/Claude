@@ -39,8 +39,17 @@ jobs:
           sparse-checkout: |
             scripts/
             facturas_descargadas/${{ inputs.ruc }}/*/compra/${{ inputs.periodo }}/oficial/*-XML.zip
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Lista de compras del SIRE (vía API, segundos)
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}

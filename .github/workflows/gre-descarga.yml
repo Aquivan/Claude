@@ -42,8 +42,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: empresas.json
+          sparse-checkout: |
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - id: una
         env:
           CLAVES: ${{ secrets.SUNAT_CLAVES }}
@@ -72,6 +81,11 @@ jobs:
     environment: ${{ matrix.ruc }}
     steps:
       - uses: actions/checkout@v4
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Bajar guías y subirlas a Drive
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
@@ -93,6 +107,11 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Bajar guías de todas las empresas y subirlas a Drive
         env:
           SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}

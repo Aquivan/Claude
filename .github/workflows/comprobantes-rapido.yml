@@ -45,8 +45,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: empresas.json
+          sparse-checkout: |
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - id: e
         env:
           EMPRESA: ${{ inputs.empresa }}
@@ -92,8 +101,17 @@ jobs:
             scripts/sire_convertir.py
             scripts/comprobantes_rapido.py
             cobranzas/.clasp.json
+            empresas.json
+            empresas.cifrado.1
+            empresas.cifrado.2
+            .github/actions/empresas
           sparse-checkout-cone-mode: false
 
+      - name: 🔐 Abrir la lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
       - name: Dirección del bot (para el permiso de Drive)
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
