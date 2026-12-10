@@ -63,7 +63,10 @@ function redondear2_(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
 
 /** Clave de documento sin depender del CAR: emisor|tipo|serie|numero. */
 function claveDoc_(emisorRuc, tipo, serie, numero) {
-  return String(emisorRuc) + '|' + normTipo_(tipo) + '|' + String(serie).toUpperCase().trim() + '|' + parseInt(numero, 10);
+  // Serie solo con números (comprobantes físicos): «0001» y «1» son la misma (una hoja puede haberle quitado los ceros).
+  var se = String(serie == null ? '' : serie).toUpperCase().trim();
+  if (/^\d+$/.test(se)) se = String(parseInt(se, 10));
+  return String(emisorRuc) + '|' + normTipo_(tipo) + '|' + se + '|' + parseInt(numero, 10);
 }
 function normTipo_(t) {
   var s = String(t == null ? '' : t).trim();
