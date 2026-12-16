@@ -345,7 +345,9 @@ function CP_liqMes_(paq) {
   var libro = CP_liqLibro_(ruc, anio, true);
   var hd = libro.getSheetByName(CP_LIQ_H_.DAT), nc = 6 + CP_LIQ_CAMPOS_.length, nf = hd.getLastRow() - 1;
   var viejas = nf > 0 ? hd.getRange(2, 1, nf, nc).getValues().filter(function (f) { return !(String(f[1]) === periodo && (f[2] === lb || (!venta && f[2] === 'CN'))) && f[0] !== ''; }) : [];
-  var noAno = function (r) { return /^🟡/.test(String(r.est_sire || r.sire_estado || '')); };
+  // «sire_estado» es la marca de Kontaflux (✅ / 🟡 No anotado…). «est_sire» es otra cosa (el estado del comprobante que trae el
+  // archivo del SIRE, p. ej. «1»): antes se miraba primero y tapaba la marca 🟡, así que las No anotadas sumaban como compras.
+  var noAno = function (r) { return /^🟡/.test(String(r.sire_estado || '')); };
   var nuevas = (paq.comprobantes || []).filter(function (r) { return !noAno(r); }).map(function (r) {
     var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
     return [r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, venta));
