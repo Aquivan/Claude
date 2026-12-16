@@ -325,6 +325,9 @@ function CP_escribirMes_(paq) {
       nuevas.forEach(function (f) { if (!/^🟡/.test(String(f[CP_C_['📋 Registro SIRE']]))) acep[String(f[CP_C_['Clave']])] = 1; });
       CP_quitarNoAnotadosAnterior_(ruc, +anio - 1, lib, acep);
     } catch (e) { console.warn('sin repetidos (año anterior): ' + e.message); }
+    if (lib === 'compra' && CP_cfg_().sinRepetidos !== false) {   // 🟡 también fuera de «IGV no usado» de la liquidación del año anterior
+      try { CP_liqQuitarNoAnotados_(ruc, +anio - 1, acep); } catch (e) { console.warn('liquidación (año anterior): ' + e.message); }
+    }
   }
   return { texto: (CP_VENTA_ ? 'ventas: ' : 'compras: ') + regs.length + ' comprobante(s) · ' + pn.length + ' producto(s) · ' + Math.round((Date.now() - t0) / 1000) + ' s' };
 }

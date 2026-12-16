@@ -4,13 +4,14 @@
  * «🧮 Consolidado … (actualizar)» vuelve a leer cada liquidación (así entran los cambios hechos a mano).
  */
 
-var CP_CONS_COLS_ = ['Empresa', 'RUC', 'Ventas S/', 'Compras S/', 'IGV débito', 'IGV crédito', 'IGV del mes', 'Saldo a favor', 'IGV a pagar', 'Renta', 'TOTAL A PAGAR',
-  'SIRE ventas', 'SIRE compras', '✏️', 'Liquidación'];
+var CP_CONS_COLS_ = ['Empresa', 'RUC', 'Ventas S/', 'Compras S/', 'IGV débito', 'IGV crédito del mes', 'IGV crédito de meses anteriores', 'IGV crédito (total)',
+  '🟡 IGV no usado (no anotado)', 'IGV del mes', 'Saldo a favor', 'IGV a pagar', 'Renta', 'TOTAL A PAGAR', 'SIRE ventas', 'SIRE compras', '✏️', 'Liquidación'];
+var CP_CONS_NUM_ = 12;   // columnas con importes: de la 3 («Ventas S/») a la 14 («TOTAL A PAGAR»)
 
 function CP_menuConsolidado() {
   var anio = CP_anioCons_(), emp = CP_empresas_(false), n = 0;
   emp.forEach(function (e) {
-    try { var l = CP_liqLibro_(e.ruc, anio, false); if (l) { CP_liqMarcarEditados_(l.getSheetByName(CP_LIQ_H_.LIQ)); CP_liqGuardarResultados_(e.ruc, anio, l); n++; } }
+    try { var l = CP_liqLibro_(e.ruc, anio, false); if (l) { CP_liqAlDia_(l, e.ruc, anio); CP_liqMarcarEditados_(l.getSheetByName(CP_LIQ_H_.LIQ)); CP_liqGuardarResultados_(e.ruc, anio, l); n++; } }
     catch (x) { CP_log_('⚠️ Consolidado', e.nombre, x.message); }
   });
   CP_consolidado_();
@@ -56,32 +57,40 @@ function CP_consolidado_() {
   h.getRange(f0, 1, 1, N).merge().setValue((todo ? '📅  TODO EL AÑO ' + anio : '📅  ' + CP_.MESES[m].toUpperCase() + ' ' + anio)).setFontWeight('bold').setFontColor('#674EA7');
   h.getRange(f0 + 1, 1, 1, N).setValues([CP_CONS_COLS_]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setHorizontalAlignment('center').setWrap(true);
   h.setRowHeight(f0 + 1, 34);
-  var filas = [], sumas = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  // importes de _Liq: [ventas 3, compras 4, débito 5, crédito del mes 17, de meses anteriores 18, crédito total 6, 🟡 no usado 19,
+  //   IGV del mes 7, saldo a favor 8 (el del último mes), a pagar 9, renta 10, total 11] (las columnas 17-19 están al final de _Liq)
+  var SRC = [3, 4, 5, 17, 18, 6, 19, 7, 8, 9, 10, 11], SALDO = 8, K = CP_CONS_NUM_;
+  var filas = [], sumas = new Array(K).fill(0), noUsoAtiempo = [];
   emp.forEach(function (e) {
-    var meses = todo ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [m], v = [0, 0, 0, 0, 0, 0, 0, 0, 0], sv = '', sc = '', ed = '', libro = '', hay = false;
+    var meses = todo ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [m], v = new Array(K).fill(0), sv = '', sc = '', ed = '', libro = '', hay = false, at = 0;
     meses.forEach(function (mm) {
       var x = liq[e.ruc + '|' + anio + ('0' + mm).slice(-2)];
       if (!x) return;
       hay = true; libro = x[15];
-      [3, 4, 5, 6, 7].forEach(function (j, i) { v[i] += +x[j] || 0; });
-      v[5] = +x[8] || 0;   // saldo a favor: el del último mes
-      v[6] += +x[9] || 0; v[7] += +x[10] || 0; v[8] += +x[11] || 0;
+      SRC.forEach(function (j, i) { if (j === SALDO) v[i] = +x[j] || 0; else v[i] += +x[j] || 0; });   // saldo a favor: el del último mes
+      at += +x[20] || 0;
       if (!todo || x[12] !== '·') sv = String(x[12] || ''); if (!todo || x[13] !== '·') sc = String(x[13] || '');
       if (x[14]) ed = '✏️';
     });
     if (!hay && !e.activa) return;
     v.forEach(function (z, i) { sumas[i] += z; });
+    noUsoAtiempo.push(at);
     filas.push([e.nombre, e.ruc].concat(v.map(function (z) { return Math.round(z * 100) / 100; })).concat([todo ? '' : sv, todo ? '' : sc, ed,
       libro ? '=HYPERLINK("https://docs.google.com/spreadsheets/d/' + libro + '/edit","🧮 Abrir")' : '—']));
   });
-  var M = '#,##0.00;[Red]-#,##0.00;"–"';
+  var M = '#,##0.00;[Red]-#,##0.00;"–"', cS = 3 + K, cT = 2 + K;   // cS: primera columna SIRE · cT: TOTAL A PAGAR
   if (filas.length) {
     h.getRange(f0 + 2, 1, filas.length, N).setValues(filas);
-    h.getRange(f0 + 2, 3, filas.length + 1, 9).setNumberFormat(M);
-    h.getRange(f0 + 2, 11, filas.length + 1, 1).setFontWeight('bold');
+    h.getRange(f0 + 2, 3, filas.length + 1, K).setNumberFormat(M);
+    h.getRange(f0 + 2, cT, filas.length + 1, 1).setFontWeight('bold');
     h.getRange(f0 + 2, 1, filas.length, 1).setFontWeight('bold');
-    h.getRange(f0 + 2, 12, filas.length, 4).setHorizontalAlignment('center');
+    h.getRange(f0 + 2, cS, filas.length, 4).setHorizontalAlignment('center');
     for (var i = 0; i < filas.length; i++) if (i % 2) h.getRange(f0 + 2 + i, 1, 1, N).setBackground('#F8FAFC');
+    // 🟡 no usado: solo informativo (cursiva) y en la nota cuánto aún está a tiempo
+    h.getRange(f0 + 2, 9, filas.length + 1, 1).setFontColor('#92400E').setFontStyle('italic');
+    h.getRange(f0 + 2, 9, filas.length, 1).setNotes(noUsoAtiempo.map(function (z, i) {
+      return filas[i][8] ? [(todo ? 'En el año' : 'En el mes') + ' · solo informativo.\nAún a tiempo de anotar (12 meses): S/ ' + (Math.round(z * 100) / 100).toFixed(2)] : [''];
+    }));
   }
   var ft = f0 + 2 + filas.length;
   h.getRange(ft, 1, 1, N).setValues([['TOTAL GRUPO', filas.length + ' empresa(s)'].concat(sumas.map(function (z) { return Math.round(z * 100) / 100; })).concat(['', '', '', ''])])
@@ -89,13 +98,17 @@ function CP_consolidado_() {
   h.getRange(ft, 2).setNumberFormat('@');
   h.getRange(f0 + 1, 1, filas.length + 2, N).setBorder(true, true, true, true, true, true, '#E2E8F0', SpreadsheetApp.BorderStyle.SOLID);
   try { h.setRowHeightsForced(f0 + 2, filas.length + 1, 26); } catch (e) {}
+  // notas en los títulos
+  h.getRange(f0 + 1, 6, 1, 4).setNotes([['IGV de facturas emitidas en el mismo mes.', 'IGV de facturas de meses anteriores (dentro de 12 meses) anotadas en este mes.',
+    'IGV de compras que entra al cálculo (del mes + meses anteriores + prorrata DGNG si la hay).', 'SOLO INFORMATIVO: IGV de facturas que estuvieron en la propuesta del SIRE y no se anotaron. No cambia el IGV a pagar.']]);
+  h.getRange(f0 + 1, 9).setBackground('#B45309');
   var reglas = [];
-  var rS = h.getRange(f0 + 2, 12, Math.max(1, filas.length), 2);
+  var rS = h.getRange(f0 + 2, cS, Math.max(1, filas.length), 2);
   [['✅', '#DCFCE7', '#166534'], ['🔁', '#EDE9FE', '#5B21B6'], ['🟡', '#FEF9C3', '#854D0E'], ['⚠', '#FEE2E2', '#991B1B']].forEach(function (x) {
     reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith(x[0]).setBackground(x[1]).setFontColor(x[2]).setRanges([rS]).build());
   });
-  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#B91C1C').setRanges([h.getRange(f0 + 2, 9, filas.length + 1, 3)]).build());
-  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#15803D').setRanges([h.getRange(f0 + 2, 8, filas.length + 1, 1)]).build());
+  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#B91C1C').setRanges([h.getRange(f0 + 2, cT - 2, filas.length + 1, 3)]).build());
+  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#15803D').setRanges([h.getRange(f0 + 2, cT - 3, filas.length + 1, 1)]).build());
 
   // ── matriz: total a pagar por empresa y mes
   var g0 = ft + 2;
@@ -136,8 +149,8 @@ function CP_consolidado_() {
     'Rojo = a pagar; verde = saldo a favor. Las cifras vienen de las fórmulas de cada liquidación (con lo editado a mano).').setFontColor(CP_.GRIS).setFontSize(8);
   h.setConditionalFormatRules(reglas);
   h.setColumnWidth(1, 190); h.setColumnWidth(2, 100);
-  for (var c = 3; c <= 11; c++) h.setColumnWidth(c, 96);
-  h.setColumnWidth(12, 150); h.setColumnWidth(13, 150); h.setColumnWidth(14, 70); h.setColumnWidth(15, 90);
-  for (var c2 = 16; c2 <= NC; c2++) h.setColumnWidth(c2, 60);
+  for (var c = 3; c <= cT; c++) h.setColumnWidth(c, 96);
+  h.setColumnWidth(cS, 150); h.setColumnWidth(cS + 1, 150); h.setColumnWidth(cS + 2, 70); h.setColumnWidth(cS + 3, 90);
+  for (var c2 = cS + 4; c2 <= NC; c2++) h.setColumnWidth(c2, 60);
   h.setFrozenRows(2);
 }
