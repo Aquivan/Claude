@@ -12,7 +12,7 @@
  * Se puede apagar en ⚙️ Opciones («Liquidación de IGV»). Si algo falla, no detiene la descarga.
  */
 
-var CP_LIQ_VER_ = '3';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
+var CP_LIQ_VER_ = '4';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
 var CP_LIQ_H_ = { LIQ: '🧮 Liquidación', SIRE: '🗂️ SIRE', PAR: '⚙️ Parámetros', DAT: '_Datos' };
 var CP_LIQ_CAMPOS_ = ['exp', 'bi', 'dbi', 'igv', 'digv', 'exo', 'inaf', 'bivap', 'ivap', 'bdg', 'idg', 'bdgng', 'idgng', 'bdng', 'idng', 'ng', 'isc', 'icb', 'otros', 'total'];
 var CP_LIQ_F0_ = 6;   // primera fila de meses (6 a 17) · 18 = total
@@ -194,7 +194,7 @@ function CP_liqHojaLiq_(h, ruc, anio) {
   }
   h.clear(); h.clearNotes(); h.setConditionalFormatRules([]);
   try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
-  for (var q = 0; q < 3; q++) { try { h.getRange(1, 1, 1, h.getMaxColumns()).shiftColumnGroupDepth(-1); } catch (e) { break; } }
+  CP_liqQuitarGrupos_(h);   // los grupos [+] del diseño anterior: si quedaran, se juntan con los nuevos y esconden columnas
   CP_recortar_(h, 22, n);
   h.getRange(1, 1, h.getMaxRows(), n).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
   h.setHiddenGridlines(true);
@@ -284,6 +284,20 @@ function CP_liqHojaLiq_(h, ruc, anio) {
     }
   }
   CP_liqMarcarEditados_(h);
+}
+
+/** Quita TODOS los grupos de columnas [+] de la hoja (columna por columna, del nivel más hondo al primero) y vuelve a
+ *  mostrar las columnas que un grupo plegado dejó escondidas. Si algo falla, sigue igual (solo es presentación). */
+function CP_liqQuitarGrupos_(h) {
+  var nc = h.getMaxColumns();
+  for (var c = 1; c <= nc; c++) {
+    var d = 0;
+    try { d = h.getColumnGroupDepth(c); } catch (e) { d = 0; }
+    for (var k = d; k >= 1; k--) {
+      try { var g = h.getColumnGroup(c, k); if (g) g.remove(); } catch (e) {}
+    }
+  }
+  try { h.showColumns(1, nc); } catch (e) {}
 }
 
 /** «✏️ editado» si alguna celda de fórmula de la fila ya no es fórmula. */
