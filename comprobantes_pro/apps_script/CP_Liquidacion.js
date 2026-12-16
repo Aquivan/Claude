@@ -37,17 +37,13 @@ function CP_liqCols_() {
     { k: 'per', t: 'Período', w: 64, fmt: '0' },
     { k: 'sv', t: 'SIRE ventas', w: 150, f: function (r) { return 'IFERROR(INDEX(\'' + CP_LIQ_H_.SIRE + '\'!$D:$D,MATCH($B' + r + '&"|V",\'' + CP_LIQ_H_.SIRE + '\'!$A:$A,0)),"·")'; } },
     { k: 'sc', t: 'SIRE compras', w: 150, f: function (r) { return 'IFERROR(INDEX(\'' + CP_LIQ_H_.SIRE + '\'!$D:$D,MATCH($B' + r + '&"|C",\'' + CP_LIQ_H_.SIRE + '\'!$A:$A,0)),"·")'; } },
-    // 💰 ventas
+    // 💰 ventas  (sin «IGV débito del mes / de meses anteriores» ni «Gravadas del mes / de meses anteriores»: las ventas se anotan en su mes)
     { k: 'vg', g: 'v', t: 'Ventas gravadas', fmt: M, f: function (r) { return S(r, 'bi', 'V') + '+' + S(r, 'dbi', 'V') + '+' + S(r, 'bivap', 'V'); } },
     { k: 'vng', g: 'v', t: 'Ventas no gravadas', fmt: M, f: function (r) { return S(r, 'exp', 'V') + '+' + S(r, 'exo', 'V') + '+' + S(r, 'inaf', 'V'); } },
     { k: 'deb', g: 'v', t: 'IGV débito', fmt: M, f: function (r) { return S(r, 'igv', 'V') + '+' + S(r, 'digv', 'V') + '+' + S(r, 'ivap', 'V'); } },
-    { k: 'debm', g: 'v', t: 'IGV débito del mes', fmt: M, f: function (r) { return S(r, 'igv', 'V', 'Del mes') + '+' + S(r, 'digv', 'V', 'Del mes') + '+' + S(r, 'ivap', 'V', 'Del mes'); } },
-    { k: 'deba', g: 'v', t: 'IGV débito de meses anteriores', a: ['IGV débito de otros meses'], fmt: M, f: function (r, L) { return L('deb') + r + '-' + L('debm') + r; } },
     { k: 'vexp', g: 'v', d: 1, t: 'Exportación', fmt: M, f: function (r) { return S(r, 'exp', 'V'); } },
     { k: 'vexo', g: 'v', d: 1, t: 'Exonerado', fmt: M, f: function (r) { return S(r, 'exo', 'V'); } },
     { k: 'vina', g: 'v', d: 1, t: 'Inafecto', fmt: M, f: function (r) { return S(r, 'inaf', 'V'); } },
-    { k: 'vmes', g: 'v', d: 1, t: 'Gravadas del mes', fmt: M, f: function (r) { return S(r, 'bi', 'V', 'Del mes') + '+' + S(r, 'dbi', 'V', 'Del mes') + '+' + S(r, 'bivap', 'V', 'Del mes'); } },
-    { k: 'vant', g: 'v', d: 1, t: 'Gravadas de meses anteriores', fmt: M, f: function (r, L) { return L('vg') + r + '-' + L('vmes') + r; } },
     { k: 'votr', g: 'v', d: 1, t: 'ISC, ICBPER y otros', fmt: M, f: function (r) { return S(r, 'isc', 'V') + '+' + S(r, 'icb', 'V') + '+' + S(r, 'otros', 'V'); } },
     { k: 'vn', g: 'v', d: 1, t: 'N.° comprobantes', fmt: '0;-0;"–"', f: function (r) { return 'COUNTIFS(' + D + '$B:$B,$B' + r + ',' + D + '$C:$C,"V")'; } },
     // 🛒 compras  (a: títulos anteriores de la columna, para conservar lo escrito a mano al rehacer el libro)
