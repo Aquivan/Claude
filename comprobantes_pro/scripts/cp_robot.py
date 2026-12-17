@@ -795,7 +795,25 @@ def main():
     if (E.get("CP_HOJA_APARTE") or "si").strip().lower() not in ("no", "0", "false"):
         HOJA_COLA.iniciar()
     libros = [x for x in (ini["opciones"].get("libros") or ["compra"]) if x in ("compra", "venta")] or ["compra"]
+    solo_aj = bool(ini["opciones"].get("solo_ajustes"))
+    if solo_aj:   # 🔎 buscar ajustes: solo compras, y solo los meses presentados que tengan ajustes posteriores
+        libros = ["compra"]
+    con_aj = []
     for periodo in ini["periodos"]:
+        if solo_aj:
+            try:
+                pres, n = sun.cuantos_ajustes(periodo)
+            except Exception as e:  # noqa: BLE001
+                log(f"🔎 {periodo}: no se pudo consultar ({type(e).__name__}) → se baja el mes por si acaso")
+                pres, n = True, -1
+            if not pres:
+                log(f"🔎 {periodo}: sin presentar → nada que revisar")
+                continue
+            if n == 0:
+                log(f"🔎 {periodo}: sin ajustes posteriores → no se descarga")
+                continue
+            log(f"🔎 {periodo}: {n if n > 0 else '?'} ajuste(s) posterior(es) → se vuelve a bajar el mes")
+            con_aj.append(periodo)
         for libro in libros:
             log(f"########## {periodo} · {'ventas' if libro == 'venta' else 'compras'} ##########")
             try:
@@ -814,6 +832,8 @@ def main():
                     pass
     fallos += HOJA_COLA.terminar()
     hoja({"accion": "fin", "ruc": ruc, "fallos": fallos})
+    if solo_aj:
+        log(f"🔎 resumen: {len(con_aj)} de {len(ini['periodos'])} mes(es) con ajustes posteriores" + (f" ({', '.join(con_aj)})" if con_aj else ""))
     log(f"✅ listo: {total['total']} comprobantes en {len(ini['periodos'])} mes(es) × {len(libros)} libro(s), {fallos} con error")
     return 1 if fallos else 0
 

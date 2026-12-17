@@ -314,6 +314,31 @@ class Sunat:
                     out.setdefault("_errores", []).append(f"{titulo}: {str(e)[:80]}")
         return out
 
+    def cuantos_ajustes(self, periodo):
+        """🔎 Rápido: ¿el mes de compras tiene ajustes posteriores? Pide SOLO el «Consolidado» (69) y cuenta sus líneas «Ajuste».
+        → (presentado: bool, n_ajustes: int). Si SUNAT no tiene el archivo: 0."""
+        if not self._presentado(periodo, "compra"):
+            return False, 0
+        try:
+            tk = self._ticket(self._sjson(f"{SIRE}/rce/ajustesposteriores/web/ajustesposteriores/{periodo}/solicitardescarga",
+                                          {"codTipoArchivo": "0", "codMoneda": "PEN", "codProceso": "69", "codOrigen": "2", "lisPeriodos": periodo}))
+            crudos = [self._bajar(a, "compra") for a in self._esperar(tk, periodo, tope=300)]
+        except SunatError as e:
+            if self._vacio(e) or "SIN_ARCHIVO" in str(e):
+                return True, 0
+            raise
+        import io  # noqa: PLC0415
+        import zipfile  # noqa: PLC0415
+        n = 0
+        for c in crudos:
+            textos = [c]
+            if c[:2] == b"PK":
+                with zipfile.ZipFile(io.BytesIO(c)) as z:
+                    textos = [z.read(x) for x in z.namelist() if not x.endswith("/")]
+            for t in textos:
+                n += sum(1 for ln in t.decode("utf-8", "replace").splitlines() if ln.split("|")[0].strip() == "Ajuste")
+        return True, n
+
     def sire(self, periodo, libro="compra"):
         """→ (filas: list[dict], modo). Cada fila con sus columnas por nombre (encabezado del TXT de SUNAT)."""
         oficial = self._presentado(periodo, libro)

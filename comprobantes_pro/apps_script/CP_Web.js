@@ -120,6 +120,7 @@ var CP_TAREAS_ = [
   ['guias_prueba', '🚚 Probar el menú Guías SUNAT: pide al robot los últimos 15 días de todas las empresas'],
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['buscar_ajustes', '🔎 Buscar ajustes posteriores (compras): solo baja los meses que los tengan', '¿Qué año o meses? (ej.: 2026 o 202601-202606)', 'anio'],
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
   ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio'],
@@ -157,6 +158,13 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
+  if (t === 'buscar_ajustes') {   // 🔎 año entero → enero a diciembre (sin pasar del mes anterior)
+    var dx = {}; Object.keys(d || {}).forEach(function (k) { dx[k] = d[k]; });
+    var an = String(dx.anio || '').replace(/\D/g, '');
+    if (an.length === 4) { var hasta = CP_mesAtras_(1); dx.anio = an + '01-' + (hasta.slice(0, 4) === an ? hasta : an + '12'); }
+    dx.soloAjustes = true;
+    return CP_tareaDescargarMes_(dx);
+  }
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
   if (t === 'sire_comparar') return CP_tareaSireComparar_(d);
   if (t === 'sire_limpiar') return CP_tareaSireLimpiar_(d);
@@ -229,8 +237,8 @@ function CP_tareaDescargarMes_(d) {
   if (!emp.length) return { ok: false, error: 'no hay empresas activas' + (sel ? ' con ese número' : '') };
   var c = CP_cfg_();
   var msg = CP_lanzar_({ rucs: emp.map(function (e) { return e.ruc; }), periodos: pers, motor: 'github',
-    opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true, libros: c.libros } });
-  try { CP_log_('🔧 Tarea', 'descargar', pers[0] + (pers.length > 1 ? '–' + pers[pers.length - 1] : '') + ' · ' + emp.length + ' empresa(s)'); } catch (x) {}
+    opciones: { xml: c.xml, json: c.json, pdf: c.pdf, validar: true, libros: d && d.soloAjustes ? ['compra'] : c.libros, solo_ajustes: !!(d && d.soloAjustes) } });
+  try { CP_log_('🔧 Tarea', d && d.soloAjustes ? 'buscar ajustes' : 'descargar', pers[0] + (pers.length > 1 ? '–' + pers[pers.length - 1] : '') + ' · ' + emp.length + ' empresa(s)'); } catch (x) {}
   return { ok: msg.indexOf('❌') !== 0, periodo: pers[0], hasta: pers[pers.length - 1], meses: pers.length, empresas: emp.length, res: msg.split('\n')[0] };
 }
 
