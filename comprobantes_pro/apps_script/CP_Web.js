@@ -416,7 +416,8 @@ function CP_sireLeerArchivo_(file) {
     var by = bl.getBytes();
     if (by.length > 1 && by[0] === 0x50 && by[1] === 0x4B && nivel < 3) {   // ZIP (también un ZIP dentro de otro)
       var hijos = [];
-      try { hijos = Utilities.unzip(Utilities.newBlob(by, 'application/zip', 'x.zip')); } catch (e) { partes.push({ n: nombre, error: String(e.message).slice(0, 80) }); return; }
+      try { hijos = Utilities.unzip(Utilities.newBlob(by, 'application/zip', 'x.zip')); } catch (e) { hijos = []; }
+      if (!hijos.length) { try { hijos = CP_unzipPropio_(by); } catch (e2) { partes.push({ n: nombre, error: String(e2.message).slice(0, 80) }); return; } }
       partes.push({ n: nombre, zip: hijos.length });
       hijos.forEach(function (x) { leer(x, String(x.getName() || '').replace(/\d{6,}/g, '#'), nivel + 1); });
     } else {
@@ -573,4 +574,36 @@ function CP_tareaPaqueteVer_(d) {
     proporcion_del_mes: s.crudoMes ? Math.round(s.liqMes / s.crudoMes * 10000) / 10000 : null,
     parte_de_la_diferencia_por_otra_moneda: (s.liq - s.crudo) ? Math.round((s.usdLiq - s.usdCrudo) / (s.liq - s.crudo) * 10000) / 10000 : null,
     campos_con_importes: claves };
+}
+
+
+/** 📦 Abre un ZIP sin Utilities.unzip (que devuelve 0 archivos con los ZIP del SIRE): lee el directorio central del ZIP y
+ *  descomprime cada archivo envolviéndolo como .gz para Utilities.ungzip. Solo «guardado» (0) y «deflate» (8). → [Blob] */
+function CP_unzipPropio_(by) {
+  var u8 = function (i) { return by[i] & 255; }, u16 = function (i) { return u8(i) | (u8(i + 1) << 8); };
+  var u32 = function (i) { return (u16(i) + u16(i + 2) * 65536); };
+  var fin = -1;
+  for (var i = by.length - 22; i >= Math.max(0, by.length - 66000); i--) if (u32(i) === 0x06054b50) { fin = i; break; }
+  if (fin < 0) throw new Error('ZIP sin directorio central');
+  var n = u16(fin + 10), p = u32(fin + 16), out = [];
+  for (var k = 0; k < n; k++) {
+    if (u32(p) !== 0x02014b50) throw new Error('ZIP: entrada ' + k + ' inválida');
+    var met = u16(p + 10), crc = u32(p + 16), cs = u32(p + 20), us = u32(p + 24), nl = u16(p + 28), el = u16(p + 30), cl = u16(p + 32), off = u32(p + 42);
+    var nombre = Utilities.newBlob(by.slice(p + 46, p + 46 + nl)).getDataAsString('UTF-8');
+    p += 46 + nl + el + cl;
+    if (/\/$/.test(nombre)) continue;   // carpeta
+    var ini = off + 30 + u16(off + 26) + u16(off + 28), datos = by.slice(ini, ini + cs), blob;
+    if (met === 0) blob = Utilities.newBlob(datos);
+    else if (met === 8) {
+      if (!us) { blob = Utilities.newBlob([]); }
+      else {
+        var le = function (v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255].map(function (x) { return x > 127 ? x - 256 : x; }); };
+        var gz = [0x1f, -117, 8, 0, 0, 0, 0, 0, 0, -1].concat(datos).concat(le(crc)).concat(le(us));
+        blob = Utilities.ungzip(Utilities.newBlob(gz, 'application/x-gzip', 'x.gz'));
+      }
+    } else throw new Error('ZIP: método ' + met + ' no soportado');
+    blob.setName(nombre.split('/').pop());
+    out.push(blob);
+  }
+  return out;
 }
