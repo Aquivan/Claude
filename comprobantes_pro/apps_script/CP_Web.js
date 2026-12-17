@@ -127,6 +127,7 @@ var CP_TAREAS_ = [
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
+  ['sire_ajustes', '🔎 Revisar en los archivos del SIRE de un mes (compras) qué se agregó o cambió entre la propuesta y el aceptado, y el «Est. Comp.» (solo mira)', '¿Qué mes? (ej.: 202604)', 'anio'],
   ['liq_desglose', '🔬 Desglosar las compras de un mes de la liquidación: gravado, no gravado, ISC, otros tributos (solo mira; montos al 🩺 Registro)', '¿Qué mes? (ej.: 202603)', 'anio'],
   ['liq_cuadrar', '⚖️ Cuadrar un mes de compras: libro (y Compras · Grupo) contra la liquidación, factura por factura (solo mira)', '¿Qué mes? (ej.: 202611; empresa con «idx»)', 'anio'],
   ['fechas_sin_hora', '📅 Quitar la hora a las fechas de los libros (Fecha y Vence) para que los filtros por fecha incluyan el último día', '¿De qué año? (ej.: 2026; empresa con «idx», vacío = todas)', 'anio'],
@@ -149,6 +150,7 @@ function CP_tareaCorrer_(d) {
     puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)', cuenta: CP_huellaCuenta_(),
     raiz: (function () { try { var r = CP_raiz_(); return { duenio: CP_huellaTexto_(r.getOwner() ? r.getOwner().getEmail() : ''), compartida: r.getSharingAccess() + '' }; } catch (e) { return String(e.message).slice(0, 80); } })() };
   if (t === 'guias_prueba') { var hg = new Date(); CP_grePedir_({ empresa: 'todas', desde: CP_greFecha_(new Date(hg.getTime() - 14 * 864e5)), hasta: CP_greFecha_(hg), modo: 'dias' }); return { ok: true, pedido: 'guías últimos 15 días (todas)' }; }
+  if (t === 'sire_ajustes') return CP_tareaSireAjustes_(d);
   if (t === 'liq_desglose') return CP_tareaLiqDesglose_(d);
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
@@ -438,7 +440,7 @@ function CP_sireLeerArchivo_(file) {
     }
   };
   leer(blob, 'archivo', 0);
-  var out = { cab: true, ncol: 0, filas: [], partes: partes };
+  var out = { cab: true, ncol: 0, filas: [], partes: partes, txts: txts };
   txts.forEach(function (t) {
     var lin = t.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
     if (!lin.length) return;
@@ -517,6 +519,66 @@ function CP_tareaSireComparar_(d) {
   return { ok: true, res: res };
 }
 
+
+/** 🔎 Tarea «sire_ajustes» (solo lee): en los archivos vigentes de «_sire» (propuesta y registro aceptado de compras de un mes)
+ *  cuenta el «Est. Comp.» de cada factura, las que se agregaron o cambiaron de reparto (gravado / no gravado) entre la propuesta
+ *  y el aceptado, y las que vienen solo con el total. A GitHub: cantidades, códigos y FRACCIONES del «no gravado» del aceptado;
+ *  los comprobantes y montos van a 🩺 Registro. */
+function CP_tareaSireAjustes_(d) {
+  var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
+  if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
+  var cl = CP_carpetaLibro_(e.ruc, per.slice(0, 4), 'compra', false); if (!cl) return { ok: false, error: 'sin carpeta' };
+  var it = cl.getFolders(), sd = null;
+  while (it.hasNext()) { var mf = it.next(); if (mf.getName().indexOf(per.slice(4) + ' · ') === 0) { var q = mf.getFoldersByName('_sire'); if (q.hasNext()) sd = q.next(); } }
+  if (!sd) return { ok: false, error: 'sin _sire del mes' };
+  var leer = function (pref) {
+    var fi = sd.getFiles(), f = null;
+    while (fi.hasNext()) { var x = fi.next(); if (x.getName() === pref + ' compras ' + per + '.zip' || x.getName() === pref + ' compras ' + per + '.txt') f = x; }
+    if (!f) return null;
+    var o = CP_sireLeerArchivo_(f), filas = {}, cab = [];
+    o.txts.forEach(function (t) {
+      var lin = t.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); }); if (!lin.length) return;
+      cab = lin[0].replace(/\uFEFF/g, '').split('|').map(function (h) { return h.trim(); });
+      var ix = function (rx) { for (var j = 0; j < cab.length; j++) if (rx.test(cab[j])) return j; return -1; };
+      var I = { t: ix(/^tipo cp/i), s: ix(/^serie del cdp|^serie/i), n: ix(/^nro cp o doc|^nro cp/i), r: ix(/^nro doc identidad/i), est: ix(/^est\. comp/i), per: ix(/^periodo$/i),
+        bdg: ix(/^bi gravado dg$/i), idg: ix(/^igv \/ ipm dg$/i), bgn: ix(/^bi gravado dgng/i), ign: ix(/^igv \/ ipm dgng/i), bng: ix(/^bi gravado dng/i), ing: ix(/^igv \/ ipm dng/i),
+        ng: ix(/^valor adq/i), isc: ix(/^isc$/i), icb: ix(/^icbper/i), otr: ix(/^otros trib/i), tot: ix(/^total cp/i) };
+      lin.slice(1).forEach(function (l) {
+        var c = l.split('|'), g = function (j) { return j < 0 ? '' : String(c[j] || '').trim(); }, v = function (k) { return Number(g(I[k]).replace(/,/g, '')) || 0; };
+        var tp = g(I.t).replace(/\D/g, ''); tp = tp ? ('0' + tp.replace(/^0+/, '')).slice(-2) : '00';
+        var nu = g(I.n); if (/^\d+$/.test(nu)) nu = String(+nu);
+        var k = g(I.r).replace(/\D/g, '') + '-' + tp + '-' + g(I.s) + '-' + nu;
+        var r = { k: k, doc: tp + ' ' + g(I.s) + '-' + nu, tipo: tp, letra: g(I.s).charAt(0), est: g(I.est) || '(vacío)', per: g(I.per),
+          gr: v('bdg') + v('idg') + v('bgn') + v('ign') + v('bng') + v('ing'), igv: v('idg') + v('ign') + v('ing'), ng: v('ng'), otros: v('isc') + v('icb') + v('otr'), tot: v('tot') };
+        r.resto = r.tot - r.gr - r.ng - r.otros;
+        filas[k] = r;
+      });
+    });
+    return { filas: filas, cab: cab };
+  };
+  var R = leer('Registro aceptado'), P = leer('Propuesta');
+  if (!R) return { ok: false, error: 'sin registro aceptado guardado' };
+  var base = 0; Object.keys(R.filas).forEach(function (k) { base += R.filas[k].ng; }); base = base || 1;
+  var f6 = function (x) { return Math.round(x / base * 1e6) / 1e6; }, r2 = function (x) { return Math.round(x * 100) / 100; };
+  var est = {}, perCol = {}, agregadas = [], cambiadas = [], soloTotal = [], log = [];
+  Object.keys(R.filas).forEach(function (k) {
+    var r = R.filas[k], p = P && P.filas[k];
+    est[r.est] = (est[r.est] || 0) + 1;
+    if (r.per) perCol[r.per === per ? 'el mismo mes' : 'otro: ' + r.per] = (perCol[r.per === per ? 'el mismo mes' : 'otro: ' + r.per] || 0) + 1;
+    var linea = r.doc + ' · est ' + r.est + ' · gravado+IGV ' + r2(r.gr) + ' (IGV ' + r2(r.igv) + ') · NG ' + r2(r.ng) + ' · otros ' + r2(r.otros) + ' · total ' + r2(r.tot) + ' · sin repartir ' + r2(r.resto);
+    if (Math.abs(r.resto) > 0.05) { soloTotal.push({ tipo: r.tipo, letra: r.letra, est: r.est, en_propuesta: !!p, resto: f6(r.resto) }); log.push('SOLO TOTAL · ' + linea); }
+    if (P && !p) { agregadas.push({ tipo: r.tipo, letra: r.letra, est: r.est, gravado: f6(r.gr), igv: f6(r.igv), ng: f6(r.ng), resto: f6(r.resto) }); log.push('AGREGADA (no estaba en la propuesta) · ' + linea); }
+    else if (p && (Math.abs(p.gr - r.gr) > 0.01 || Math.abs(p.ng - r.ng) > 0.01 || Math.abs(p.tot - r.tot) > 0.01)) {
+      cambiadas.push({ tipo: r.tipo, est: r.est, d_gravado: f6(r.gr - p.gr), d_igv: f6(r.igv - p.igv), d_ng: f6(r.ng - p.ng), d_total: f6(r.tot - p.tot) });
+      log.push('CAMBIÓ vs propuesta · ' + linea + ' · propuesta: gravado+IGV ' + r2(p.gr) + ' NG ' + r2(p.ng) + ' total ' + r2(p.tot));
+    }
+  });
+  var quitadas = P ? Object.keys(P.filas).filter(function (k) { return !R.filas[k]; }).length : null;
+  var colsClave = R.cab.filter(function (h) { return /est|ajust|indic|period|origen|car |modif|tipo/i.test(h); });
+  try { CP_log_('🔎 SIRE ajustes ' + per, e.nombre, 'NG del aceptado ' + r2(base) + '\n' + log.join('\n').slice(0, 45000)); } catch (z) {}
+  return { ok: true, periodo: per, facturas_aceptado: Object.keys(R.filas).length, facturas_propuesta: P ? Object.keys(P.filas).length : null, quitadas_de_la_propuesta: quitadas,
+    est_comp: est, columna_periodo: perCol, columnas_relacionadas: colsClave, agregadas: agregadas, cambiadas_vs_propuesta: cambiadas, solo_total: soloTotal };
+}
 
 /** ⚖️ Tarea «liq_cuadrar» (solo lee): compara el IGV de compras de un mes en el libro (🧾 Comprobantes, lo que suma Compras ·
  *  Grupo) con el de la liquidación (_Datos, libro «C»), factura por factura. A GitHub van cantidades y la parte de la diferencia
