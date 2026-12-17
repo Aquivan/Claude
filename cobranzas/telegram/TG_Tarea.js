@@ -44,7 +44,10 @@ function TG_tareaCorrer_(d) {
     if (/^tod/.test(niv)) TG_guardarParametro_(ssB, 'notifNivel', 'Todas'); else if (/^imp/.test(niv)) TG_guardarParametro_(ssB, 'notifNivel', 'Importantes');
     if (/^s/.test(msj)) TG_guardarParametro_(ssB, 'notifMensajes', 'SI'); else if (/^n/.test(msj)) TG_guardarParametro_(ssB, 'notifMensajes', 'NO');
     var cB = TG_cfg_(ssB);
-    return { ok: true, que_avisa: cB.notifNivel, avisa_mensajes: cB.notifMensajes ? 'si' : 'no', solo_no_leidas: cB.notifNoLeidas !== false };
+    var colA = TG_hoja_(ssB).getRange(1, 1, 40, 2).getValues(), filas = {};
+    colA.forEach(function (r, i) { var x = String(r[0]); if (/^Buzón SUNAT/.test(x)) filas[x.replace('Buzón SUNAT: ', '')] = (i + 1) + ' = ' + String(r[1]).slice(0, 15); });
+    var vacias = colA.slice(3, 25).map(function (r, i) { return r[0] === '' && r[1] === '' ? i + 4 : 0; }).filter(Boolean);
+    return { ok: true, que_avisa: cB.notifNivel, avisa_mensajes: cB.notifMensajes ? 'si' : 'no', solo_no_leidas: cB.notifNoLeidas !== false, filas_buzon: filas, filas_vacias: vacias };
   }
   if (t === 'sire_kf') { CacheService.getScriptCache().remove('tgv_sire_kf'); var t0 = Date.now(), nk = TGV_detectarSireRepo_(TG_ss_()); return { ok: true, libros_kontaflux: TGV_SIRE_DIAG_.libros, meses_presentados: TGV_SIRE_DIAG_.presentados, meses_solo_propuesta: TGV_SIRE_DIAG_.propuesta, marcados_nuevos: nk, seg: Math.round((Date.now() - t0) / 1000) }; }
   if (t === 'fuentes_kf') return TG_tareaFuentesKf_();

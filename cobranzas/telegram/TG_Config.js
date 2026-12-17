@@ -114,6 +114,7 @@ function TG_completarParametros_(sh) {
   var ultimo = 3;
   TG_PARAMETROS_.forEach(function (p) { var i = v.indexOf(p[1]); if (i + 1 > ultimo) ultimo = i + 1; });
   sh.insertRowsAfter(ultimo, faltan.length);
+  sh.getRange(ultimo + 1, 1, faltan.length, 3).clearDataValidations();   // la fila nueva copia la lista de la de arriba (p. ej. Telegram/WhatsApp)
   sh.getRange(ultimo + 1, 1, faltan.length, 3).setValues(faltan.map(function (p) { return [p[1], p[2], p[3]]; }));
   sh.getRange(ultimo + 1, 2, faltan.length, 1).setNumberFormat('@').setBackground('#FFF8E1');
 }
@@ -121,10 +122,14 @@ function TG_completarParametros_(sh) {
 /** Listas para elegir en la hoja (canal y nivel del Buzón). En «qué notificaciones» también se aceptan palabras propias. */
 function TG_listasParametros_(sh, v) {
   [['Buzón SUNAT: por dónde avisar', ['Telegram', 'WhatsApp', 'Ambos', 'Ninguno'], false],
-   ['Buzón SUNAT: qué notificaciones avisar', ['Importantes', 'Todas'], true]].forEach(function (x) {
+   ['Buzón SUNAT: qué notificaciones avisar', ['Importantes', 'Todas'], true], ['Buzón SUNAT: avisar mensajes', ['NO', 'SI'], false]].forEach(function (x) {
     var i = v.indexOf(x[0]);
     if (i < 0) return;
     try {
+      if (x[1][0] === 'NO') {   // ✉️ SI / NO: se corrige si heredó otra lista (y un valor de esa lista)
+        var cm = sh.getRange(i + 1, 2), dv = cm.getDataValidation(), ok = dv && String(dv.getCriteriaValues()[0]) === 'NO,SI';
+        if (!ok) { cm.clearDataValidations(); if (!/^(SI|NO)$/i.test(String(cm.getValue()).trim())) cm.setValue('NO'); }
+      }
       var c = sh.getRange(i + 1, 2);
       if (!c.getDataValidation()) c.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(x[1], true).setAllowInvalid(x[2]).build());
     } catch (e) { /* sin lista: igual se puede escribir */ }
