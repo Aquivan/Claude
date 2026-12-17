@@ -29,7 +29,7 @@ function CP_grpFilasLibro_(e, anio, lib) {
   var C = CP_C_, url = function (id) { return id ? 'https://drive.google.com/file/d/' + id + '/view' : ''; };
   return CP_leer_(libro.getSheetByName('🧾 Comprobantes'), CP_COLS_.length).map(function (f) {
     var per = CP_grpPeriodo_(f[C['Período']]);
-    return [e.nombre, e.ruc, +anio, +per.slice(5, 7) || '', per, f[C['Fecha']], f[C['Tipo']], f[C['Serie-N°']], String(f[C['RUC']]), f[C['Proveedor']], f[C['Mon.']],
+    return [e.nombre, e.ruc, +anio, +per.slice(5, 7) || '', per, CP_sinHora_(f[C['Fecha']]), f[C['Tipo']], f[C['Serie-N°']], String(f[C['RUC']]), f[C['Proveedor']], f[C['Mon.']],
       f[C['Base imponible']], f[C['IGV']], f[C['No gravado']], f[C['Total']], f[C['Total S/']], f[C['Neto S/']], f[C['Detracción (bien)']], f[C['Det. S/']],
       f[C['📋 Registro SIRE']], f[C['✔ Validez SUNAT']], f[C['⚠ SSCO']], f[C['Archivos']], url(f[C['ID PDF']]), url(f[C['ID XML']]), libro.getUrl(),
       String(f[C['📦 Productos']] || '').slice(0, 2000)];

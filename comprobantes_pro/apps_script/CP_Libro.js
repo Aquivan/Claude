@@ -394,7 +394,17 @@ function CP_orden_(a, b) {
 
 function CP_fecha_(iso) {
   var m = String(iso || '').match(/(\d{4})-(\d{2})-(\d{2})/);
-  return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : '';
+  // 📅 sin hora (00:00 de Lima): así el filtro «entre 01/11 y 30/11» incluye el día 30. Antes iba a las 12:00 (se puede volver
+  // a eso con la opción «fechasSinHora: false»).
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], CP_FSH_() ? 0 : 12) : '';
+}
+var CP_FSH_CACHE_ = null;
+function CP_FSH_() { if (CP_FSH_CACHE_ === null) { try { CP_FSH_CACHE_ = CP_cfg_().fechasSinHora !== false; } catch (e) { CP_FSH_CACHE_ = true; } } return CP_FSH_CACHE_; }
+/** Una fecha con hora → la misma fecha (día de Lima) a las 00:00. Lo que no es fecha queda igual. */
+function CP_sinHora_(v) {
+  if (!(v instanceof Date) || isNaN(v.getTime()) || !CP_FSH_()) return v;
+  var s = Utilities.formatDate(v, CP_.ZONA, 'yyyy-MM-dd').split('-');
+  return new Date(+s[0], +s[1] - 1, +s[2]);
 }
 function CP_tipoTxt_(t) { return t + ' · ' + (CP_TIPO_[t] || 'Otro'); }
 function CP_link_(id, txt) { return id ? '=HYPERLINK("https://drive.google.com/file/d/' + id + '/view","' + txt + '")' : ''; }
@@ -535,6 +545,8 @@ function CP_volcar_(h, filas, nc, defs) {
   var maxR = h.getMaxRows();
   if (maxR > 1) h.getRange(2, 1, maxR - 1, nc).clearContent();
   if (n) {
+    var colF = []; defs.forEach(function (d, i) { if (i < nc && /^dd\/mm\/yyyy$/.test(String(d[2] || ''))) colF.push(i); });
+    if (colF.length) filas.forEach(function (f) { colF.forEach(function (i) { f[i] = CP_sinHora_(f[i]); }); });   // 📅 sin hora
     h.getRange(2, 1, n, nc).setValues(filas);
     defs.forEach(function (c, i) { if (c[2]) h.getRange(2, i + 1, n, 1).setNumberFormat(c[2]); });
   }

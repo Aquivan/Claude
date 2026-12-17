@@ -128,6 +128,7 @@ var CP_TAREAS_ = [
   ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
   ['liq_cuadrar', '⚖️ Cuadrar un mes de compras: libro (y Compras · Grupo) contra la liquidación, factura por factura (solo mira)', '¿Qué mes? (ej.: 202611; empresa con «idx»)', 'anio'],
+  ['fechas_sin_hora', '📅 Quitar la hora a las fechas de los libros (Fecha y Vence) para que los filtros por fecha incluyan el último día', '¿De qué año? (ej.: 2026; empresa con «idx», vacío = todas)', 'anio'],
   ['sire_limpiar', '🧹 Copias «(hasta …)» de «_sire» que sobran (todas sus facturas están en el archivo vigente). Solo cuenta; con «correr = borrar» las manda a la papelera', '¿Qué mes o año? (ej.: 202612 o 2026; empresa con «idx», vacío = todas)', 'anio']
 ];
 
@@ -153,6 +154,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'sire_comparar') return CP_tareaSireComparar_(d);
   if (t === 'sire_limpiar') return CP_tareaSireLimpiar_(d);
   if (t === 'liq_cuadrar') return CP_tareaLiqCuadrar_(d);
+  if (t === 'fechas_sin_hora') return CP_tareaFechasSinHora_(d);
   if (t === 'paquete_ver') return CP_tareaPaqueteVer_(d);
   if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
@@ -552,6 +554,35 @@ function CP_tareaLiqCuadrar_(d) {
   Object.keys(cat).forEach(function (c) { out.causas[c] = { facturas: cat[c][0], parte_de_la_diferencia: dif ? Math.round(cat[c][1] / dif * 1000) / 1000 : 0 }; });
   try { CP_log_('⚖️ Cuadrar compras ' + per, e.nombre, 'IGV libro ' + r2(tL) + ' · liquidación (DG) ' + r2(tDG) + ' · diferencia ' + r2(dif) + '\n' + det.join('\n').slice(0, 45000)); } catch (z) {}
   return out;
+}
+
+/** 📅 Tarea «fechas_sin_hora»: en los libros de compras y ventas (🧾 Comprobantes: Fecha y Vence; 📦 Productos: Fecha) cambia
+ *  las fechas guardadas a las 12:00 por la misma fecha a las 00:00. Solo toca esas columnas y solo las celdas que cambian. */
+function CP_tareaFechasSinHora_(d) {
+  var anio = String(d.anio || '').replace(/\D/g, '') || String(new Date().getFullYear()), idx = parseInt(d.idx, 10) || 0, emps = CP_empresas_(false);
+  var lista = idx ? [idx] : emps.map(function (_, i) { return i + 1; }), res = [], t0 = Date.now(), falta = [];
+  lista.forEach(function (n) {
+    var e = emps[n - 1]; if (!e) return;
+    ['compra', 'venta'].forEach(function (lib) {
+      if (Date.now() - t0 > 300000) { falta.push(n + (lib === 'venta' ? 'v' : 'c')); return; }
+      CP_VENTA_ = lib === 'venta';
+      var libro = null; try { libro = CP_libro_(e.ruc, anio, false, lib); } catch (z) {}
+      if (!libro) return;
+      var cambiadas = 0;
+      [['🧾 Comprobantes', [CP_C_['Fecha'], CP_C_['Vence']]], ['📦 Productos', [CP_P_['Fecha']]]].forEach(function (x) {
+        var h = libro.getSheetByName(x[0]), nf = h ? h.getLastRow() - 1 : 0; if (nf < 1) return;
+        x[1].forEach(function (c) {
+          if (c == null || c < 0) return;
+          var r = h.getRange(2, c + 1, nf, 1), v = r.getValues(), cambio = 0;
+          v.forEach(function (f) { var nv = CP_sinHora_(f[0]); if (nv instanceof Date && f[0] instanceof Date && nv.getTime() !== f[0].getTime()) { f[0] = nv; cambio++; } });
+          if (cambio) { r.setValues(v); cambiadas += cambio; }
+        });
+      });
+      res.push({ empresa: n, libro: lib, fechas_cambiadas: cambiadas });
+    });
+  });
+  var tz = ''; try { tz = CP_ss_().getSpreadsheetTimeZone(); } catch (z) {}
+  return { ok: true, anio: anio, res: res, faltan: falta, zona_hoja_principal: tz, zona_script: CP_.ZONA };
 }
 
 /** 🧹 Tarea «sire_limpiar»: en «_sire» (compras y ventas) busca las copias «(hasta …)» que SOBRAN: todas sus facturas están,
