@@ -127,6 +127,7 @@ var CP_TAREAS_ = [
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
+  ['liq_desglose', '🔬 Desglosar las compras de un mes de la liquidación: gravado, no gravado, ISC, otros tributos (solo mira; montos al 🩺 Registro)', '¿Qué mes? (ej.: 202603)', 'anio'],
   ['liq_cuadrar', '⚖️ Cuadrar un mes de compras: libro (y Compras · Grupo) contra la liquidación, factura por factura (solo mira)', '¿Qué mes? (ej.: 202611; empresa con «idx»)', 'anio'],
   ['fechas_sin_hora', '📅 Quitar la hora a las fechas de los libros (Fecha y Vence) para que los filtros por fecha incluyan el último día', '¿De qué año? (ej.: 2026; empresa con «idx», vacío = todas)', 'anio'],
   ['archivos_repetidos', '📎 Contar XML, JSON y PDF con el mismo nombre repetido en las carpetas de cada mes (solo cuenta, no borra)', '¿De qué año? (ej.: 2026; empresa con «idx», vacío = todas)', 'anio'],
@@ -148,6 +149,7 @@ function CP_tareaCorrer_(d) {
     puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)', cuenta: CP_huellaCuenta_(),
     raiz: (function () { try { var r = CP_raiz_(); return { duenio: CP_huellaTexto_(r.getOwner() ? r.getOwner().getEmail() : ''), compartida: r.getSharingAccess() + '' }; } catch (e) { return String(e.message).slice(0, 80); } })() };
   if (t === 'guias_prueba') { var hg = new Date(); CP_grePedir_({ empresa: 'todas', desde: CP_greFecha_(new Date(hg.getTime() - 14 * 864e5)), hasta: CP_greFecha_(hg), modo: 'dias' }); return { ok: true, pedido: 'guías últimos 15 días (todas)' }; }
+  if (t === 'liq_desglose') return CP_tareaLiqDesglose_(d);
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
@@ -556,6 +558,31 @@ function CP_tareaLiqCuadrar_(d) {
   Object.keys(cat).forEach(function (c) { out.causas[c] = { facturas: cat[c][0], parte_de_la_diferencia: dif ? Math.round(cat[c][1] / dif * 1000) / 1000 : 0 }; });
   try { CP_log_('⚖️ Cuadrar compras ' + per, e.nombre, 'IGV libro ' + r2(tL) + ' · liquidación (DG) ' + r2(tDG) + ' · diferencia ' + r2(dif) + '\n' + det.join('\n').slice(0, 45000)); } catch (z) {}
   return out;
+}
+
+/** 🔬 Tarea «liq_desglose» (solo mira): suma cada campo de las compras (C) de un mes en _Datos de la liquidación.
+ *  A GitHub van solo cantidades y FRACCIONES de la suma «no gravado» (ng); los montos y comprobantes van a 🩺 Registro. */
+function CP_tareaLiqDesglose_(d) {
+  var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
+  if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
+  var liq = CP_liqLibro_(e.ruc, per.slice(0, 4), false), hd = liq && liq.getSheetByName(CP_LIQ_H_.DAT);
+  if (!hd) return { ok: false, error: 'sin liquidación' };
+  var F = CP_LIQ_CAMPOS_, nc = 6 + F.length, S = {}, filas = 0, det = [], r2 = function (v) { return Math.round(v * 100) / 100; };
+  F.forEach(function (k) { S[k] = 0; }); S.resto = 0;
+  hd.getRange(2, 1, Math.max(1, hd.getLastRow() - 1), nc).getValues().forEach(function (f) {
+    if (String(f[1]) !== per || f[2] !== 'C') return;
+    filas++;
+    var v = {}; F.forEach(function (k, j) { v[k] = Number(f[6 + j]) || 0; S[k] += v[k]; });
+    var resto = v.total - (v.bdg + v.idg + v.bdgng + v.idgng + v.bdng + v.idng + v.ng);
+    S.resto += resto;
+    if (Math.abs(resto) > 0.05 || v.otros || v.isc || v.icb || v.bdgng || v.bdng)
+      det.push(f[5] + ' · ' + f[4] + ' · DG ' + r2(v.bdg) + '+' + r2(v.idg) + ' · DGNG ' + r2(v.bdgng) + '+' + r2(v.idgng) + ' · DNG ' + r2(v.bdng) + '+' + r2(v.idng) +
+        ' · NG ' + r2(v.ng) + ' · ISC ' + r2(v.isc) + ' · ICBPER ' + r2(v.icb) + ' · otros ' + r2(v.otros) + ' · total ' + r2(v.total) + ' · resto ' + r2(resto));
+  });
+  var base = S.ng || 1, fr = {};
+  Object.keys(S).forEach(function (k) { if (S[k]) fr[k] = Math.round(S[k] / base * 1e8) / 1e8; });
+  try { CP_log_('🔬 Desglose compras ' + per, e.nombre, Object.keys(S).map(function (k) { return k + ' ' + r2(S[k]); }).join(' · ') + '\n' + det.join('\n').slice(0, 45000)); } catch (z) {}
+  return { ok: true, periodo: per, filas: filas, filas_con_algo_aparte: det.length, fraccion_de_no_gravado: fr };
 }
 
 /** 📅 Tarea «fechas_sin_hora»: en los libros de compras y ventas (🧾 Comprobantes: Fecha y Vence; 📦 Productos: Fecha) cambia
