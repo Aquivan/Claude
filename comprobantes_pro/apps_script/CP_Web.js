@@ -161,7 +161,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'consolidado') {
     var hc = CP_ss_().getSheetByName(CP_.H_CONS), an2 = String(d.anio || '').replace(/\D/g, '');
-    if (hc && an2.length === 4) hc.getRange(CP_CONS_CTL_.anio).setValue(an2);
+    if (hc && an2.length === 4) hc.getRange(CP_consPos_().anio).setValue(an2);
     return { ok: true, liquidaciones: CP_menuConsolidado() };
   }
   if (t === 'buscar_ajustes') {   // 🔎 año entero → enero a diciembre (sin pasar del mes anterior)

@@ -7,7 +7,9 @@
  */
 
 // celdas de los filtros (fila 2) · fila donde empieza la tabla
-var CP_CONS_CTL_ = { anio: 'C2', de: 'E2', a: 'G2', emp: 'I2', vista: 'K2', orden: 'M2' };
+var CP_CONS_CTL_ = { anio: 'C2', de: 'E2', a: 'G2', emp: 'I2', vista: 'K2', orden: 'M2' };   // las de siempre (Resumen)
+/** Dónde quedaron los filtros la última vez: en las vistas completas se ponen solo en columnas que no se pliegan. */
+function CP_consPos_() { var p = CP_json_('CP_CONS_POS', null); return p && p.anio ? p : CP_CONS_CTL_; }
 var CP_CONS_F_ = 9;
 var CP_CONS_VISTAS_ = ['Resumen', 'Completa', 'Resumen mes por mes', 'Completa mes por mes'];
 var CP_CONS_ORDEN_ = ['Total a pagar', 'IGV no usado', 'Nombre'];
@@ -48,7 +50,7 @@ function CP_menuConsolidado() {
 }
 
 function CP_anioCons_() {
-  var h = CP_ss_().getSheetByName(CP_.H_CONS), v = h ? String(h.getRange(CP_CONS_CTL_.anio).getValue()) : '';
+  var h = CP_ss_().getSheetByName(CP_.H_CONS), v = h ? String(h.getRange(CP_consPos_().anio).getValue()) : '';
   return /^20\d\d$/.test(v) ? v : CP_anioPanel_();
 }
 
@@ -57,7 +59,7 @@ function CP_consNo_() { return CP_json_('CP_CONS_NO', []); }
 
 /** onEdit: cambió un filtro o una casilla ☑ → se rehace. */
 function CP_consEditar_(e) {
-  var r = e.range, a1 = r.getA1Notation(), ctl = Object.keys(CP_CONS_CTL_).map(function (k) { return CP_CONS_CTL_[k]; });
+  var r = e.range, a1 = r.getCell(1, 1).getA1Notation(), pos = CP_consPos_(), ctl = Object.keys(pos).map(function (k) { return pos[k]; });
   if (ctl.indexOf(a1) >= 0) { CP_consolidado_(); return; }
   if (r.getColumn() === 1 && r.getRow() >= CP_CONS_F_ && r.getNumColumns() === 1) {
     var filas = CP_json_('CP_CONS_FILAS', {}), ruc = filas[String(r.getRow())];
@@ -71,7 +73,7 @@ function CP_consEditar_(e) {
 
 function CP_consolidado_() {
   var ss = CP_ss_(), h = ss.getSheetByName(CP_.H_CONS) || ss.insertSheet(CP_.H_CONS, 1);
-  var leer = function (k) { try { return String(h.getRange(CP_CONS_CTL_[k]).getValue() || ''); } catch (e) { return ''; } };
+  var pos0 = CP_consPos_(), leer = function (k) { try { return String(h.getRange(pos0[k]).getValue() || ''); } catch (e) { return ''; } };
   var anio = CP_anioCons_(), liq = CP_liqResultados_(), emp = CP_empresas_(false), MES = CP_.MESES;
   var anios = {}; Object.keys(liq).forEach(function (k) { anios[k.split('|')[1].slice(0, 4)] = 1; }); anios[anio] = 1;
   // mes por defecto: el último con datos del año
@@ -172,21 +174,29 @@ function CP_consolidado_() {
   h.setRowHeight(1, 44);
 
   // fila 2: filtros
-  var dd = function (a1, val, opciones, etiqueta, celdaEt) {
-    h.getRange(celdaEt).setValue(etiqueta).setFontWeight('bold').setFontColor(GRIS).setHorizontalAlignment('right');
-    h.getRange(a1).setValue(val).setFontWeight('bold').setFontSize(11).setHorizontalAlignment('center').setBackground('#EDE9FE')
+  // columnas que nunca se pliegan: ahí van filtros y tarjetas (en las vistas completas el detalle se esconde en [+])
+  var vis = [1, 2];
+  cols.forEach(function (c, j) { if (!c.d) vis.push(3 + j); });
+  for (var vs = 3 + K; vs <= nCol; vs++) vis.push(vs);
+  while (vis.length < 19) vis.push(vis[vis.length - 1] + 1);   // por si hubiera pocas columnas
+  var tramo = function (fila, a, b) { return h.getRange(fila, vis[a], 1, vis[b] - vis[a] + 1); };
+  var pos = {};
+  var dd = function (i, k, val, opciones, etiqueta) {
+    h.getRange(2, vis[1 + 3 * i]).setValue(etiqueta).setFontWeight('bold').setFontColor(GRIS).setHorizontalAlignment('right');
+    var r = tramo(2, 2 + 3 * i, 3 + 3 * i).merge();
+    pos[k] = r.getCell(1, 1).getA1Notation();
+    r.setValue(val).setFontWeight('bold').setFontSize(11).setHorizontalAlignment('center').setBackground('#EDE9FE')
       .setBorder(true, true, true, true, false, false, '#C4B5FD', SpreadsheetApp.BorderStyle.SOLID)
       .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(opciones, true).setAllowInvalid(false).build());
   };
   h.getRange(2, 1, 1, NC).setBackground('#F5F3FF');
-  dd(CP_CONS_CTL_.anio, anio, Object.keys(anios).sort().reverse(), 'Año', 'B2');
-  dd(CP_CONS_CTL_.de, MES[m1], MES.slice(1), 'Desde', 'D2');
-  dd(CP_CONS_CTL_.a, MES[m2], MES.slice(1), 'Hasta', 'F2');
-  dd(CP_CONS_CTL_.emp, unaEmp ? unaEmp.nombre : soloMarc ? CP_CONS_EMP_[1] : CP_CONS_EMP_[0], CP_CONS_EMP_.concat(emp.map(function (e) { return e.nombre; })), 'Empresas', 'H2');
-  dd(CP_CONS_CTL_.vista, vista, CP_CONS_VISTAS_, 'Vista', 'J2');
-  dd(CP_CONS_CTL_.orden, orden, CP_CONS_ORDEN_, 'Orden', 'L2');
-  h.getRange(2, 14, 1, NC - 13).merge().setValue('actualizado ' + CP_ahora_().slice(0, 16) + ' · menú 🧮 Liquidación IGV → Consolidado (actualizar)')
-    .setFontColor(GRIS).setFontSize(8).setHorizontalAlignment('right');
+  dd(0, 'anio', anio, Object.keys(anios).sort().reverse(), 'Año');
+  dd(1, 'de', MES[m1], MES.slice(1), 'Desde');
+  dd(2, 'a', MES[m2], MES.slice(1), 'Hasta');
+  dd(3, 'emp', unaEmp ? unaEmp.nombre : soloMarc ? CP_CONS_EMP_[1] : CP_CONS_EMP_[0], CP_CONS_EMP_.concat(emp.map(function (e) { return e.nombre; })), 'Empresas');
+  dd(4, 'vista', vista, CP_CONS_VISTAS_, 'Vista');
+  dd(5, 'orden', orden, CP_CONS_ORDEN_, 'Orden');
+  CP_guardarJson_('CP_CONS_POS', pos);
   h.setRowHeight(2, 30);
 
   // fila 3: 🟡 aviso del IGV no usado (siempre visible)
@@ -219,16 +229,16 @@ function CP_consolidado_() {
     ['🟡 IGV no usado (acumulado)', naPer, '#9A3412', '#FFF7ED']
   ];
   tarj.forEach(function (t, i) {
-    var c0 = 2 + i * 3;
-    h.getRange(4, c0, 1, 3).merge().setValue(t[0]).setFontColor(GRIS).setFontSize(9).setHorizontalAlignment('center').setBackground(t[3]);
-    h.getRange(5, c0, 1, 3).merge().setValue(Math.round(t[1] * 100) / 100).setNumberFormat(M).setFontSize(15).setFontWeight('bold')
+    tramo(4, 1 + 3 * i, 3 + 3 * i).merge().setValue(t[0]).setFontColor(GRIS).setFontSize(9).setHorizontalAlignment('center').setBackground(t[3]);
+    tramo(5, 1 + 3 * i, 3 + 3 * i).merge().setValue(Math.round(t[1] * 100) / 100).setNumberFormat(M).setFontSize(15).setFontWeight('bold')
       .setFontColor(t[2]).setHorizontalAlignment('center').setBackground(t[3]);
-    h.getRange(4, c0, 2, 3).setBorder(true, true, true, true, null, null, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+    h.getRange(4, vis[1 + 3 * i], 2, vis[3 + 3 * i] - vis[1 + 3 * i] + 1).setBorder(true, true, true, true, null, null, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
   });
   h.setRowHeight(4, 20); h.setRowHeight(5, 32);
   h.getRange(6, 1, 1, NC).merge().setValue('📅  ' + nomPer.toUpperCase() + ' · ' + (unaEmp ? '🏢 ' + unaEmp.nombre + ' mes por mes (' + (completa ? 'completa' : 'resumen') + ')' :
     vista.toLowerCase() + ' · ' + marc.length + ' de ' + lista.length + ' empresa(s) marcada(s)') +
-    (faltaCompleto && completa ? '   ⚠️ algunas cifras faltan: use el menú «Consolidado (actualizar)» una vez' : '')).setFontWeight('bold').setFontColor('#674EA7');
+    (faltaCompleto && completa ? '   ⚠️ algunas cifras faltan: use el menú «Consolidado (actualizar)» una vez' : '') +
+    '   ·   actualizado ' + CP_ahora_().slice(0, 16)).setFontWeight('bold').setFontColor('#674EA7');
 
   // filas 7-8: grupos y títulos
   var GR = { v: ['💰 VENTAS', '#1D4ED8'], c: ['🛒 COMPRAS', '#15803D'], i: ['🧮 IGV', '#7C3AED'], p: ['💵 A PAGAR', '#B91C1C'], r: ['📈 RENTA', '#A64D79'] };
