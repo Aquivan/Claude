@@ -911,7 +911,9 @@ function CP_tareaPaqueteVer_(d) {
       '\nFacturas en otra moneda: liquidación ' + R(s.usdLiq) + ' · TXT ' + R(s.usdCrudo));
   } catch (z) {}
   var claves = Object.keys(paq.comprobantes[0] || {}).filter(function (k) { return /igv|xml|json|mto|monto|imp/i.test(k); });
-  return { ok: true, periodo: per, modo: paq.modo, cuenta: c, moneda_del_txt: moneda,
+  var porMes = {}, claves = (paq.comprobantes || []).map(function (r) { var pm = String(r.fecha || '').replace(/-/g, '').slice(0, 6); porMes[pm] = (porMes[pm] || 0) + 1; return r.clave; }).sort();
+  var huella = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, claves.join(','))).slice(0, 10);   // para comparar dos meses sin mostrar datos
+  return { ok: true, periodo: per, modo: paq.modo, cuenta: c, moneda_del_txt: moneda, n: claves.length, fechas_por_mes: porMes, huella: huella,
     proporcion_liquidacion_sobre_txt: s.crudo ? Math.round(s.liq / s.crudo * 10000) / 10000 : null,
     proporcion_liquidacion_ahora_sobre_txt: s.crudo && lib !== 'venta' ? Math.round(s.nuevo / s.crudo * 10000) / 10000 : null,
     proporcion_del_mes: s.crudoMes ? Math.round(s.liqMes / s.crudoMes * 10000) / 10000 : null,
