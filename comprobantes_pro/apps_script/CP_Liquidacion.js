@@ -528,7 +528,10 @@ function CP_hojaLiqR_() {
 function CP_liqGuardarResultados_(ruc, anio, libro) {
   CP_liqAlDia_(libro, ruc, anio);   // un libro con el diseño anterior se rehace antes de leerlo por posición
   var hl = libro.getSheetByName(CP_LIQ_H_.LIQ), I = CP_liqIdx_(), n = CP_liqCols_().length;
-  var v = hl.getRange(CP_LIQ_F0_, 1, 12, n).getValues(), ahora = CP_ahora_();
+  var v = hl.getRange(CP_LIQ_F0_, 1, 12, n).getValues(), fo = hl.getRange(CP_LIQ_F0_, 1, 12, n).getFormulas(), ahora = CP_ahora_();
+  var colsL = CP_liqCols_();
+  // ✏️ qué cifras están escritas a mano (sin fórmula): las fórmulas pisadas y percepciones / retenciones tecleadas
+  var aMano = function (i) { return colsL.filter(function (c, j) { return (c.f || c.m) && c.k !== 'edit' && !fo[i][j] && v[i][j] !== '' && v[i][j] !== null; }).map(function (c) { return c.k; }); };
   var g = function (f, k) { var x = f[I[k] - 1]; return typeof x === 'number' ? Math.round(x * 100) / 100 : x === '' ? 0 : x; };
   var numCols = CP_liqCols_().filter(function (c) { return c.fmt && ['per', 'mes'].indexOf(c.k) < 0; });
   var todoMes = function (f) { var o = {}; numCols.forEach(function (c) { var x = f[I[c.k] - 1]; if (typeof x === 'number' && x) o[c.k] = Math.round(x * 10000) / 10000; }); return o; };
@@ -536,7 +539,7 @@ function CP_liqGuardarResultados_(ruc, anio, libro) {
     var p = anio + ('0' + (i + 1)).slice(-2);
     return [ruc + '|' + p, ruc, p, g(f, 'vg') + g(f, 'vng'), g(f, 'cg') + g(f, 'cng'), g(f, 'deb'), g(f, 'cre') + g(f, 'crp'), g(f, 'igvm'), g(f, 'sfp'), g(f, 'pagar'),
       g(f, 'renta'), g(f, 'total'), String(f[I.sv - 1] || ''), String(f[I.sc - 1] || ''), String(f[I.edit - 1] || ''), libro.getId(), ahora,
-      g(f, 'cmes'), g(f, 'cant'), g(f, 'cna'), g(f, 'cnat'), JSON.stringify(todoMes(f))];
+      g(f, 'cmes'), g(f, 'cant'), g(f, 'cna'), g(f, 'cnat'), JSON.stringify((function (o) { var ed = aMano(i); if (ed.length) o._ed = ed; return o; })(todoMes(f)))];
   });
   var h = CP_hojaLiqR_(), nr = h.getLastRow() - 1, todo = nr > 0 ? h.getRange(2, 1, nr, CP_LIQ_RCOLS_.length).getValues() : [];
   todo = todo.filter(function (f) { return !(String(f[1]) === ruc && String(f[2]).slice(0, 4) === anio); }).concat(filas);
