@@ -12,7 +12,7 @@
  * Se puede apagar en ⚙️ Opciones («Liquidación de IGV»). Si algo falla, no detiene la descarga.
  */
 
-var CP_LIQ_VER_ = '7';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
+var CP_LIQ_VER_ = '8';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
 /** 🟣 Lo escrito a mano se pinta de fucsia (fondo de la celda). Opción ⚙️ «manoFucsia» (apagada = naranja como antes, sin marcar percepciones/retenciones). */
 var CP_MANO_ = { bg: '#F0ABFC', fg: '#701A75', bgViejo: '#FFEDD5', fgViejo: '#C2410C' };
 function CP_manoFucsia_() { try { return CP_cfg_().manoFucsia !== false; } catch (e) { return true; } }
@@ -51,6 +51,8 @@ function CP_liqCols_() {
     { k: 'vexo', g: 'v', d: 1, t: 'Exonerado', fmt: M, f: function (r) { return S(r, 'exo', 'V'); } },
     { k: 'vina', g: 'v', d: 1, t: 'Inafecto', fmt: M, f: function (r) { return S(r, 'inaf', 'V'); } },
     { k: 'votr', g: 'v', d: 1, t: 'ISC, ICBPER y otros', fmt: M, f: function (r) { return S(r, 'isc', 'V') + '+' + S(r, 'icb', 'V') + '+' + S(r, 'otros', 'V'); } },
+    { k: 'vtot', g: 'v', d: 1, t: 'Total ventas (importe total)', fmt: M, f: function (r) { return S(r, 'total', 'V'); },
+      h: 'Suma del «Total» de cada comprobante de venta del mes: base + IGV + exonerado + inafecto + exportación + ISC, ICBPER y otros (las notas de crédito restan). Sirve para cuadrar con el registro.' },
     { k: 'vn', g: 'v', d: 1, t: 'N.° comprobantes', fmt: '0;-0;"–"', f: function (r) { return 'COUNTIFS(' + D + '$B:$B,$B' + r + ',' + D + '$C:$C,"V")'; } },
     // 🛒 compras  (a: títulos anteriores de la columna, para conservar lo escrito a mano al rehacer el libro)
     { k: 'cg', g: 'c', t: 'Compras gravadas (DG)', fmt: M, f: function (r) { return S(r, 'bdg', 'C'); } },
@@ -74,6 +76,8 @@ function CP_liqCols_() {
     { k: 'cbn', g: 'c', d: 1, t: 'Base DNG', fmt: M, f: function (r) { return S(r, 'bdng', 'C'); } },
     { k: 'cin', g: 'c', d: 1, t: 'IGV DNG (no da crédito)', fmt: M, f: function (r) { return S(r, 'idng', 'C'); } },
     { k: 'cotr', g: 'c', d: 1, t: 'ISC, ICBPER y otros', fmt: M, f: function (r) { return S(r, 'isc', 'C') + '+' + S(r, 'icb', 'C') + '+' + S(r, 'otros', 'C'); } },
+    { k: 'ctot', g: 'c', d: 1, t: 'Total compras (importe total)', fmt: M, f: function (r) { return S(r, 'total', 'C'); },
+      h: 'Suma del «Total» de cada comprobante de compra anotado en el mes: bases DG, DGNG y DNG + sus IGV + no gravado + ISC, ICBPER y otros (las notas de crédito restan). No incluye los 🟡 no anotados.' },
     { k: 'cn', g: 'c', d: 1, t: 'N.° comprobantes', fmt: '0;-0;"–"', f: function (r) { return 'COUNTIFS(' + D + '$B:$B,$B' + r + ',' + D + '$C:$C,"C")'; } },
     { k: 'cnant', g: 'c', d: 1, t: 'N.° de meses anteriores', fmt: '0;-0;"–"', f: function (r) { return 'COUNTIFS(' + D + '$B:$B,$B' + r + ',' + D + '$C:$C,"C",' + D + '$D:$D,"Anterior")'; } },
     { k: 'cnn', g: 'c', d: 1, t: '🟡 N.° no anotados', fmt: '0;-0;"–"', f: function (r) { return 'COUNTIFS(' + D + '$B:$B,$B' + r + ',' + D + '$C:$C,"CN")'; } },
