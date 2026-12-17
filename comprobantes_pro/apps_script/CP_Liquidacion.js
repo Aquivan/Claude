@@ -219,7 +219,7 @@ function CP_liqHojaLiq_(h, ruc, anio) {
   h.getRange(1, 1, 1, n).merge().setValue('🧮 Liquidación de IGV y renta ' + anio).setFontSize(16).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(CP_.ACENTO);
   h.setRowHeight(1, 38);
   h.getRange(2, 1, 1, n).merge().setValue((CP_empresa_(ruc).nombre || '') + ' · RUC ' + ruc + ' · datos del SIRE descargados con ⚡ Kontaflux').setFontColor(CP_.GRIS);
-  h.getRange(3, 1, 1, n).merge().setValue('Todo es fórmula. Puede escribir encima de cualquier cifra: quedará marcada ✏️ (naranja, con la fórmula original en la nota). ' +
+  h.getRange(3, 1, 1, n).merge().setValue('Todo es fórmula. Puede escribir encima de cualquier cifra: quedará marcada ✏️ (fondo fucsia, con la fórmula original en la nota). ' +
     'Percepciones y retenciones van a mano (amarillo). Abra el detalle con los botones [+] de arriba. Parámetros en ⚙️.').setFontColor(CP_.GRIS).setFontSize(9);
 
   // fila 4: grupos · fila 5: títulos

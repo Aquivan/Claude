@@ -11,7 +11,7 @@ var CP_CONS_CTL_ = { anio: 'C2', de: 'E2', a: 'G2', emp: 'I2', vista: 'K2', orde
 var CP_CONS_F_ = 9;
 var CP_CONS_VISTAS_ = ['Resumen', 'Completa', 'Mes por mes'];
 var CP_CONS_ORDEN_ = ['Total a pagar', 'IGV no usado', 'Nombre'];
-var CP_CONS_EMP_ = ['Todas', 'Solo marcadas ☑'];
+var CP_CONS_EMP_ = ['Todas', 'Solo marcadas ☑'];   // + el nombre de cada empresa (ver una sola, mes por mes)
 
 /** Columnas de la vista Resumen. v(x, c) = valor de un mes (x: fila de _Liq · c: cifras completas del mes) · u: 'ult' = el del último mes. */
 function CP_consColsResumen_() {
@@ -20,7 +20,7 @@ function CP_consColsResumen_() {
     { t: 'Ventas S/', g: 'v', v: n(3) }, { t: 'IGV débito', g: 'v', v: n(5) },
     { t: 'Compras S/', g: 'c', v: n(4) }, { t: 'Crédito del mes', g: 'c', v: n(17) }, { t: 'Crédito meses ant.', g: 'c', v: n(18) },
     { t: '✏️ Ajustes', g: 'c', v: function (x, c) { return +c.caj || 0; }, h: 'IGV que cambió por ajustes posteriores del SIRE (ya incluido en el crédito; solo informativo).' },
-    { t: '🟡 IGV no usado', g: 'c', k: 'cna', v: n(19), h: 'SOLO INFORMATIVO: IGV de facturas que estuvieron en la propuesta del SIRE y no se anotaron. No cambia el IGV a pagar.' },
+    { t: '🟡 IGV no usado (acumulado)', g: 'c', k: 'cna', u: 'acum', v: n(19), h: 'SOLO INFORMATIVO. IGV de facturas que estuvieron en la propuesta del SIRE y NO se anotaron, ACUMULADO desde enero hasta el mes «Hasta» (o hasta ese mes en la vista mes por mes): así se ve en cualquier mes cuánto hay pendiente, aunque la factura haya salido en un mes anterior. La nota de cada celda dice cuánto aún se puede anotar y cuánto ya venció. No cambia el IGV a pagar.' },
     { t: 'IGV del mes', g: 'i', v: n(7) }, { t: 'Saldo a favor', g: 'i', k: 'sfp', u: 'ult', v: n(8), h: 'El saldo a favor que pasa al mes siguiente (el del último mes elegido).' },
     { t: 'Percep. / Reten.', g: 'i', v: function (x, c) { return (+c.per_ || 0) + (+c.ret || 0); } },
     { t: 'IGV a pagar', g: 'p', k: 'pagar', v: n(9) }, { t: 'Renta', g: 'p', v: n(10) }, { t: 'TOTAL', g: 'p', k: 'total', v: n(11) }
@@ -29,10 +29,10 @@ function CP_consColsResumen_() {
 
 /** Columnas de la vista Completa: todas las cifras de la liquidación, con sus grupos. */
 function CP_consColsCompleta_() {
-  var primero = { sfa: 1, pra: 1 }, ultimo = { sfp: 1, prp: 1, coef: 1 };
+  var primero = { sfa: 1, pra: 1 }, ultimo = { sfp: 1, prp: 1, coef: 1 }, acum = { cna: 1, cnat: 1, cnav: 1, cnn: 1 };
   return CP_liqCols_().filter(function (c) { return c.fmt && ['per', 'mes'].indexOf(c.k) < 0; }).map(function (c) {
-    return { t: c.t, g: c.g, k: c.k,
-      u: primero[c.k] ? 'pri' : ultimo[c.k] ? 'ult' : '', fmt: c.fmt, h: c.h || '', v: function (x, m) { return +m[c.k] || 0; } };
+    return { t: c.t + (acum[c.k] ? ' (acumulado)' : ''), g: c.g, k: c.k,
+      u: primero[c.k] ? 'pri' : ultimo[c.k] ? 'ult' : acum[c.k] ? 'acum' : '', fmt: c.fmt, h: c.h || '', v: function (x, m) { return +m[c.k] || 0; } };
   });
 }
 
@@ -83,7 +83,9 @@ function CP_consolidado_() {
   if (m2 < m1) { var tt = m1; m1 = m2; m2 = tt; }
   var vista = CP_CONS_VISTAS_.indexOf(leer('vista')) >= 0 ? leer('vista') : 'Resumen';
   var orden = CP_CONS_ORDEN_.indexOf(leer('orden')) >= 0 ? leer('orden') : 'Total a pagar';
-  var soloMarc = leer('emp') === CP_CONS_EMP_[1];
+  var selEmp = leer('emp'), soloMarc = selEmp === CP_CONS_EMP_[1];
+  var unaEmp = emp.filter(function (e) { return e.nombre === selEmp; })[0] || null;   // 🏢 una sola empresa: se ve mes por mes, como su liquidación
+  var mensual = vista === 'Mes por mes' || !!unaEmp;
   var no = {}; CP_consNo_().forEach(function (r) { no[r] = 1; });
   var meses = []; for (var mm = m1; mm <= m2; mm++) meses.push(mm);
   var nomPer = m1 === m2 ? MES[m1] + ' ' + anio : m1 === 1 && m2 === 12 ? 'todo el año ' + anio : MES[m1] + ' a ' + MES[m2] + ' ' + anio;
@@ -106,15 +108,24 @@ function CP_consolidado_() {
       if (!x[21]) faltaCompleto = true;
       o.hay = o.hay || !!(+x[3] || +x[4] || +x[11]); o.libro = x[15] || o.libro;
       cols.forEach(function (col, j) {
+        if (col.u === 'acum') return;   // se suma aparte: de enero al último mes
         var val = col.v(x, c);
         if (col.u === 'ult') o.v[j] = val; else if (col.u === 'pri') { if (!pri[j]) { o.v[j] = val; pri[j] = 1; } } else o.v[j] += val;
       });
-      o.at += +x[20] || 0; o.av += (+x[19] || 0) - (+x[20] || 0);
       if (sev(x[12]) >= sev(o.sv)) o.sv = String(x[12] || ''); if (sev(x[13]) >= sev(o.sc)) o.sc = String(x[13] || '');
       if (revisar(x[12])) o.alertas.push(MES[m] + ' · ventas: ' + x[12]);
       if (revisar(x[13])) o.alertas.push(MES[m] + ' · compras: ' + x[13]);
       if (x[14]) o.ed = '✏️';
     });
+    // 🟡 acumulado: de enero hasta el último mes pedido (lo no anotado sale en el último mes en que apareció en la propuesta)
+    var hasta = Math.max.apply(null, ms);
+    for (var ma = 1; ma <= hasta; ma++) {
+      var xa = liq[e.ruc + '|' + anio + ('0' + ma).slice(-2)];
+      if (!xa) continue;
+      var ca = completo(xa);
+      cols.forEach(function (col, j) { if (col.u === 'acum') o.v[j] += col.v(xa, ca); });
+      o.at += +xa[20] || 0; o.av += (+xa[19] || 0) - (+xa[20] || 0);
+    }
     o.v = o.v.map(function (z) { return Math.round(z * 100) / 100; });
     return o;
   };
@@ -126,6 +137,8 @@ function CP_consolidado_() {
     if (!o.hay && !e.activa) return;
     o.e = e; o.marc = !no[e.ruc];
     if (soloMarc && !o.marc) return;
+    if (unaEmp && e.ruc !== unaEmp.ruc) return;
+    if (unaEmp) o.marc = true;
     lista.push(o);
   });
   lista.sort(function (a, b) {
@@ -144,7 +157,7 @@ function CP_consolidado_() {
 
   // ── la hoja
   var nCol = 2 + K + 4;   // ☑ · Empresa · cifras · SIRE ventas · SIRE compras · ✏️ · RUC
-  var filasMes = vista === 'Mes por mes' ? marc.length * (meses.length + 2) : 0;
+  var filasMes = mensual ? marc.length * (meses.length + 2) : 0;
   h.clear(); h.clearNotes(); h.setConditionalFormatRules([]);
   try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).clearDataValidations(); h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
   try { h.showRows(1, h.getMaxRows()); } catch (e) {}
@@ -166,7 +179,7 @@ function CP_consolidado_() {
   dd(CP_CONS_CTL_.anio, anio, Object.keys(anios).sort().reverse(), 'Año', 'B2');
   dd(CP_CONS_CTL_.de, MES[m1], MES.slice(1), 'Desde', 'D2');
   dd(CP_CONS_CTL_.a, MES[m2], MES.slice(1), 'Hasta', 'F2');
-  dd(CP_CONS_CTL_.emp, soloMarc ? CP_CONS_EMP_[1] : CP_CONS_EMP_[0], CP_CONS_EMP_, 'Empresas', 'H2');
+  dd(CP_CONS_CTL_.emp, unaEmp ? unaEmp.nombre : soloMarc ? CP_CONS_EMP_[1] : CP_CONS_EMP_[0], CP_CONS_EMP_.concat(emp.map(function (e) { return e.nombre; })), 'Empresas', 'H2');
   dd(CP_CONS_CTL_.vista, vista, CP_CONS_VISTAS_, 'Vista', 'J2');
   dd(CP_CONS_CTL_.orden, orden, CP_CONS_ORDEN_, 'Orden', 'L2');
   h.getRange(2, 14, 1, NC - 13).merge().setValue('actualizado ' + CP_ahora_().slice(0, 16) + ' · menú 🧮 Liquidación IGV → Consolidado (actualizar)')
@@ -179,9 +192,11 @@ function CP_consolidado_() {
     var t = (Math.round(Math.abs(z) * 100) / 100).toFixed(2).split('.');
     return (z < 0 ? '-' : '') + 'S/ ' + t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + t[1];
   };
+  var nEmpNA = iNA >= 0 ? marc.filter(function (o) { return o.v[iNA]; }).length : 0;
   var aviso = naAnio || naPer
-    ? '🟡  IGV NO USADO (facturas no anotadas) · ' + nomPer + ': ' + fx(naPer) + (naPer ? ' — a tiempo de anotar: ' + fx(atPer) + ' · ya vencido: ' + fx(Math.max(0, avPer)) : '') +
-      '   |   en todo ' + anio + ': ' + fx(naAnio) + ' en ' + naEmp + ' empresa(s). Solo informativo: no cambia el IGV a pagar; el detalle está en la liquidación de cada empresa.'
+    ? '🟡  IGV NO USADO pendiente (facturas no anotadas, acumulado de enero a ' + MES[m2] + ' ' + anio + '): ' + fx(naPer) + ' en ' + nEmpNA + ' empresa(s)' +
+      (naPer ? ' — aún a tiempo de anotar: ' + fx(atPer) + ' · ya vencido: ' + fx(Math.max(0, avPer)) : '') +
+      (m2 < 12 && naAnio !== naPer ? '   |   en todo ' + anio + ': ' + fx(naAnio) : '') + '. Solo informativo: no cambia el IGV a pagar.'
     : '✅  Sin IGV no usado (no anotado) en ' + anio + ' en las empresas marcadas.';
   h.getRange(3, 1, 1, NC).merge().setValue(aviso).setFontWeight('bold').setFontSize(11).setWrap(true)
     .setBackground(naAnio || naPer ? '#FFEDD5' : '#DCFCE7').setFontColor(naAnio || naPer ? '#9A3412' : '#166534')
@@ -198,7 +213,7 @@ function CP_consolidado_() {
     ['IGV del mes', iIgv >= 0 ? sum(marc, iIgv) : 0, '#0F172A', '#FFFFFF'],
     ['Saldo a favor', iSF >= 0 ? sum(marc, iSF) : 0, '#15803D', '#FFFFFF'],
     ['TOTAL A PAGAR', iTot >= 0 ? sum(marc, iTot) : 0, '#B91C1C', '#FFFFFF'],
-    ['🟡 IGV no usado', naPer, '#9A3412', '#FFF7ED']
+    ['🟡 IGV no usado (acumulado)', naPer, '#9A3412', '#FFF7ED']
   ];
   tarj.forEach(function (t, i) {
     var c0 = 2 + i * 3;
@@ -208,7 +223,8 @@ function CP_consolidado_() {
     h.getRange(4, c0, 2, 3).setBorder(true, true, true, true, null, null, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
   });
   h.setRowHeight(4, 20); h.setRowHeight(5, 32);
-  h.getRange(6, 1, 1, NC).merge().setValue('📅  ' + nomPer.toUpperCase() + ' · ' + vista.toLowerCase() + ' · ' + marc.length + ' de ' + lista.length + ' empresa(s) marcada(s)' +
+  h.getRange(6, 1, 1, NC).merge().setValue('📅  ' + nomPer.toUpperCase() + ' · ' + (unaEmp ? '🏢 ' + unaEmp.nombre + ' mes por mes (' + (vista === 'Completa' ? 'completa' : 'resumen') + ')' :
+    vista.toLowerCase() + ' · ' + marc.length + ' de ' + lista.length + ' empresa(s) marcada(s)') +
     (faltaCompleto && vista === 'Completa' ? '   ⚠️ algunas cifras faltan: use el menú «Consolidado (actualizar)» una vez' : '')).setFontWeight('bold').setFontColor('#674EA7');
 
   // filas 7-8: grupos y títulos
@@ -223,7 +239,7 @@ function CP_consolidado_() {
   }
   h.getRange(7, 1, 1, 2).setBackground('#334155');
   h.getRange(7, 3 + K, 1, 4).merge().setValue('SIRE').setBackground('#334155').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
-  var tit = [vista === 'Mes por mes' ? '' : '☑', vista === 'Mes por mes' ? 'Empresa / mes' : 'Empresa'].concat(cols.map(function (c) { return c.t; })).concat(['SIRE ventas', 'SIRE compras', '✏️', 'RUC']);
+  var tit = [mensual ? '' : '☑', mensual ? 'Empresa / mes' : 'Empresa'].concat(cols.map(function (c) { return c.t; })).concat(['SIRE ventas', 'SIRE compras', '✏️', 'RUC']);
   h.getRange(8, 1, 1, nCol).setValues([tit]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setHorizontalAlignment('center').setWrap(true).setFontSize(9);
   h.getRange(8, 1, 1, nCol).setNotes([['Marque ☑ / desmarque las empresas: los totales y tarjetas suman solo las marcadas. «Empresas → Solo marcadas ☑» oculta las demás.', '']
     .concat(cols.map(function (c) { return c.h || ''; })).concat(['', '', 'Celdas de la liquidación escritas a mano.', ''])]);
@@ -242,7 +258,7 @@ function CP_consolidado_() {
     notas.push(nt);
     return [conChk ? o.marc : '', link(o, nombre + (o.alertas.length ? ' ⚠️' : ''))].concat(o.v).concat([o.sv, o.sc, o.ed, o.e.ruc]);
   };
-  if (vista !== 'Mes por mes') {
+  if (!mensual) {
     lista.forEach(function (o, i) { mapa[String(F + i)] = o.e.ruc; filas.push(filaDe(o, o.e.nombre, true)); if (!o.marc) fondos.push([F + i, '#F1F5F9']); });
     chk.push([F, lista.length]);
   } else {
@@ -293,7 +309,7 @@ function CP_consolidado_() {
     'Rojo = a pagar; verde = saldo a favor; naranja = IGV no usado (solo informativo). Clic en el nombre → abre su liquidación. ' +
     'Saldo a favor de un período = el del último mes. Las cifras vienen de las fórmulas de cada liquidación (con lo editado a mano).').setFontColor(GRIS).setFontSize(8).setWrap(true);
   h.setRowHeight(ft + 2, 30);
-  h.setColumnWidth(1, 34); h.setColumnWidth(2, vista === 'Mes por mes' ? 230 : 200);
+  h.setColumnWidth(1, 34); h.setColumnWidth(2, mensual ? 230 : 200);
   for (var c = 3; c < 3 + K; c++) h.setColumnWidth(c, vista === 'Completa' ? 92 : 100);
   h.setColumnWidth(3 + K, 150); h.setColumnWidth(4 + K, 150); h.setColumnWidth(5 + K, 40); h.setColumnWidth(6 + K, 90);
   for (var c2 = nCol + 1; c2 <= NC; c2++) h.setColumnWidth(c2, 60);
