@@ -1,0 +1,6 @@
+🔌 SIRE antiguo APAGADO.
+
+Mientras este archivo exista, las descargas antiguas «SIRE completo» (sire-cadena-completa.yml) y
+«SIRE solo reporte» (sire-solo-reporte.yml) no descargan nada y terminan sin error. Ese trabajo ya lo hace ⚡ Kontaflux.
+
+Para volver a encenderlas: borrar este archivo.

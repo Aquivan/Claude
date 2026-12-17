@@ -60,6 +60,13 @@ jobs:
           RUC_INPUT: ${{ inputs.ruc }}
           PERIODO_INPUT: ${{ inputs.periodo }}
         run: |
+          # 🔌 SIRE antiguo apagado (ya lo hace ⚡ Kontaflux): si existe scripts/SIRE_ANTIGUO_APAGADO.txt no se descarga
+          # nada y la corrida termina bien (sin error). Para volver a encenderlo, borrar ese archivo.
+          if [ -f scripts/SIRE_ANTIGUO_APAGADO.txt ]; then
+            echo "🔌 SIRE antiguo APAGADO (scripts/SIRE_ANTIGUO_APAGADO.txt): no se descarga nada." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "matriz=[]" >> "$GITHUB_OUTPUT"; echo "paralelo=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           python3 - << 'PYEOF'
           import json, os, re, sys
           from datetime import datetime, timedelta, timezone
@@ -111,17 +118,20 @@ jobs:
               alto('No hay empresas activas en empresas.json.')
 
           matriz = [{'ruc': e['ruc'], 'nombre': (e.get('nombre') or e['ruc'])[:40], 'periodos': ' '.join(periodos)} for e in activas]
+          # sin llaves «{ }» (GitHub descarta la salida si se parece a una clave): cada fila = [ruc, nombre, periodos]
+          filas_m = [[x['ruc'], x['nombre'].replace('{', '(').replace('}', ')'), x['periodos']] for x in matriz]
           resumen = f"### SIRE solo reporte\n- Empresas: {', '.join(x['nombre'] for x in matriz)}\n- Meses: {desde}" + (f" a {hasta} ({len(periodos)})" if hasta != desde else '') + '\n'
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write(resumen)
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
-              f.write('matriz=' + json.dumps(matriz, ensure_ascii=False) + '\n')
+              f.write('matriz=' + json.dumps(filas_m, ensure_ascii=False) + '\n')
           print(resumen)
           PYEOF
 
   reporte:
     needs: preparar
-    name: "${{ matrix.empresa.nombre }} (${{ matrix.empresa.ruc }})"
+    if: needs.preparar.outputs.matriz != '[]'
+    name: "${{ matrix.empresa[1] }} (${{ matrix.empresa[0] }})"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -134,12 +144,12 @@ jobs:
     # admite un pedido en curso por libro y dos corridas se estorbaban. La segunda espera su turno. Con el mes
     # en el grupo, octubre y noviembre de la misma empresa (días del «mes anterior») no se cancelan entre sí.
     concurrency:
-      group: sire-empresa-${{ matrix.empresa.ruc }}-${{ matrix.empresa.periodos }}
+      group: sire-empresa-${{ matrix.empresa[0] }}-${{ matrix.empresa[2] }}
       cancel-in-progress: false
-    environment: ${{ matrix.empresa.ruc }}
+    environment: ${{ matrix.empresa[0] }}
     env:
-      RUC: ${{ matrix.empresa.ruc }}
-      PERIODOS: ${{ matrix.empresa.periodos }}
+      RUC: ${{ matrix.empresa[0] }}
+      PERIODOS: ${{ matrix.empresa[2] }}
       TIPO: ${{ inputs.tipo || 'ambos' }}
     steps:
       - uses: actions/checkout@v4

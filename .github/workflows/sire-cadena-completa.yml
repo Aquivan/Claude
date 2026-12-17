@@ -170,6 +170,13 @@ jobs:
           SALTAR_HOY: ${{ steps.hoy.outputs.saltar }}
           SIRE_ANTIGUO: ${{ vars.SIRE_ANTIGUO }}
         run: |
+          # 🔌 SIRE antiguo apagado (ya lo hace ⚡ Kontaflux): si existe scripts/SIRE_ANTIGUO_APAGADO.txt no se descarga
+          # nada y la corrida termina bien (sin error). Para volver a encenderlo, borrar ese archivo.
+          if [ -f scripts/SIRE_ANTIGUO_APAGADO.txt ]; then
+            echo "🔌 SIRE antiguo APAGADO (scripts/SIRE_ANTIGUO_APAGADO.txt): no se descarga nada." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "matriz=[]" >> "$GITHUB_OUTPUT"; echo "paralelo=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           cat > /tmp/preparar_matriz.py << 'PYEOF'
           # Lee empresas.json (formato {"_ayuda": {...}, "empresas": [...]}) y
           # arma una "tarea" por cada combinacion (empresa activa x periodo).
@@ -346,7 +353,11 @@ jobs:
               with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
                   f.write('\n'.join(resumen) + '\n')
 
-          print(json.dumps(tareas))
+          # La matriz va como LISTA de listas (sin llaves «{ }»): GitHub descarta la salida de un paso si contiene
+          # algo que se parece a una clave, y una de las claves guardadas tiene líneas que son solo «{» o «}».
+          # Orden de cada fila (matrix.empresa[n]): 0=ruc, 1=nombre, 2=tipo, 3=periodo, 4=generar_markdown, 5=modalidad_descarga, 6=metodo_descarga_pdf, 7=descarga_pdf_xml, 8=subir_pdf_r2, 9=extraer_items_xml, 10=es_rango
+          CLAVES_M = ['ruc', 'nombre', 'tipo', 'periodo', 'generar_markdown', 'modalidad_descarga', 'metodo_descarga_pdf', 'descarga_pdf_xml', 'subir_pdf_r2', 'extraer_items_xml', 'es_rango']
+          print(json.dumps([[t.get(k) for k in CLAVES_M] for t in tareas]))
           PYEOF
           MATRIZ=$(python3 /tmp/preparar_matriz.py)
           echo "Tareas (empresa x periodo) activas: $MATRIZ"
@@ -357,7 +368,7 @@ jobs:
           # docs/...-<RUC>.md) y usa su propio usuario SOL / API SIRE. Si una misma
           # empresa trae varios periodos (rango, o el dia del mes anterior), de a
           # una como siempre: nunca 2 periodos de la misma empresa a la vez.
-          PARALELO=$(printf '%s' "$MATRIZ" | python3 -c "import json,sys; t=json.load(sys.stdin); r=[x['ruc'] for x in t]; print(1 if len(r) != len(set(r)) else max(1, min(len(r), 8)))")
+          PARALELO=$(printf '%s' "$MATRIZ" | python3 -c "import json,sys; t=json.load(sys.stdin); r=[x[0] for x in t]; print(1 if len(r) != len(set(r)) else max(1, min(len(r), 8)))")
           echo "Empresas a la vez: $PARALELO"
           echo "paralelo=$PARALELO" >> "$GITHUB_OUTPUT"
 
@@ -425,19 +436,19 @@ jobs:
     # admite un pedido en curso por libro y dos corridas se estorbaban. La segunda espera su turno. Con el mes
     # en el grupo, octubre y noviembre de la misma empresa (días del «mes anterior») no se cancelan entre sí.
     concurrency:
-      group: sire-empresa-${{ matrix.empresa.ruc }}-${{ matrix.empresa.periodo }}
+      group: sire-empresa-${{ matrix.empresa[0] }}-${{ matrix.empresa[3] }}
       cancel-in-progress: false
-    environment: ${{ matrix.empresa.ruc }}
+    environment: ${{ matrix.empresa[0] }}
     env:
-      RUC: ${{ matrix.empresa.ruc }}
-      FACTURAS_CSV: sire/${{ matrix.empresa.ruc }}/facturas.csv
-      RUTA_COMPRAS_CSV: sire/${{ matrix.empresa.ruc }}/reporte_parseado.csv
-      RUTA_VENTAS_CSV: sire/${{ matrix.empresa.ruc }}/reporte_parseado_ventas.csv
-      DIR_HISTORICO: sire/${{ matrix.empresa.ruc }}/historico
-      DIR_DESCARGAS: facturas_descargadas/${{ matrix.empresa.ruc }}
-      DOC_COMPRAS_MD: docs/SIRE-columnas-reporte-compras-${{ matrix.empresa.ruc }}.md
-      DOC_VENTAS_MD: docs/SIRE-columnas-reporte-ventas-${{ matrix.empresa.ruc }}.md
-      METODO_PDF: ${{ matrix.empresa.metodo_descarga_pdf }}
+      RUC: ${{ matrix.empresa[0] }}
+      FACTURAS_CSV: sire/${{ matrix.empresa[0] }}/facturas.csv
+      RUTA_COMPRAS_CSV: sire/${{ matrix.empresa[0] }}/reporte_parseado.csv
+      RUTA_VENTAS_CSV: sire/${{ matrix.empresa[0] }}/reporte_parseado_ventas.csv
+      DIR_HISTORICO: sire/${{ matrix.empresa[0] }}/historico
+      DIR_DESCARGAS: facturas_descargadas/${{ matrix.empresa[0] }}
+      DOC_COMPRAS_MD: docs/SIRE-columnas-reporte-compras-${{ matrix.empresa[0] }}.md
+      DOC_VENTAS_MD: docs/SIRE-columnas-reporte-ventas-${{ matrix.empresa[0] }}.md
+      METODO_PDF: ${{ matrix.empresa[6] }}
       MODO: ${{ inputs.modo || 'completo' }}
     steps:
       - name: Checkout
@@ -452,8 +463,8 @@ jobs:
       - name: Calcular periodo (mes actual si no se especifico)
         id: periodo
         run: |
-          if [ -n "${{ matrix.empresa.periodo }}" ]; then
-            echo "valor=${{ matrix.empresa.periodo }}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ matrix.empresa[3] }}" ]; then
+            echo "valor=${{ matrix.empresa[3] }}" >> "$GITHUB_OUTPUT"
           elif [ -n "${{ inputs.periodo }}" ]; then
             echo "valor=${{ inputs.periodo }}" >> "$GITHUB_OUTPUT"
           else
@@ -465,8 +476,8 @@ jobs:
         run: |
           if [ -n "${{ inputs.tipo }}" ]; then
             echo "valor=${{ inputs.tipo }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ matrix.empresa.tipo }}" ]; then
-            echo "valor=${{ matrix.empresa.tipo }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ matrix.empresa[2] }}" ]; then
+            echo "valor=${{ matrix.empresa[2] }}" >> "$GITHUB_OUTPUT"
           else
             echo "valor=ambos" >> "$GITHUB_OUTPUT"
           fi
@@ -482,14 +493,14 @@ jobs:
           # cambios para quien no configuro nada nuevo).
           if [ -n "${{ inputs.descarga_pdf_xml }}" ]; then
             echo "valor=${{ inputs.descarga_pdf_xml }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ matrix.empresa.descarga_pdf_xml }}" ]; then
-            echo "valor=${{ matrix.empresa.descarga_pdf_xml }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ matrix.empresa[7] }}" ]; then
+            echo "valor=${{ matrix.empresa[7] }}" >> "$GITHUB_OUTPUT"
           else
             echo "valor=${{ steps.tipos.outputs.valor }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Ubicar Chromium para el respaldo clasico de PDF
-        if: matrix.empresa.modalidad_descarga != 'sire'
+        if: matrix.empresa[5] != 'sire'
         timeout-minutes: 20
         run: |
           # El runner ubuntu-latest de GitHub YA trae Google Chrome y
@@ -1064,7 +1075,7 @@ jobs:
           PYEOF
 
       - name: Login + procesar lista de facturas (generadas del SIRE)
-        if: env.SIRE_PENDIENTE != '1' && (matrix.empresa.modalidad_descarga != 'sire')
+        if: env.SIRE_PENDIENTE != '1' && (matrix.empresa[5] != 'sire')
         env:
           SUNAT_RUC: ${{ secrets.SUNAT_RUC }}
           SUNAT_USUARIO: ${{ secrets.SUNAT_USUARIO }}
@@ -1394,7 +1405,7 @@ jobs:
           # (ya se escribe directo en $DIR_DESCARGAS/resumen.txt, no hace falta copiar)
 
       - name: Extraer descripcion y cantidad de items desde los XML (opcional)
-        if: env.SIRE_PENDIENTE != '1' && (matrix.empresa.extraer_items_xml == true)
+        if: env.SIRE_PENDIENTE != '1' && (matrix.empresa[9] == true)
         run: |
           cat > /tmp/extraer_items.py << 'PYEOF'
           import csv, glob, os, re, sys, zipfile
@@ -1729,7 +1740,7 @@ jobs:
         # publico sin tener que preguntarle nada a este workflow -- solo
         # necesita saber la URL base del bucket (se configura una sola vez en
         # la hoja, ver GitHubSync.gs / Config.gs).
-        if: always() && env.SIRE_PENDIENTE != '1' && matrix.empresa.subir_pdf_r2 == true
+        if: always() && env.SIRE_PENDIENTE != '1' && matrix.empresa[8] == true
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -1820,7 +1831,7 @@ jobs:
           python3 /tmp/subir_r2.py "$RUC" "$DIR_DESCARGAS"
 
       - name: Generar tablas completas (markdown) de compras y ventas
-        if: always() && env.SIRE_PENDIENTE != '1' && matrix.empresa.generar_markdown == true
+        if: always() && env.SIRE_PENDIENTE != '1' && matrix.empresa[4] == true
         run: |
           cat > /tmp/generar_md.py << 'PYEOF'
           import csv, os, sys, textwrap
@@ -2037,7 +2048,7 @@ jobs:
         # 🔒 Botón: solo guarda en GitHub (público) si la variable SIRE_EN_GITHUB = si. Apagado por defecto.
         if: env.SIRE_PENDIENTE != '1' && vars.SIRE_EN_GITHUB == 'si'
         env:
-          ES_RANGO: ${{ matrix.empresa.es_rango }}
+          ES_RANGO: ${{ matrix.empresa[10] }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -2080,7 +2091,7 @@ jobs:
                     "$DOC_COMPRAS_MD" "$DOC_VENTAS_MD" \
                     2>/dev/null || true
           fi
-          git diff --cached --quiet || git commit -m "SIRE + facturas ($RUC, ${{ inputs.tipo || matrix.empresa.tipo || 'ambos' }}, ${{ steps.periodo.outputs.valor }}) $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git diff --cached --quiet || git commit -m "SIRE + facturas ($RUC, ${{ inputs.tipo || matrix.empresa[2] || 'ambos' }}, ${{ steps.periodo.outputs.valor }}) $(date -u +'%Y-%m-%d %H:%M UTC')"
           # Todo lo que NO entró al commit (los «más recientes» excluidos en un rango, temporales) se aparta: si queda suelto,
           # «git rebase» se niega a correr («You have unstaged changes») y los 8 reintentos fallan (corrida del 2026-11-03).
           git stash push --include-untracked -q -m "sobrantes de la corrida" >/dev/null 2>&1 || true
