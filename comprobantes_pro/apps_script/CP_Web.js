@@ -338,6 +338,7 @@ function CP_opcRobot_(op) {
   o.sire_versiones = c.sireVersiones !== false;
   o.no_anotados = c.noAnotados !== false;
   o.sire_limpiar = c.sireLimpiar !== false;
+  o.sire_ajustes = c.sireAjustes !== false;
   return o;
 }
 

@@ -293,6 +293,27 @@ class Sunat:
             out["filas"], out["modo"] = [], "vacío"
         return out
 
+    # 🗂️ Compras de un mes YA PRESENTADO: los otros archivos que da SUNAT (los mismos botones de «Descarga de Registros - RCE»).
+    # Probado (17/12/2026) con el mismo servicio que el registro, cambiando codProceso: 70 = Descarga RCE (el registro vigente,
+    # con los ajustes ya aplicados), 67 = Reporte de ajustes posteriores, 69 = Descarga consolidada (originales + cada ajuste
+    # marcado «Ajuste»). 68 responde «sin información» cuando no hay nada: se toma como «Ajustes de periodos anteriores».
+    EXTRAS_RCE = (("67", "Ajustes posteriores"), ("68", "Ajustes periodos anteriores"), ("69", "Consolidado"))
+
+    def sire_extras(self, periodo):
+        """→ {titulo: [bytes]} solo de los que existen. Si uno falla, se sigue con los demás (no traba la descarga)."""
+        out = {}
+        for cod, titulo in self.EXTRAS_RCE:
+            try:
+                tk = self._ticket(self._sjson(f"{SIRE}/rce/ajustesposteriores/web/ajustesposteriores/{periodo}/solicitardescarga",
+                                              {"codTipoArchivo": "0", "codMoneda": "PEN", "codProceso": cod, "codOrigen": "2", "lisPeriodos": periodo}))
+                crudo = [self._bajar(a, "compra") for a in self._esperar(tk, periodo, tope=300)]
+                if crudo:
+                    out[titulo] = crudo
+            except SunatError as e:
+                if not self._vacio(e) and "SIN_ARCHIVO" not in str(e):
+                    out.setdefault("_errores", []).append(f"{titulo}: {str(e)[:80]}")
+        return out
+
     def sire(self, periodo, libro="compra"):
         """→ (filas: list[dict], modo). Cada fila con sus columnas por nombre (encabezado del TXT de SUNAT)."""
         oficial = self._presentado(periodo, libro)

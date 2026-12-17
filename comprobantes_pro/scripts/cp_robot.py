@@ -164,6 +164,33 @@ def lineas_sire(c):
         return None
 
 
+def guardar_archivo_sire(c_sire, hay, base, c, limpiar, sello, out):
+    """Un archivo del SIRE en «_sire» (mismas reglas que guardar_sire: igual → nada; solo se agregaron → papelera; cambió → «(hasta …)»)."""
+    import hashlib  # noqa: PLC0415
+    ext = "zip" if c[:2] == b"PK" else "txt"
+    nombre = f"{base}.{ext}"
+    previo = hay.get(nombre)
+    if previo and previo[1] == hashlib.md5(c).hexdigest():
+        return previo[0]
+    if previo:
+        nuevo, viejo = lineas_sire(c), lineas_sire(bajar(previo[0]))
+        if nuevo is not None and nuevo == viejo:
+            return previo[0]   # el ZIP es otro pero las facturas de adentro son las mismas: no se guarda copia
+        if limpiar and nuevo is not None and viejo is not None and viejo <= nuevo:
+            try:   # el nuevo ya contiene todo lo del anterior: el anterior sobra → papelera (recuperable)
+                drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
+                      datos=json.dumps({"trashed": True}), cab={"Content-Type": "application/json"})
+                previo = None
+            except Exception as e:  # noqa: BLE001
+                log(f"  ⚠️ _sire: no se pudo mandar a la papelera la versión anterior ({type(e).__name__}); se guarda como antes")
+    if previo:   # cambió y el anterior tenía algo distinto: se conserva la versión anterior con la fecha
+        drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
+              datos=json.dumps({"name": nombre.rsplit(".", 1)[0] + f" (hasta {sello}).{ext}"}),
+              cab={"Content-Type": "application/json"})
+        out["versiones_nuevas"] += 1
+    return subir(c_sire, nombre, c, "application/zip" if ext == "zip" else "text/plain")
+
+
 def guardar_sire(c_mes, nom, periodo, versiones, ruc, limpiar=True):
     """Guarda en «_sire» del mes los archivos tal como los entrega SUNAT (propuesta y registro aceptado) y compara las dos
     versiones. Si un archivo ya estaba y cambió:
@@ -187,34 +214,24 @@ def guardar_sire(c_mes, nom, periodo, versiones, ruc, limpiar=True):
             continue
         archivos = []
         for i, c in enumerate(v["crudo"]):
-            ext = "zip" if c[:2] == b"PK" else "txt"
-            nombre = f"{titulo} {nom} {periodo}{'' if i == 0 else f' ({i + 1})'}.{ext}"
-            previo = hay.get(nombre)
-            if previo and previo[1] == hashlib.md5(c).hexdigest():
-                archivos.append(previo[0])
-                continue
-            if previo:
-                nuevo, viejo = lineas_sire(c), lineas_sire(bajar(previo[0]))
-                if nuevo is not None and nuevo == viejo:
-                    archivos.append(previo[0])   # el ZIP es otro pero las facturas de adentro son las mismas: no se guarda copia
-                    continue
-                if limpiar and nuevo is not None and viejo is not None and viejo <= nuevo:
-                    try:   # el nuevo ya contiene todo lo del anterior: el anterior sobra → papelera (recuperable)
-                        drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
-                              datos=json.dumps({"trashed": True}), cab={"Content-Type": "application/json"})
-                        previo = None
-                    except Exception as e:  # noqa: BLE001
-                        log(f"  ⚠️ _sire: no se pudo mandar a la papelera la versión anterior ({type(e).__name__}); se guarda como antes")
-            if previo:   # cambió y el anterior tenía algo distinto: se conserva la versión anterior con la fecha
-                drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
-                      datos=json.dumps({"name": nombre.rsplit(".", 1)[0] + f" (hasta {sello}).{ext}"}),
-                      cab={"Content-Type": "application/json"})
-                out["versiones_nuevas"] += 1
-            archivos.append(subir(c_sire, nombre, c, "application/zip" if ext == "zip" else "text/plain"))
+            archivos.append(guardar_archivo_sire(c_sire, hay, f"{titulo} {nom} {periodo}{'' if i == 0 else f' ({i + 1})'}", c, limpiar, sello, out))
         rr = [M.de_sire(f, periodo, libro, ruc) for f in v["filas"]]
         regs[ver] = {r["clave"]: r for r in rr}
         out[ver] = {"n": len(rr), "total": round(sum(r["total"] for r in rr), 2), "igv": round(sum(r["igv"] for r in rr), 2),
                     "archivos": archivos}
+    # 🗂️ respaldo: ajustes posteriores, ajustes de periodos anteriores y consolidado (solo si SUNAT los tiene)
+    ext = versiones.get("extras") or {}
+    if ext:
+        out["extras"] = {}
+        for titulo, crudos in ext.items():
+            if titulo.startswith("_"):
+                continue
+            try:
+                for i, c in enumerate(crudos):
+                    guardar_archivo_sire(c_sire, hay, f"{titulo} {nom} {periodo}{'' if i == 0 else f' ({i + 1})'}", c, limpiar, sello, out)
+                out["extras"][titulo] = sum(len(lineas_sire(c) or ()) for c in crudos)
+            except Exception as e:  # noqa: BLE001
+                log(f"  ⚠️ _sire: no se pudo guardar «{titulo}» ({type(e).__name__})")
     out["carpeta"] = c_sire
     pro, reg = regs.get("propuesta"), regs.get("registro")
     if not out["presentado"]:
@@ -236,6 +253,52 @@ def guardar_sire(c_mes, nom, periodo, versiones, ruc, limpiar=True):
 
 
 FOTOS = {}
+
+
+def ajustes_consolidado(crudos, ruc_propio=""):
+    """«Consolidado» del RCE (proceso 69, sin encabezado, separado por «|»): 1ª columna «Original» o «Ajuste».
+    Las columnas siguen el orden del registro de compras corrido 2 lugares (comprobado 17/12/2026 contra el registro: 241 = 241):
+    9 tipo · 10 serie · 12 número · 15 RUC proveedor · 17-22 bases e IGV (DG, DGNG, DNG) · 23 no gravado · 24-26 ISC, ICBPER,
+    otros · 27 total. → {clave: {"original": partes, "ajustes": [partes, …]}} solo de los comprobantes con algún ajuste."""
+    import io  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+    d = {}
+    for c in crudos:
+        textos = [c]
+        if c[:2] == b"PK":
+            with zipfile.ZipFile(io.BytesIO(c)) as z:
+                textos = [z.read(n) for n in z.namelist() if not n.endswith("/")]
+        for t in textos:
+            for ln in t.decode("utf-8", "replace").splitlines():
+                f = ln.split("|")
+                if len(f) < 27 or f[0].strip() not in ("Original", "Ajuste"):
+                    continue
+                g = lambda j: M.num(f[j - 1]) or 0  # noqa: E731
+                partes = {"gravado": round(g(17) + g(19) + g(21), 2), "igv": round(g(18) + g(20) + g(22), 2), "nograv": round(g(23), 2),
+                          "otros": round(g(24) + g(25) + g(26), 2), "total": round(g(27), 2)}
+                k = M.clave(re.sub(r"\D", "", f[14]), M.tipo2(f[8]), f[9].strip(), f[11].strip())
+                x = d.setdefault(k, {"original": None, "ajustes": []})
+                if f[0].strip() == "Original":
+                    x["original"] = partes
+                else:
+                    x["ajustes"].append(partes)
+    return {k: v for k, v in d.items() if v["ajustes"]}
+
+
+def marcar_ajustes(regs, ajustes):
+    """✏️ Los comprobantes que tuvieron un ajuste posterior: se marca en «📋 Registro SIRE» y en Observaciones va cómo estaba
+    en el original y cómo quedó (los importes del libro son los finales, los del registro vigente). → cuántos se marcaron."""
+    t = lambda p: (f"gravado {p['gravado']:,.2f} · IGV {p['igv']:,.2f} · no gravado {p['nograv']:,.2f}"  # noqa: E731
+                   + (f" · otros {p['otros']:,.2f}" if p["otros"] else "") + f" · total {p['total']:,.2f}") if p else "(no estaba)"
+    n = 0
+    for r in regs:
+        a = ajustes.get(r["clave"])
+        if not a:
+            continue
+        r["sire_estado"] = (r.get("sire_estado") or "✅ Aceptado") + " · ✏️ con ajuste posterior"
+        r["obs"].append("✏️ Ajuste posterior en SUNAT. Original: " + t(a["original"]) + " → ajuste: " + " / ".join(t(x) for x in a["ajustes"]))
+        n += 1
+    return n
 
 
 def indice_fotos(ini, anio):
@@ -371,6 +434,13 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
         except Exception as e:  # noqa: BLE001
             log(f"  ⚠️ versiones del SIRE: {type(e).__name__} → se sigue como antes")
             versiones = None
+    if versiones is not None and not venta and versiones.get("presentado") and op.get("sire_ajustes", True):
+        try:   # 🗂️ ajustes posteriores / de periodos anteriores / consolidado (⚙️ se puede apagar). Si falla, sigue lo normal.
+            versiones["extras"] = sun.sire_extras(periodo)
+            for x in versiones["extras"].get("_errores", []):
+                log(f"  ⚠️ SIRE compras {periodo}: {re.sub(r'[0-9]{8,}', '#', x)}")
+        except Exception as e:  # noqa: BLE001
+            log(f"  ⚠️ ajustes del SIRE: {type(e).__name__} → se sigue sin ellos")
     if versiones is None:
         filas, modo = sun.sire(periodo, libro)
     regs = [M.de_sire(f, periodo, libro, E["RUC"]) for f in filas]
@@ -378,6 +448,12 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     if not venta and op.get("sire_versiones", True) and op.get("no_anotados", True):   # 🟡 se puede apagar en ⚙️ Configuración
         fotos = indice_fotos(ini, periodo[:4])
     marcar_sire(regs, versiones, modo, periodo, libro, fotos)
+    n_aj = 0
+    if versiones and (versiones.get("extras") or {}).get("Consolidado"):
+        try:
+            n_aj = marcar_ajustes(regs, ajustes_consolidado(versiones["extras"]["Consolidado"]))
+        except Exception as e:  # noqa: BLE001
+            log(f"  ⚠️ no se pudieron marcar los ajustes posteriores ({type(e).__name__})")
     for r in regs:
         r["emisor_nombre"] = ini.get("empresa") or ""
     st = {"total": len(regs), "modo": modo, "xml": 0, "json": 0, "pdf": 0, "ya": 0, "sin_xml": 0, "sin_json": 0, "no_electronico": 0,
@@ -399,6 +475,10 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     if versiones:
         try:
             info_sire = guardar_sire(c_mes, nom, periodo, versiones, E["RUC"], op.get("sire_limpiar", True))
+            if info_sire.get("extras"):
+                info_sire["con_ajuste"] = n_aj
+                log(f"  🗂️ SIRE {nom} {periodo}: respaldo " + ", ".join(f"{k} ({v} líneas)" for k, v in info_sire["extras"].items())
+                    + f" · {n_aj} comprobante(s) con ajuste posterior")
             log(f"  🗂️ SIRE {nom} {periodo}: {info_sire['estado']}"
                 + (f" · {info_sire['versiones_nuevas']} versión(es) anterior(es) guardada(s)" if info_sire["versiones_nuevas"] else ""))
         except Exception as e:  # noqa: BLE001
