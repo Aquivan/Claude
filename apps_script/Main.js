@@ -1008,36 +1008,40 @@ function menuRepararDisparadores() {
 }
 
 /* ===================== interruptor de la descarga SIRE antigua =====================
-   Apagada: la diaria de la hoja no se dispara y el cron de respaldo de GitHub no
-   descarga (variable SIRE_ANTIGUO=no del repositorio). Lo pedido a mano sigue
-   funcionando. Encender lo deja todo como antes. */
+   Apagada: no se descarga nada con «SIRE completo» ni «SIRE solo reporte» (ni lo diario
+   ni lo pedido a mano): la hoja lanza el proceso «🔌 SIRE antiguo (apagar / encender)» de
+   GitHub, que pone o quita scripts/SIRE_ANTIGUO_APAGADO.txt. Encender lo deja todo como antes. */
 function SIR_antiguoActivo_() {
   return String(PropertiesService.getScriptProperties().getProperty('SIRE_ANTIGUO') || 'si').toLowerCase() !== 'no';
 }
 
-/** Guarda SIRE_ANTIGUO en las variables del repositorio (para el cron de respaldo). */
+var SIR_ANTIGUO_WF_ = 'sire-antiguo-interruptor.yml';
+
+/** Lleva el interruptor a GitHub: lanza el proceso que pone / quita el archivo de apagado.
+ *  Además intenta guardar la variable SIRE_ANTIGUO (solo si el token tiene ese permiso; si no, da igual). */
 function SIR_antiguoGitHub_(valor) {
   var cfg = cargarConfigGitHub_();
-  var base = 'https://api.github.com/repos/' + cfg.GITHUB_OWNER + '/' + cfg.GITHUB_REPO + '/actions/variables';
-  var op = { headers: { Authorization: 'Bearer ' + cfg.GITHUB_TOKEN, Accept: 'application/vnd.github+json' },
-    contentType: 'application/json', muteHttpExceptions: true };
-  op.method = 'patch'; op.payload = JSON.stringify({ name: 'SIRE_ANTIGUO', value: valor });
-  var r = UrlFetchApp.fetch(base + '/SIRE_ANTIGUO', op);
-  if (r.getResponseCode() === 404) { op.method = 'post'; r = UrlFetchApp.fetch(base, op); }
-  var c = r.getResponseCode();
-  if (c >= 300) throw new Error('GitHub respondió ' + c + ' (el token necesita permiso de «Variables»)');
+  githubFetch_(cfg, '/repos/' + cfg.GITHUB_OWNER + '/' + cfg.GITHUB_REPO + '/actions/workflows/' + SIR_ANTIGUO_WF_ + '/dispatches', {
+    method: 'post', payload: { ref: ramaPrincipalGitHub_(cfg), inputs: { estado: valor === 'no' ? 'apagado' : 'encendido' } } });
+  try {
+    var base = 'https://api.github.com/repos/' + cfg.GITHUB_OWNER + '/' + cfg.GITHUB_REPO + '/actions/variables';
+    var op = { headers: { Authorization: 'Bearer ' + cfg.GITHUB_TOKEN, Accept: 'application/vnd.github+json' },
+      contentType: 'application/json', muteHttpExceptions: true, method: 'patch',
+      payload: JSON.stringify({ name: 'SIRE_ANTIGUO', value: valor }) };
+    var r = UrlFetchApp.fetch(base + '/SIRE_ANTIGUO', op);
+    if (r.getResponseCode() === 404) { op.method = 'post'; UrlFetchApp.fetch(base, op); }
+  } catch (e) { /* la variable es solo un extra: el interruptor real es el archivo */ }
 }
 
 function SIR_menuAntiguoOnOff() {
   var ui = SpreadsheetApp.getUi(), on = SIR_antiguoActivo_();
-  var msg = 'La descarga diaria ANTIGUA del SIRE (esta hoja + respaldo en GitHub) está ' + (on ? '🟢 ENCENDIDA' : '⚪ APAGADA') + '.\n\n' +
-    (on ? 'La descarga nueva y más rápida es ⚡ Kontaflux (su ⏰ Automático). ¿APAGAR la antigua?\nNo se borra nada: las descargas a mano siguen funcionando y se puede volver a encender aquí mismo.'
-        : '¿Volver a ENCENDERLA tal como estaba?');
+  var msg = 'Las descargas SIRE ANTIGUAS («SIRE completo» y «SIRE solo reporte», diarias y a mano) están ' + (on ? '🟢 ENCENDIDAS' : '⚪ APAGADAS') + '.\n\n' +
+    (on ? 'La descarga nueva y más rápida es ⚡ Kontaflux (su ⏰ Automático). ¿APAGARLAS?\nNo se borra nada: no descargarán ni darán error, y se pueden volver a encender aquí mismo.'
+        : '¿Volver a ENCENDERLAS tal como estaban?');
   if (ui.alert('🔌 Descarga SIRE antigua', msg, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
   var nuevo = on ? 'no' : 'si', extra = '';
   PropertiesService.getScriptProperties().setProperty('SIRE_ANTIGUO', nuevo);
-  try { SIR_antiguoGitHub_(nuevo); extra = '\nGitHub: también ' + (on ? 'apagado' : 'encendido') + '.'; }
-  catch (e) { extra = '\n⚠️ No se pudo cambiar en GitHub (' + e.message + '). La hoja ya no la dispara; el respaldo de GitHub ' +
-    (on ? 'solo corre si la hoja no corrió.' : 'sigue igual.'); }
-  ui.alert('Listo: descarga antigua ' + (on ? '⚪ APAGADA.' : '🟢 ENCENDIDA.') + extra);
+  try { SIR_antiguoGitHub_(nuevo); extra = '\nGitHub: en 1 o 2 minutos queda ' + (on ? 'apagado' : 'encendido') + ' (Actions → «🔌 SIRE antiguo»).'; }
+  catch (e) { extra = '\n⚠️ No se pudo avisar a GitHub (' + e.message + '). Hágalo allí: Actions → «🔌 SIRE antiguo (apagar / encender)» → Run workflow.'; }
+  ui.alert('Listo: descargas antiguas ' + (on ? '⚪ APAGADAS.' : '🟢 ENCENDIDAS.') + extra);
 }

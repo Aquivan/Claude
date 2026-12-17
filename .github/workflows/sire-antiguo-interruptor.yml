@@ -1,0 +1,61 @@
+name: 🔌 SIRE antiguo (apagar / encender)
+# Interruptor de las descargas SIRE ANTIGUAS («SIRE completo» y «SIRE solo reporte»).
+# Lo lanza el menú de la hoja (Panel SIRE → 🔌 Descarga diaria antigua) o se corre a mano en
+# GitHub: Actions → «🔌 SIRE antiguo (apagar / encender)» → Run workflow → elegir apagado / encendido.
+# Apagado = existe scripts/SIRE_ANTIGUO_APAGADO.txt: no se descarga nada (ni lo diario ni lo pedido
+# a mano) y las corridas terminan sin error. Encendido = se quita ese archivo y todo vuelve a como era.
+run-name: "🔌 SIRE antiguo: ${{ inputs.estado }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      estado:
+        description: "¿Cómo dejar las descargas SIRE antiguas?"
+        type: choice
+        options: [apagado, encendido]
+        default: apagado
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sire-antiguo-interruptor
+  cancel-in-progress: false
+
+jobs:
+  cambiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Poner / quitar el interruptor
+        env:
+          ESTADO: ${{ inputs.estado }}
+          RAMA: ${{ github.ref_name }}
+        run: |
+          F=scripts/SIRE_ANTIGUO_APAGADO.txt
+          if [ "$ESTADO" = "apagado" ]; then
+            if [ -f "$F" ]; then echo "Ya estaba APAGADO: no hay nada que cambiar." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            printf '%s\n' \
+              "🔌 Descargas SIRE ANTIGUAS APAGADAS (la descarga nueva es ⚡ Kontaflux)." \
+              "" \
+              "Mientras este archivo exista, «SIRE completo» y «SIRE solo reporte» no descargan nada" \
+              "(ni lo diario ni lo pedido a mano) y terminan sin error." \
+              "" \
+              "Para ENCENDERLAS: en la hoja, Panel SIRE → 🔌 Descargas SIRE antiguas; o en GitHub," \
+              "Actions → «🔌 SIRE antiguo (apagar / encender)» → Run workflow → encendido." > "$F"
+            git add "$F"
+          else
+            if [ ! -f "$F" ]; then echo "Ya estaba ENCENDIDO: no hay nada que cambiar." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            git rm -q "$F"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "🔌 SIRE antiguo: $ESTADO (interruptor)"
+          for i in 1 2 3 4; do
+            git push -q origin "HEAD:$RAMA" && { echo "Listo: descargas SIRE antiguas $ESTADO." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+            sleep $((i*5)); git pull -q --rebase origin "$RAMA" || true
+          done
+          echo "::error::No se pudo guardar el cambio en GitHub"; exit 1

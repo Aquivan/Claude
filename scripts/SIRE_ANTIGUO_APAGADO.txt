@@ -1,6 +1,7 @@
-🔌 SIRE antiguo APAGADO.
+🔌 Descargas SIRE ANTIGUAS APAGADAS (la descarga nueva es ⚡ Kontaflux).
 
-Mientras este archivo exista, las descargas antiguas «SIRE completo» (sire-cadena-completa.yml) y
-«SIRE solo reporte» (sire-solo-reporte.yml) no descargan nada y terminan sin error. Ese trabajo ya lo hace ⚡ Kontaflux.
+Mientras este archivo exista, «SIRE completo» y «SIRE solo reporte» no descargan nada
+(ni lo diario ni lo pedido a mano) y terminan sin error.
 
-Para volver a encenderlas: borrar este archivo.
+Para ENCENDERLAS: en la hoja, Panel SIRE → 🔌 Descargas SIRE antiguas; o en GitHub,
+Actions → «🔌 SIRE antiguo (apagar / encender)» → Run workflow → encendido.

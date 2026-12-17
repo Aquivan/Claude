@@ -171,7 +171,7 @@ jobs:
           SIRE_ANTIGUO: ${{ vars.SIRE_ANTIGUO }}
         run: |
           # 🔌 SIRE antiguo apagado (ya lo hace ⚡ Kontaflux): si existe scripts/SIRE_ANTIGUO_APAGADO.txt no se descarga
-          # nada y la corrida termina bien (sin error). Para volver a encenderlo, borrar ese archivo.
+          # nada y la corrida termina bien (sin error). Se prende / apaga con «🔌 SIRE antiguo (apagar / encender)» (hoja o Actions).
           if [ -f scripts/SIRE_ANTIGUO_APAGADO.txt ]; then
             echo "🔌 SIRE antiguo APAGADO (scripts/SIRE_ANTIGUO_APAGADO.txt): no se descarga nada." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "matriz=[]" >> "$GITHUB_OUTPUT"; echo "paralelo=1" >> "$GITHUB_OUTPUT"
