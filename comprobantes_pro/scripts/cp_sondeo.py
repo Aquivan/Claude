@@ -14,6 +14,53 @@ ruc = e["SUNAT_RUC"]
 sun = S.Sunat(ruc, e["SUNAT_USUARIO"], e["SUNAT_CLAVE"], e["SIRE_CLIENT_ID"], e["SIRE_CLIENT_SECRET"])
 periodo = e.get("PERIODO") or "202611"
 
+if e.get("MODO") == "ajustes":   # 🔧 ¿qué descargas de AJUSTES del RCE entrega la API? Solo códigos, cantidades y textos sin números
+    import re as _re
+    M = lambda x: _re.sub(r"[0-9]{8,}", "#", str(x))[:220]
+    # 1) los pedidos (tickets) que ya existen para el mes, también los hechos a mano en SUNAT Operaciones en Línea: qué procesos son
+    try:
+        d = sun._sjson(f"{S.SIRE}/rvierce/gestionprocesosmasivos/web/masivo/consultaestadotickets",
+                       {"perIni": periodo, "perFin": periodo, "page": 1, "perPage": 50})
+        vistos = collections.Counter()
+        for r in d.get("registros") or []:
+            det = r.get("detalleTicket") or {}
+            arch = r.get("archivoReporte") or det.get("archivoReporte") or []
+            vistos[(str(r.get("codProceso")), M(r.get("desProceso") or ""), M(r.get("desEstadoProceso") or ""),
+                    ",".join(sorted({M(_re.sub(r"\d", "9", a.get("nomArchivoReporte") or ""))[:60] for a in arch})))] += 1
+        print(f"tickets del {periodo}: {len(d.get('registros') or [])}")
+        for k, v in vistos.most_common():
+            print(f"  proceso {k[0]} · {k[1]} · {k[2]} · archivos: {k[3]} · x{v}")
+    except Exception as x:  # noqa: BLE001
+        print("tickets: error", M(x))
+    # 2) el mismo servicio que usa el robot, con otros códigos de proceso
+    base = None
+    for cod in (e.get("MESES") if " " in (e.get("MESES") or "") else "70 00 01 02 03 71 72").split():
+        t0 = time.time()
+        try:
+            tk = sun._ticket(sun._sjson(f"{S.SIRE}/rce/ajustesposteriores/web/ajustesposteriores/{periodo}/solicitardescarga",
+                                        {"codTipoArchivo": "0", "codMoneda": "PEN", "codProceso": cod, "codOrigen": "2", "lisPeriodos": periodo}))
+            arch = sun._esperar(tk, periodo)
+            filas = S.filas_de([sun._bajar(a, "compra") for a in arch])
+            import cp_modelo as Mo
+            regs = {}
+            for f in filas:
+                r = Mo.de_sire(f, periodo, "compra")
+                regs[r["clave"]] = (round(r["base"], 2), round(r["igv"], 2), round(r["nograv"], 2), round(r["total"], 2), r.get("est_sire"))
+            nombres = sorted({M(_re.sub(r"\d", "9", a["nombre"]))[:60] for a in arch})
+            cab = list(filas[0].keys()) if filas else []
+            extra = ""
+            if base is None:
+                base = regs
+            else:
+                solo = len(set(regs) - set(base)); falta = len(set(base) - set(regs))
+                dif = sum(1 for k in set(regs) & set(base) if regs[k][:4] != base[k][:4])
+                extra = f" · vs proceso 70: solo aquí {solo}, faltan {falta}, con otro importe {dif}"
+            est = collections.Counter(v[4] or "(vacío)" for v in regs.values())
+            print(f"proceso {cod}: OK · archivos {len(arch)} {nombres} · filas {len(filas)} · columnas {len(cab)} · Est.Comp {dict(est)}{extra} · {time.time() - t0:.0f}s")
+        except Exception as x:  # noqa: BLE001
+            print(f"proceso {cod}: {M(x)} · {time.time() - t0:.0f}s")
+    sys.exit(0)
+
 if e.get("MODO") == "versiones":   # registro aceptado vs propuesta de un mes: estado, archivos y cantidad de filas (sin datos)
     import re as _re
     for lib in ("compra", "venta"):
