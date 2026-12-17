@@ -12,7 +12,12 @@
  * Se puede apagar en ⚙️ Opciones («Liquidación de IGV»). Si algo falla, no detiene la descarga.
  */
 
-var CP_LIQ_VER_ = '4';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
+var CP_LIQ_VER_ = '5';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
+/** 🟣 Lo escrito a mano se pinta de fucsia (fondo de la celda). Opción ⚙️ «manoFucsia» (apagada = naranja como antes, sin marcar percepciones/retenciones). */
+var CP_MANO_ = { bg: '#F0ABFC', fg: '#701A75', bgViejo: '#FFEDD5', fgViejo: '#C2410C' };
+function CP_manoFucsia_() { try { return CP_cfg_().manoFucsia !== false; } catch (e) { return true; } }
+/** La versión guardada en el libro lleva la opción: al cambiarla, el libro se rehace solo (conservando lo escrito a mano). */
+function CP_liqVer_() { return CP_LIQ_VER_ + (CP_manoFucsia_() ? '' : '-sinfucsia'); }
 var CP_LIQ_H_ = { LIQ: '🧮 Liquidación', SIRE: '🗂️ SIRE', PAR: '⚙️ Parámetros', DAT: '_Datos' };
 var CP_LIQ_CAMPOS_ = ['exp', 'bi', 'dbi', 'igv', 'digv', 'exo', 'inaf', 'bivap', 'ivap', 'bdg', 'idg', 'bdgng', 'idgng', 'bdng', 'idng', 'ng', 'isc', 'icb', 'otros', 'total'];
 var CP_LIQ_F0_ = 6;   // primera fila de meses (6 a 17) · 18 = total
@@ -132,7 +137,7 @@ function CP_liqAlDia_(libro, ruc, anio) {
 function CP_liqPreparar_(libro, ruc, anio) {
   var ver = '';
   try { libro.getDeveloperMetadata().forEach(function (m) { if (m.getKey() === 'kf_liq_ver') ver = m.getValue(); }); } catch (e) {}
-  if (ver === CP_LIQ_VER_ && libro.getSheetByName(CP_LIQ_H_.LIQ)) return false;
+  if (ver === CP_liqVer_() && libro.getSheetByName(CP_LIQ_H_.LIQ)) return false;
   libro.setSpreadsheetTimeZone(CP_.ZONA);
   try { libro.setSpreadsheetLocale('es_PE'); } catch (e) {}
   var hl = libro.getSheetByName(CP_LIQ_H_.LIQ);
@@ -147,7 +152,7 @@ function CP_liqPreparar_(libro, ruc, anio) {
   CP_liqHojaLiq_(hl, ruc, anio);
   try {
     libro.getDeveloperMetadata().forEach(function (m) { if (m.getKey() === 'kf_liq_ver') m.remove(); });
-    libro.addDeveloperMetadata('kf_liq_ver', CP_LIQ_VER_);
+    libro.addDeveloperMetadata('kf_liq_ver', CP_liqVer_());
   } catch (e) {}
   return true;
 }
@@ -262,14 +267,18 @@ function CP_liqHojaLiq_(h, ruc, anio) {
   var forms = [], R = function (k, filas) { return h.getRange(F0, I[k], filas || 12, 1); };
   cols.forEach(function (c) { if (c.f) forms.push(R(c.k)); });
   var a0 = CP_colL_(forms[0].getColumn()) + F0;   // la fórmula es relativa a la primera celda del primer rango
+  var fuc = CP_manoFucsia_(), mBg = fuc ? CP_MANO_.bg : CP_MANO_.bgViejo, mFg = fuc ? CP_MANO_.fg : CP_MANO_.fgViejo;
   var reglas = [SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND(LEN(' + a0 + ')>0,NOT(ISFORMULA(' + a0 + ')))')
-    .setBackground('#FFEDD5').setFontColor('#C2410C').setBold(true).setRanges(forms).build()];
+    .setBackground(mBg).setFontColor(mFg).setBold(true).setRanges(forms).build()];
+  // 🟣 Percepciones y retenciones escritas a mano (las retenciones que llegan solas de los CRE son fórmula: siguen amarillas)
+  if (fuc) { var p0 = L('per_') + F0; reglas.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND(LEN(' + p0 + ')>0,NOT(ISFORMULA(' + p0 + ')))')
+    .setBackground(mBg).setFontColor(mFg).setBold(true).setRanges([h.getRange(F0, I.per_, 12, 2)]).build()); }
   reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#B91C1C').setRanges([R('pagar', 13), R('total', 13), R('renta', 13)]).build());
   reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#15803D').setBold(true).setRanges([R('sfp'), R('prp')]).build());
   [['✅', '#DCFCE7', '#166534'], ['🔁', '#EDE9FE', '#5B21B6'], ['🟡', '#FEF9C3', '#854D0E'], ['⚠', '#FEE2E2', '#991B1B']].forEach(function (x) {
     reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith(x[0]).setBackground(x[1]).setFontColor(x[2]).setRanges([R('sv'), R('sc')]).build());
   });
-  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✏️').setBackground('#FFEDD5').setFontColor('#C2410C').setRanges([R('edit')]).build());
+  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✏️').setBackground(mBg).setFontColor(mFg).setRanges([R('edit')]).build());
   h.setConditionalFormatRules(reglas);
   forms = null;
 
@@ -303,7 +312,12 @@ function CP_liqQuitarGrupos_(h) {
 /** «✏️ editado» si alguna celda de fórmula de la fila ya no es fórmula. */
 function CP_liqFormulaEdit_(cols, r) {
   var c = [];
-  cols.forEach(function (x, j) { if (x.f) c.push('NOT(ISFORMULA(' + CP_colL_(j + 1) + r + '))'); });
+  var fuc = CP_manoFucsia_();
+  cols.forEach(function (x, j) {
+    var a = CP_colL_(j + 1) + r;
+    if (x.f) c.push('NOT(ISFORMULA(' + a + '))');
+    else if (fuc && (x.k === 'per_' || x.k === 'ret')) c.push('AND(LEN(' + a + ')>0,NOT(ISFORMULA(' + a + ')))');   // 🟣 percepción / retención a mano
+  });
   return 'IF(OR(' + c.join(',') + '),"✏️ editado","")';
 }
 

@@ -33,7 +33,9 @@ var CP_AYUDA_ = [
     '✅ Aceptado · ✅ Aceptado · no estaba en la propuesta (se agregó) · ✅ Aceptado · con otro importe que la propuesta · 🟡 No anotado (estaba en la propuesta y quedó fuera ' +
     'del aceptado: en compras es crédito fiscal no tomado) · 🔵 Propuesta (el mes aún no se presenta). Los 🟡 se muestran pero no suman en el resumen ni en la liquidación. ' +
     'Los libros que ya existían reciben la columna solos (no se pierde nada); se llena al volver a descargar cada mes.'],
-  ['✏️ Editar la liquidación', 'Puede escribir encima de cualquier cifra: la celda se pone naranja, la fila dice «✏️ editado» y la nota guarda la fórmula original. ' +
+  ['✏️ Editar la liquidación', 'Puede escribir encima de cualquier cifra: la celda se pinta de 🟣 FUCSIA (fondo), la fila dice «✏️ editado» y la nota guarda la fórmula original. ' +
+    'También se pintan de fucsia las Percepciones y Retenciones escritas a mano (las retenciones que llegan solas de los CRE recibidos siguen amarillas). ' +
+    'Se apaga en ⚙️ Opciones («🟣 pintar de fucsia lo escrito a mano»): vuelve el naranja de antes. ' +
     'Lo escrito se respeta aunque se vuelva a descargar. Para deshacer: 🧮 Liquidación IGV → ↩️ Volver a la fórmula (muestra la lista y pide confirmación).'],
   ['🧾 Retención 3%', 'Columna nueva en 🧾 Comprobantes de cada libro: en COMPRAS dice «🟠 Retener S/ x» cuando la empresa es agente de retención y la factura pasa de S/ 700 (o «No · motivo»: el proveedor es agente de retención o buen contribuyente, tiene detracción, es boleta o no llega al mínimo); en VENTAS dice «🔵 El cliente retiene S/ x» cuando el cliente es agente de retención. ' +
     'Usa los padrones públicos de SUNAT (agentes de retención, buenos contribuyentes y agentes de percepción), que se ponen al día solos cada 7 días. La pestaña «🧾 Retención 3%» resume por empresa, por mes y quién retiene a quién. ' +
