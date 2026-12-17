@@ -289,9 +289,9 @@ function CP_consolidado_() {
       notas.push(new Array(nCol).fill('')); fondos.push([F + filas.length - 1, '#E0E7FF']); negritas.push(F + filas.length - 1);
       meses.forEach(function (m) {
         var x = calc(o.e, [m], true); x.e = o.e;
-        filas.push(filaDe(x, '      ' + MES[m], false));
+        filas.push(filaDe(x, '   ' + MES[m], false));
       });
-      var st = filaDe(o, '      Subtotal', false); st[2 + K] = ''; st[3 + K] = ''; filas.push(st); fondos.push([F + filas.length - 1, '#F1F5F9']); negritas.push(F + filas.length - 1);
+      var st = filaDe(o, '   Subtotal', false); st[2 + K] = ''; st[3 + K] = ''; filas.push(st); fondos.push([F + filas.length - 1, '#F1F5F9']); negritas.push(F + filas.length - 1);
     });
   }
   CP_guardarJson_('CP_CONS_FILAS', mapa);
@@ -333,7 +333,8 @@ function CP_consolidado_() {
     'Rojo = a pagar; verde = saldo a favor; naranja = IGV no usado (solo informativo); 🟣 fucsia = cifra escrita a mano en la liquidación (la nota dice en qué mes). Clic en el nombre → abre su liquidación. ' +
     'Saldo a favor de un período = el del último mes. Las cifras vienen de las fórmulas de cada liquidación (con lo editado a mano).').setFontColor(GRIS).setFontSize(8).setWrap(true);
   h.setRowHeight(ft + 2, 30);
-  h.setColumnWidth(1, 34); h.setColumnWidth(2, mensual ? 230 : 200);
+  h.setColumnWidth(1, 28); h.setColumnWidth(2, 165);
+  try { h.getRange(F, 2, Math.max(1, filas.length + 1), 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); } catch (e) {}   // 📌 columna fija: angosta para que no ocupe media pantalla (el nombre completo está en la liquidación)
   for (var c = 3; c < 3 + K; c++) h.setColumnWidth(c, completa ? 92 : 100);
   h.setColumnWidth(3 + K, 150); h.setColumnWidth(4 + K, 150); h.setColumnWidth(5 + K, 40); h.setColumnWidth(6 + K, 90);
   for (var c2 = nCol + 1; c2 <= NC; c2++) h.setColumnWidth(c2, 60);

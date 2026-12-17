@@ -118,6 +118,8 @@ function CP_grpVista_(lib, datos) {
       'Detracción (bien)', 'Det. S/', '📋 Registro SIRE', '✔ Validez SUNAT', '⚠ SSCO', 'Archivos', 'url PDF', 'url XML', 'url Libro', '📄 PDF', '🧾 XML', '📊 Libro'];
     h.getRange(6, 1, 1, 27).setValues([tit]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setWrap(true).setHorizontalAlignment('center');
     h.setRowHeight(6, 34);
+    h.getRange(6, 15).setNote('Neto S/ = Total S/ menos las notas de crédito aplicadas a ese comprobante. En ROSADO: la factura tuvo nota de crédito (la diferencia con «Total S/» es lo que restó). ' +
+      'En las notas de crédito mismas va vacío. El detalle («N/C aplicadas S/») está en el libro de cada empresa.');
     [180, 64, 82, 110, 104, 96, 240, 300, 44, 100, 90, 90, 100, 104, 104, 170, 80, 200, 180, 120, 120, 40, 40, 40, 64, 64, 70].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
     h.hideColumns(22, 3);
     // la tabla: una sola fórmula (se escribe en CP_grpVarias_, abajo)
@@ -143,6 +145,8 @@ function CP_grpVista_(lib, datos) {
       SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground('#DCFCE7').setFontColor('#166534').setRanges([R]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenTextContains('❌').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([V]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenTextContains('⛔').setBackground('#FEE2E2').setFontColor('#991B1B').setBold(true).setRanges([S]).build(),
+      // 🧾 factura con nota de crédito: «Neto S/» (Total menos las N/C aplicadas) distinto del «Total S/» → rosado
+      SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND(ISNUMBER($O7),ISNUMBER($N7),ABS($O7-$N7)>0.005)').setBackground('#FCE7F3').setFontColor('#9D174D').setBold(true).setRanges([h.getRange(7, 15, nf, 1)]).build(),
       SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A7<>"",ISEVEN(ROW()))').setBackground('#F8FAFC').setRanges([h.getRange(7, 1, nf, 17)]).build()]);
     h.setFrozenRows(6);
     try { h.setFrozenColumns(1); } catch (e) {}   // con el título combinado de lado a lado Sheets puede no dejar: se sigue sin inmovilizar la columna
