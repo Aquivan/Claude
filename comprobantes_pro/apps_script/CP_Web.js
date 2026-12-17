@@ -555,6 +555,7 @@ function CP_tareaPaqueteVer_(d) {
     if (mon !== 'PEN' && !tc) c.tc_vacio++;
     var delMes = String(r.fecha || '').replace(/-/g, '').slice(0, 6) >= per;
     s.liq += igvLiq; s.crudo += igvCrudo;
+    s.nuevo = (s.nuevo || 0) + (lib === 'venta' ? 0 : CP_liqImportes_(r, false, paq)[CP_LIQ_CAMPOS_.indexOf('idg')]);   // lo que usa ahora la liquidación
     if (delMes) { s.liqMes += igvLiq; s.crudoMes += igvCrudo; }
     if (mon !== 'PEN') { s.usdLiq += igvLiq; s.usdCrudo += igvCrudo; if (ej.length < 5) ej.push({ tc: tc, igv_sire: Math.round(igvCrudo * 100) / 100, igv_xml: r.igv_xml != null ? r.igv_xml : (r.xml && r.xml.igv) }); }
   });
@@ -568,6 +569,7 @@ function CP_tareaPaqueteVer_(d) {
   var claves = Object.keys(paq.comprobantes[0] || {}).filter(function (k) { return /igv|xml|json|mto|monto|imp/i.test(k); });
   return { ok: true, periodo: per, modo: paq.modo, cuenta: c, moneda_del_txt: moneda,
     proporcion_liquidacion_sobre_txt: s.crudo ? Math.round(s.liq / s.crudo * 10000) / 10000 : null,
+    proporcion_liquidacion_ahora_sobre_txt: s.crudo && lib !== 'venta' ? Math.round(s.nuevo / s.crudo * 10000) / 10000 : null,
     proporcion_del_mes: s.crudoMes ? Math.round(s.liqMes / s.crudoMes * 10000) / 10000 : null,
     parte_de_la_diferencia_por_otra_moneda: (s.liq - s.crudo) ? Math.round((s.usdLiq - s.usdCrudo) / (s.liq - s.crudo) * 10000) / 10000 : null,
     campos_con_importes: claves };

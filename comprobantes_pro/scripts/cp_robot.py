@@ -451,7 +451,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
         if not venta and ssco and r["ruc"] in ssco:   # SSCO solo importa en compras (proveedores)
             r["ssco"] = ssco[r["ruc"]]
 
-    paquete = {"v": 1, "ruc": E["RUC"], "periodo": periodo, "libro": libro, "modo": modo, "motor": "GitHub",
+    paquete = {"v": 1, "sire_soles_compras": True, "ruc": E["RUC"], "periodo": periodo, "libro": libro, "modo": modo, "motor": "GitHub",
                "generado": time.strftime("%Y-%m-%d %H:%M:%S"), "carpeta": c_mes, "ssco_revisado": bool(ssco) and not venta, "comprobantes": regs, "sire": info_sire}
     fid = subir(c_dat, "_paquete.json", json.dumps(paquete, ensure_ascii=False).encode("utf-8"), "application/json",
                 listar(c_dat).get("_paquete.json"))

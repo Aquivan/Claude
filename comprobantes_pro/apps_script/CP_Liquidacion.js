@@ -329,10 +329,15 @@ function CP_liqMarcarEditados_(h) {
 /* ============================================================ datos de un mes */
 
 /** Importes del comprobante por casilla del SIRE (si el robot no los trajo, se aproximan con base, IGV y no gravado). */
-function CP_liqImportes_(r, venta) {
-  var q = r.liq;
+function CP_liqImportes_(r, venta, paq) {
+  var q = r.liq, mon = String(r.moneda || 'PEN'), tcF = Number(r.tc) || 0;
+  // 💱 compras en dólares: el TXT del SIRE YA trae los importes en soles (comprobado contra el JSON de SUNAT). Los paquetes
+  // bajados antes de «sire_soles_compras» los multiplicaron otra vez por el tipo de cambio: aquí se deshace esa segunda vez.
+  if (!venta && mon !== 'PEN' && tcF > 0 && q && !(paq && paq.sire_soles_compras)) {
+    var q2 = {}; Object.keys(q).forEach(function (k) { q2[k] = (Number(q[k]) || 0) / tcF; }); q = q2;
+  }
   if (!q) {
-    var tc = r.moneda === 'PEN' ? 1 : (Number(r.tc) || 1), b = (Number(r.base) || 0) * tc, g = (Number(r.igv) || 0) * tc, ng = (Number(r.nograv) || 0) * tc;
+    var tc = r.moneda === 'PEN' || !venta ? 1 : (Number(r.tc) || 1), b = (Number(r.base) || 0) * tc, g = (Number(r.igv) || 0) * tc, ng = (Number(r.nograv) || 0) * tc;
     q = venta ? { bi: b, igv: g, exo: ng } : { bdg: b, idg: g, ng: ng };
     q.otros = (Number(r.otros) || 0) * tc; q.total = Number(r.total_pen != null ? r.total_pen : (Number(r.total) || 0) * tc) || 0;
   }
@@ -350,13 +355,13 @@ function CP_liqMes_(paq) {
   var noAno = function (r) { return /^🟡/.test(String(r.sire_estado || '')); };
   var nuevas = (paq.comprobantes || []).filter(function (r) { return !noAno(r); }).map(function (r) {
     var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
-    return [r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, venta));
+    return [r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, venta, paq));
   });
   // 🟡 compras No anotadas: libro «CN» (no suman en nada); Origen = último período en que aún se pueden anotar (emisión + 12 meses)
   if (!venta && CP_cfg_().noAnotados !== false) {
     (paq.comprobantes || []).filter(noAno).forEach(function (r) {
       var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
-      nuevas.push([r.clave, +periodo, 'CN', /^\d{6}$/.test(pe) ? +pe + 100 : 999999, r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, false)));
+      nuevas.push([r.clave, +periodo, 'CN', /^\d{6}$/.test(pe) ? +pe + 100 : 999999, r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, false, paq)));
     });
   }
   var todas = viejas.concat(nuevas);

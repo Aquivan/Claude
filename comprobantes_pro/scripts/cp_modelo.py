@@ -134,8 +134,10 @@ def de_sire(f, periodo, libro="compra", ruc_propio=""):
                     "idgng": L(r"^igv / ipm dgng"), "bdng": L(r"^bi gravado dng"), "idng": L(r"^igv / ipm dng"),
                     "ng": L(r"^valor adq"), "isc": L(r"^isc$"), "icb": L(r"^icbper"), "otros": L(r"^otros trib"),
                     "total": L(r"^total cp")}
-    if moneda != "PEN" and tc:   # el SIRE trae los importes en la moneda del comprobante: a soles
+    if venta and moneda != "PEN" and tc:   # ventas: sin comprobar todavía (las ventas revisadas eran todas en soles); se deja como estaba
         r["liq"] = {k: round(v * tc, 2) for k, v in r["liq"].items()}
+    # compras: comprobado (17/12/2026, 25 de 25 facturas en dólares contra el JSON de SUNAT) que el TXT del SIRE YA trae los
+    # importes EN SOLES aunque la factura sea en dólares: NO se vuelven a multiplicar por el tipo de cambio.
     if t in ("07", "08"):
         ms, mn = _c(f, r"^serie cp modificado"), numero_limpio(_c(f, r"^nro cp modificado"))
         if ms or mn:
