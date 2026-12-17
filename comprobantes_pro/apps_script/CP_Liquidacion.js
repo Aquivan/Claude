@@ -12,14 +12,15 @@
  * Se puede apagar en ⚙️ Opciones («Liquidación de IGV»). Si algo falla, no detiene la descarga.
  */
 
-var CP_LIQ_VER_ = '5';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
+var CP_LIQ_VER_ = '6';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
 /** 🟣 Lo escrito a mano se pinta de fucsia (fondo de la celda). Opción ⚙️ «manoFucsia» (apagada = naranja como antes, sin marcar percepciones/retenciones). */
 var CP_MANO_ = { bg: '#F0ABFC', fg: '#701A75', bgViejo: '#FFEDD5', fgViejo: '#C2410C' };
 function CP_manoFucsia_() { try { return CP_cfg_().manoFucsia !== false; } catch (e) { return true; } }
 /** La versión guardada en el libro lleva la opción: al cambiarla, el libro se rehace solo (conservando lo escrito a mano). */
 function CP_liqVer_() { return CP_LIQ_VER_ + (CP_manoFucsia_() ? '' : '-sinfucsia'); }
 var CP_LIQ_H_ = { LIQ: '🧮 Liquidación', SIRE: '🗂️ SIRE', PAR: '⚙️ Parámetros', DAT: '_Datos' };
-var CP_LIQ_CAMPOS_ = ['exp', 'bi', 'dbi', 'igv', 'digv', 'exo', 'inaf', 'bivap', 'ivap', 'bdg', 'idg', 'bdgng', 'idgng', 'bdng', 'idng', 'ng', 'isc', 'icb', 'otros', 'total'];
+var CP_LIQ_CAMPOS_ = ['exp', 'bi', 'dbi', 'igv', 'digv', 'exo', 'inaf', 'bivap', 'ivap', 'bdg', 'idg', 'bdgng', 'idgng', 'bdng', 'idng', 'ng', 'isc', 'icb', 'otros', 'total', 'ajigv'];
+// ajigv: ✏️ cuánto cambió el IGV de compras por los ajustes posteriores del SIRE (informativo: ya está dentro del IGV crédito)
 var CP_LIQ_F0_ = 6;   // primera fila de meses (6 a 17) · 18 = total
 
 /** Letra de una columna (1 → A). */
@@ -60,6 +61,9 @@ function CP_liqCols_() {
     { k: 'cre', g: 'c', t: 'IGV crédito usado (total)', a: ['IGV crédito (DG)'], fmt: M, f: function (r) { return S(r, 'idg', 'C'); },
       h: 'IGV de compras que entra al cálculo = del mes + de meses anteriores. La prorrata DGNG (en el detalle [+]) se resta aparte en «IGV del mes».' },
     { k: 'cng', g: 'c', t: 'Compras no gravadas', fmt: M, f: function (r) { return S(r, 'ng', 'C'); } },
+    { k: 'caj', g: 'c', t: '✏️ IGV por ajustes posteriores', fmt: M, f: function (r) { return S(r, 'ajigv', 'C'); },
+      h: 'SOLO INFORMATIVO (ya está incluido en el IGV crédito: NO se suma otra vez). Cuánto subió (+) o bajó (−) el IGV de compras del mes ' +
+        'por los ajustes posteriores que se hicieron en el SIRE. El detalle de cada factura está en Observaciones del libro de compras.' },
     { k: 'cna', g: 'c', t: '🟡 IGV no usado (no anotado)', fmt: M, f: function (r) { return NA(r); },
       h: 'SOLO INFORMATIVO (no entra en el cálculo). IGV de facturas que estuvieron en la propuesta del SIRE y no se anotaron en ningún registro aceptado del año. ' +
         'Sale en el último mes en que aparecieron. Detalle [+]: cuánto aún está a tiempo (12 meses) y cuánto ya venció.' },
@@ -133,6 +137,13 @@ function CP_liqAlDia_(libro, ruc, anio) {
   try { CP_liqRetenciones_(libro, ruc, String(anio)); } catch (e) { try { CP_log_('⚠️ Liquidación', CP_empresa_(ruc).nombre, 'CRE recibidos: ' + e.message); } catch (z) {} }
 }
 
+/** _Datos de un libro viejo puede tener menos columnas que los campos actuales: se agregan (vacías) antes de leerlo. */
+function CP_liqAncho_(hd) {
+  var nc = 6 + CP_LIQ_CAMPOS_.length;
+  if (hd && hd.getMaxColumns() < nc) hd.insertColumnsAfter(hd.getMaxColumns(), nc - hd.getMaxColumns());
+  return hd;
+}
+
 /** Arma las pestañas si faltan o si cambió el diseño (conserva lo escrito a mano). → true si rehízo la hoja. */
 function CP_liqPreparar_(libro, ruc, anio) {
   var ver = '';
@@ -144,11 +155,11 @@ function CP_liqPreparar_(libro, ruc, anio) {
   if (!hl) { var p0 = libro.getSheets()[0]; hl = p0.getName() === 'Hoja 1' || p0.getName() === 'Sheet1' ? p0.setName(CP_LIQ_H_.LIQ) : libro.insertSheet(CP_LIQ_H_.LIQ, 0); }
   if (!libro.getSheetByName(CP_LIQ_H_.SIRE)) CP_liqHojaSire_(libro.insertSheet(CP_LIQ_H_.SIRE, 1));
   if (!libro.getSheetByName(CP_LIQ_H_.PAR)) CP_liqHojaPar_(libro.insertSheet(CP_LIQ_H_.PAR, 2));
-  if (!libro.getSheetByName(CP_LIQ_H_.DAT)) {
-    var hd = libro.insertSheet(CP_LIQ_H_.DAT);
-    hd.getRange(1, 1, 1, 6 + CP_LIQ_CAMPOS_.length).setValues([['Clave', 'Período', 'Libro', 'Origen', 'Fecha', 'Comprobante'].concat(CP_LIQ_CAMPOS_)]).setFontWeight('bold');
-    hd.setFrozenRows(1); hd.hideSheet();
-  }
+  var hd = libro.getSheetByName(CP_LIQ_H_.DAT), ncD = 6 + CP_LIQ_CAMPOS_.length;
+  if (!hd) { hd = libro.insertSheet(CP_LIQ_H_.DAT); hd.setFrozenRows(1); hd.hideSheet(); }
+  // _Datos más angosto que los campos (p. ej. al sumarse «ajigv»): se agregan las columnas que faltan y se repone el encabezado
+  if (hd.getMaxColumns() < ncD) hd.insertColumnsAfter(hd.getMaxColumns(), ncD - hd.getMaxColumns());
+  hd.getRange(1, 1, 1, ncD).setValues([['Clave', 'Período', 'Libro', 'Origen', 'Fecha', 'Comprobante'].concat(CP_LIQ_CAMPOS_)]).setFontWeight('bold');
   CP_liqHojaLiq_(hl, ruc, anio);
   try {
     libro.getDeveloperMetadata().forEach(function (m) { if (m.getKey() === 'kf_liq_ver') m.remove(); });
@@ -355,7 +366,9 @@ function CP_liqImportes_(r, venta, paq) {
     q = venta ? { bi: b, igv: g, exo: ng } : { bdg: b, idg: g, ng: ng };
     q.otros = (Number(r.otros) || 0) * tc; q.total = Number(r.total_pen != null ? r.total_pen : (Number(r.total) || 0) * tc) || 0;
   }
-  return CP_LIQ_CAMPOS_.map(function (k) { return Math.round((Number(q[k]) || 0) * 100) / 100; });
+  // ✏️ ajuste posterior (solo compras): lo pone el robot en r.aj_igv; ya está dentro de los importes, aquí solo se informa
+  var aj = !venta && CP_cfg_().sireAjustes !== false ? (Number(r.aj_igv) || 0) : 0;
+  return CP_LIQ_CAMPOS_.map(function (k) { return Math.round((k === 'ajigv' ? aj : (Number(q[k]) || 0)) * 100) / 100; });
 }
 
 /** Lo llama CP_escribirMes_: pone el mes en _Datos, el estado del SIRE en 🗂️ SIRE y guarda los resultados para el consolidado. */
@@ -628,6 +641,7 @@ function CP_liqQuitarNoAnotados_(ruc, anio, aceptadas) {
   if (!CP_cfg_().liquidacion || !Object.keys(aceptadas || {}).length) return 0;
   var libro = CP_liqLibro_(ruc, String(anio), false), hd = libro && libro.getSheetByName(CP_LIQ_H_.DAT);
   if (!hd || hd.getLastRow() < 2) return 0;
+  CP_liqAncho_(hd);
   var nc = 6 + CP_LIQ_CAMPOS_.length, nf = hd.getLastRow() - 1, datos = hd.getRange(2, 1, nf, nc).getValues();
   var quedan = datos.filter(function (f) { return !(f[2] === 'CN' && aceptadas[String(f[0])]); });
   if (quedan.length === datos.length) return 0;

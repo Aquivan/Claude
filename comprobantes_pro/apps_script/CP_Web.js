@@ -663,6 +663,7 @@ function CP_tareaLiqCuadrar_(d) {
   });
   var liq = CP_liqLibro_(e.ruc, anio, false), hd = liq && liq.getSheetByName(CP_LIQ_H_.DAT);
   if (!hd) return { ok: false, error: 'sin liquidación ' + anio };
+  CP_liqAncho_(hd);
   var ix = function (k) { return 6 + CP_LIQ_CAMPOS_.indexOf(k); }, iDG = ix('idg'), iGN = ix('idgng'), iNG = ix('idng');
   var Q = {}, Qdg = {}, nc = 6 + CP_LIQ_CAMPOS_.length;
   hd.getRange(2, 1, Math.max(1, hd.getLastRow() - 1), nc).getValues().forEach(function (f) {
@@ -693,6 +694,7 @@ function CP_tareaLiqDesglose_(d) {
   if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
   var liq = CP_liqLibro_(e.ruc, per.slice(0, 4), false), hd = liq && liq.getSheetByName(CP_LIQ_H_.DAT);
   if (!hd) return { ok: false, error: 'sin liquidación' };
+  CP_liqAncho_(hd);
   var F = CP_LIQ_CAMPOS_, nc = 6 + F.length, S = {}, filas = 0, det = [], partes = [], r2 = function (v) { return Math.round(v * 100) / 100; };
   F.forEach(function (k) { S[k] = 0; }); S.resto = 0;
   hd.getRange(2, 1, Math.max(1, hd.getLastRow() - 1), nc).getValues().forEach(function (f) {

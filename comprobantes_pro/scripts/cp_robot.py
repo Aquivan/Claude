@@ -283,7 +283,11 @@ def ajustes_consolidado(crudos, ruc_propio=""):
                     continue
                 g = lambda j: M.num(f[j - 1]) or 0  # noqa: E731
                 partes = {"gravado": round(g(17) + g(19) + g(21), 2), "igv": round(g(18) + g(20) + g(22), 2), "nograv": round(g(23), 2),
-                          "otros": round(g(24) + g(25) + g(26), 2), "total": round(g(27), 2)}
+                          "otros": round(g(24) + g(25) + g(26), 2), "total": round(g(27), 2),
+                          # detalle columna por columna (mismos nombres que la liquidación de IGV)
+                          "liq": {n: round(g(j), 2) for n, j in (("bdg", 17), ("idg", 18), ("bdgng", 19), ("idgng", 20), ("bdng", 21),
+                                                                 ("idng", 22), ("ng", 23), ("isc", 24), ("icb", 25), ("otros", 26),
+                                                                 ("total", 27))}}
                 k = M.clave(re.sub(r"\D", "", f[14]), M.tipo2(f[8]), f[9].strip(), f[11].strip())
                 x = d.setdefault(k, {"original": None, "ajustes": []})
                 if f[0].strip() == "Original":
@@ -293,18 +297,54 @@ def ajustes_consolidado(crudos, ruc_propio=""):
     return {k: v for k, v in d.items() if v["ajustes"]}
 
 
-def marcar_ajustes(regs, ajustes):
+def marcar_ajustes(regs, ajustes, aplicar=True):
     """✏️ Los comprobantes que tuvieron un ajuste posterior: se marca en «📋 Registro SIRE» y en Observaciones va cómo estaba
-    en el original y cómo quedó (los importes del libro son los finales, los del registro vigente). → cuántos se marcaron."""
+    en el original y cómo quedó. Con «aplicar», si el registro descargado todavía trae los importes del ORIGINAL, se
+    reemplazan por los del ÚLTIMO ajuste (el libro, la liquidación y el grupo toman así el dato corregido). Si el registro
+    ya trae el ajuste no se toca. Si no coincide con ninguno de los dos, no se cambia nada y se avisa en Observaciones.
+    En r["aj_igv"] queda cuánto IGV cambió por el ajuste (final − original), para la columna informativa de la liquidación.
+    → cuántos se marcaron."""
     t = lambda p: (f"gravado {p['gravado']:,.2f} · IGV {p['igv']:,.2f} · no gravado {p['nograv']:,.2f}"  # noqa: E731
                    + (f" · otros {p['otros']:,.2f}" if p["otros"] else "") + f" · total {p['total']:,.2f}") if p else "(no estaba)"
+    claves = ("bdg", "idg", "bdgng", "idgng", "bdng", "idng", "ng", "isc", "icb", "otros", "total")
+
+    def con_signo(p, nc):   # la nota de crédito resta (igual que el registro)
+        return {k: (-abs(v) if nc else v) for k, v in p["liq"].items()}
+
+    def igual(liq, p, nc):
+        if not liq or not p:
+            return False
+        q = con_signo(p, nc)
+        return all(abs((liq.get(k) or 0) - q[k]) < 0.015 for k in claves)
+
     n = 0
     for r in regs:
         a = ajustes.get(r["clave"])
         if not a:
             continue
+        nc = r.get("tipo") == "07"
+        fin, ori = a["ajustes"][-1], a["original"]
+        r["aj_igv"] = round((-abs(fin["igv"]) if nc else fin["igv"]) - ((-abs(ori["igv"]) if nc else ori["igv"]) if ori else 0), 2)
+        nota = ""
+        try:
+            liq = r.get("liq")
+            if igual(liq, fin, nc):
+                nota = " (el registro ya trae el ajuste)"
+            elif aplicar and liq is not None and (ori is None or igual(liq, ori, nc)):
+                q = con_signo(fin, nc)
+                r["liq"] = dict(liq, **q)
+                r["base"] = round(q["bdg"] + q["bdgng"] + q["bdng"], 2)
+                r["igv"] = round(q["idg"] + q["idgng"] + q["idng"], 2)
+                r["nograv"] = q["ng"]
+                r["otros"] = round(q["isc"] + q["icb"] + q["otros"], 2)
+                r["total"] = r["total_pen"] = q["total"]
+                nota = " (✅ importes reemplazados por los del ajuste)"
+            else:
+                nota = " (⚠️ el registro no coincide con el original ni con el ajuste: no se cambió, revisar)"
+        except Exception as e:  # noqa: BLE001  — si algo falla se deja el comprobante como vino
+            nota = f" (no se pudo aplicar: {e})"
         r["sire_estado"] = (r.get("sire_estado") or "✅ Aceptado") + " · ✏️ con ajuste posterior"
-        r["obs"].append("✏️ Ajuste posterior en SUNAT. Original: " + t(a["original"]) + " → ajuste: " + " / ".join(t(x) for x in a["ajustes"]))
+        r["obs"].append("✏️ Ajuste posterior en SUNAT. Original: " + t(ori) + " → ajuste: " + " / ".join(t(x) for x in a["ajustes"]) + nota)
         n += 1
     return n
 
