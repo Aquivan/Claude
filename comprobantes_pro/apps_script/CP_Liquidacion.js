@@ -112,6 +112,7 @@ function CP_liqIdx_() { var o = {}; CP_liqCols_().forEach(function (c, i) { o[c.
 
 function CP_liqNombre_(ruc, anio) { return '🧮 Liquidación IGV ' + anio + ' · ' + (CP_empresa_(ruc).nombre || ruc); }
 
+var CP_LIQ_REHECHO_ = {};   // libros cuya hoja se rehízo en esta ejecución (hay que volver a poner las notas)
 function CP_liqLibro_(ruc, anio, crear) {
   var k = 'CP_LIQ_' + ruc + '_' + anio, id = CP_prop_(k), libro = null;
   if (id) { try { if (!DriveApp.getFileById(id).isTrashed()) libro = SpreadsheetApp.openById(id); } catch (e) {} }
@@ -125,7 +126,7 @@ function CP_liqLibro_(ruc, anio, crear) {
     else { libro = SpreadsheetApp.create(CP_liqNombre_(ruc, anio)); DriveApp.getFileById(libro.getId()).moveTo(cAnio); }
     CP_props_().setProperty(k, libro.getId());
   }
-  if (crear) CP_liqPreparar_(libro, ruc, anio);
+  if (crear && CP_liqPreparar_(libro, ruc, anio)) CP_LIQ_REHECHO_[libro.getId()] = true;
   return libro;
 }
 
@@ -372,45 +373,78 @@ function CP_liqImportes_(r, venta, paq) {
 }
 
 /** Lo llama CP_escribirMes_: pone el mes en _Datos, el estado del SIRE en 🗂️ SIRE y guarda los resultados para el consolidado. */
-function CP_liqMes_(paq) {
-  var ruc = paq.ruc, periodo = String(paq.periodo), anio = periodo.slice(0, 4), venta = CP_lib_(paq.libro) === 'venta', lb = venta ? 'V' : 'C';
-  var libro = CP_liqLibro_(ruc, anio, true);
-  var hd = libro.getSheetByName(CP_LIQ_H_.DAT), nc = 6 + CP_LIQ_CAMPOS_.length, nf = hd.getLastRow() - 1;
-  var viejas = nf > 0 ? hd.getRange(2, 1, nf, nc).getValues().filter(function (f) { return !(String(f[1]) === periodo && (f[2] === lb || (!venta && f[2] === 'CN'))) && f[0] !== ''; }) : [];
+function CP_liqMes_(paq) { return CP_liqLote_([paq]); }
+
+/** Fila de _Datos → texto para comparar (las fechas que la hoja guarda como fecha vuelven a «AAAA-MM-DD»). */
+function CP_liqFilaTxt_(f) {
+  return f.map(function (v) {
+    if (v instanceof Date) return Utilities.formatDate(v, CP_.ZONA, 'yyyy-MM-dd');
+    if (typeof v === 'number') return String(Math.round(v * 100) / 100);
+    return String(v == null ? '' : v);
+  }).join('\u0001');
+}
+
+/**
+ * ⚡ Pone en _Datos VARIOS meses de UNA empresa y UN libro (compra o venta) de una sola vez: una lectura, una escritura,
+ * un recálculo, una vez las notas y una vez los resultados (antes era todo eso por cada mes: 12 veces por libro).
+ * Escribe SOLO lo que cambió: busca la primera fila distinta y escribe desde ahí (las filas van ordenadas por período, así
+ * que si cambió un mes solo se tocan ese mes y los siguientes); si nada cambió, no escribe nada. Nunca borra antes de
+ * escribir (eso hacía que la hoja quedara vacía un instante y las cifras «parpadearan»): escribe encima y al final limpia
+ * solo las filas que sobran.
+ */
+function CP_liqLote_(paqs) {
+  paqs = (paqs || []).filter(Boolean);
+  if (!paqs.length) return null;
+  var p0 = paqs[0], ruc = p0.ruc, anio = String(p0.periodo).slice(0, 4), venta = CP_lib_(p0.libro) === 'venta', lb = venta ? 'V' : 'C';
+  var libro = CP_liqLibro_(ruc, anio, true), rehecho = !!CP_LIQ_REHECHO_[libro.getId()];
+  var hd = CP_liqAncho_(libro.getSheetByName(CP_LIQ_H_.DAT)), nc = 6 + CP_LIQ_CAMPOS_.length, nf = Math.max(0, hd.getLastRow() - 1);
+  var antes = nf > 0 ? hd.getRange(2, 1, nf, nc).getValues() : [];
+  var pers = {}; paqs.forEach(function (p) { pers[String(p.periodo)] = 1; });
+  var viejas = antes.filter(function (f) { return !(pers[String(f[1])] && (f[2] === lb || (!venta && f[2] === 'CN'))) && f[0] !== ''; });
   // «sire_estado» es la marca de Kontaflux (✅ / 🟡 No anotado…). «est_sire» es otra cosa (el estado del comprobante que trae el
   // archivo del SIRE, p. ej. «1»): antes se miraba primero y tapaba la marca 🟡, así que las No anotadas sumaban como compras.
   var noAno = function (r) { return /^🟡/.test(String(r.sire_estado || '')); };
-  var nuevas = (paq.comprobantes || []).filter(function (r) { return !noAno(r); }).map(function (r) {
-    var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
-    return [r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, venta, paq));
-  });
-  // 🟡 compras No anotadas: libro «CN» (no suman en nada); Origen = último período en que aún se pueden anotar (emisión + 12 meses)
-  if (!venta && CP_cfg_().noAnotados !== false) {
-    (paq.comprobantes || []).filter(noAno).forEach(function (r) {
-      var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6);
-      nuevas.push([r.clave, +periodo, 'CN', /^\d{6}$/.test(pe) ? +pe + 100 : 999999, r.fecha || '', (r.serie || '') + '-' + (r.numero || '')].concat(CP_liqImportes_(r, false, paq)));
+  var nuevas = [], conNA = !venta && CP_cfg_().noAnotados !== false;
+  paqs.forEach(function (paq) {
+    var periodo = String(paq.periodo);
+    (paq.comprobantes || []).forEach(function (r) {
+      var pe = String(r.fecha || '').replace(/-/g, '').slice(0, 6), cab = (r.serie || '') + '-' + (r.numero || '');
+      if (!noAno(r)) nuevas.push([r.clave, +periodo, lb, pe && pe < periodo ? 'Anterior' : 'Del mes', r.fecha || '', cab].concat(CP_liqImportes_(r, venta, paq)));
+      // 🟡 compras No anotadas: libro «CN» (no suman en nada); Origen = último período en que aún se pueden anotar (emisión + 12 meses)
+      else if (conNA) nuevas.push([r.clave, +periodo, 'CN', /^\d{6}$/.test(pe) ? +pe + 100 : 999999, r.fecha || '', cab].concat(CP_liqImportes_(r, false, paq)));
     });
-  }
+  });
   var todas = viejas.concat(nuevas);
   // 🛡 una «No anotada» que luego se anotó (aceptada en cualquier mes del año) ya no cuenta como no usada
   var acep = {};
   todas.forEach(function (f) { if (f[2] === 'C' && f[0]) acep[String(f[0])] = 1; });
   todas = todas.filter(function (f) { return f[2] !== 'CN' || !acep[String(f[0])]; });
   todas.sort(function (a, b) { return a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0); });
-  if (nf > 0) hd.getRange(2, 1, nf, nc).clearContent();
-  if (todas.length) {
-    if (hd.getMaxRows() < todas.length + 1) hd.insertRowsAfter(hd.getMaxRows(), todas.length + 1 - hd.getMaxRows());
-    hd.getRange(2, 1, todas.length, nc).setValues(todas);
+  // ✍️ solo lo que cambió
+  var i0 = 0, lim = Math.min(antes.length, todas.length);
+  while (i0 < lim && CP_liqFilaTxt_(antes[i0]) === CP_liqFilaTxt_(todas[i0])) i0++;
+  var cambio = i0 < todas.length || antes.length !== todas.length;
+  if (cambio) {
+    if (todas.length > i0) {
+      if (hd.getMaxRows() < todas.length + 1) hd.insertRowsAfter(hd.getMaxRows(), todas.length + 1 - hd.getMaxRows());
+      hd.getRange(2 + i0, 1, todas.length - i0, nc).setValues(todas.slice(i0));
+    }
+    if (antes.length > todas.length) hd.getRange(2 + todas.length, 1, antes.length - todas.length, nc).clearContent();
   }
   // Estado SIRE del mes en la columna «SIRE ventas/compras»: con el detalle del SIRE si vino en la
   // descarga; si el mes es viejo (sin ese detalle), al menos ✅ Aceptado / 🔵 Propuesta según «modo».
-  if (paq.sire) CP_liqSireFila_(libro, periodo, lb, paq.sire);
-  else CP_liqSireFila_(libro, periodo, lb, { estado: paq.modo === 'registro' ? '✅ Aceptado' : paq.modo === 'propuesta' ? '🔵 Propuesta (mes sin presentar)' : '' });
+  paqs.forEach(function (paq) {
+    var periodo = String(paq.periodo);
+    if (paq.sire) CP_liqSireFila_(libro, periodo, lb, paq.sire);
+    else CP_liqSireFila_(libro, periodo, lb, { estado: paq.modo === 'registro' ? '✅ Aceptado' : paq.modo === 'propuesta' ? '🔵 Propuesta (mes sin presentar)' : '' });
+  });
   try { CP_liqRetenciones_(libro, ruc, anio); } catch (eR) { try { CP_log_('⚠️ Liquidación', CP_empresa_(ruc).nombre, 'CRE recibidos: ' + eR.message); } catch (z) {} }   // 🧾 CP_Retencion.js
   SpreadsheetApp.flush();
-  try { CP_liqNotas_(libro, todas); } catch (eN) { console.warn('notas liquidación: ' + eN.message); }
+  // las notas dependen de _Datos: si no cambió nada y la hoja no se rehízo, ya están bien
+  if (cambio || rehecho) { try { CP_liqNotas_(libro, todas); } catch (eN) { console.warn('notas liquidación: ' + eN.message); } }
   CP_liqMarcarEditados_(libro.getSheetByName(CP_LIQ_H_.LIQ));
   CP_liqGuardarResultados_(ruc, anio, libro);
+  delete CP_LIQ_REHECHO_[libro.getId()];
   return libro;
 }
 
@@ -616,12 +650,20 @@ function CP_liqTrabajar() {
       try {
         var cl = null; try { cl = CP_carpetaLibro_(x.ruc, x.anio, x.lib, false); } catch (z) { cl = null; }
         if (cl) {
-          var it = cl.getFolders();
+          var it = cl.getFolders(), paqs = [];
           while (it.hasNext()) {
             var mf = it.next(); if (!/^\d\d · /.test(mf.getName())) continue;
             var dd = mf.getFoldersByName('_datos'), paq = null;
             if (dd.hasNext()) { var ff = dd.next().getFilesByName('_paquete.json'); if (ff.hasNext()) paq = JSON.parse(ff.next().getBlob().getDataAsString('UTF-8')); }
-            if (paq && (paq.comprobantes || []).length) { paq.libro = paq.libro || x.lib; paq.ruc = paq.ruc || x.ruc; CP_liqMes_(paq); hechos++; }
+            if (paq && (paq.comprobantes || []).length && String(paq.periodo).slice(0, 4) === String(x.anio)) { paq.libro = paq.libro || x.lib; paq.ruc = paq.ruc || x.ruc; paqs.push(paq); }
+          }
+          // ⚡ todos los meses de la empresa y el libro de una vez; si eso falla, como antes: mes por mes
+          if (paqs.length) {
+            try { CP_liqLote_(paqs); hechos += paqs.length; }
+            catch (eL) {
+              try { CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, 'de una vez falló (' + eL.message + '); se sigue mes por mes'); } catch (z) {}
+              paqs.forEach(function (pq) { CP_liqLote_([pq]); hechos++; });
+            }
           }
         }
       } catch (e) { try { CP_log_('⚠️ Liquidación', CP_empresa_(x.ruc).nombre, x.anio + ' ' + x.lib + ': ' + e.message); } catch (z) {} }

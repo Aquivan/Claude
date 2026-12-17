@@ -33,6 +33,7 @@ var CP_AYUDA_ = [
     '✅ Aceptado · ✅ Aceptado · no estaba en la propuesta (se agregó) · ✅ Aceptado · con otro importe que la propuesta · 🟡 No anotado (estaba en la propuesta y quedó fuera ' +
     'del aceptado: en compras es crédito fiscal no tomado) · 🔵 Propuesta (el mes aún no se presenta). Los 🟡 se muestran pero no suman en el resumen ni en la liquidación. ' +
     'Los libros que ya existían reciben la columna solos (no se pierde nada); se llena al volver a descargar cada mes.'],
+  ['⚡ Actualización de la liquidación', 'La liquidación se arma de una vez por empresa y libro (no mes por mes) y solo escribe lo que cambió: si nada cambió no toca la hoja. Ya no se borra antes de escribir, así las cifras no desaparecen ni «parpadean» mientras se actualiza.'],
   ['✏️ Editar la liquidación', 'Puede escribir encima de cualquier cifra: la celda se pinta de 🟣 FUCSIA (fondo), la fila dice «✏️ editado» y la nota guarda la fórmula original. ' +
     'También se pintan de fucsia las Percepciones y Retenciones escritas a mano (las retenciones que llegan solas de los CRE recibidos siguen amarillas). ' +
     'Se apaga en ⚙️ Opciones («🟣 pintar de fucsia lo escrito a mano»): vuelve el naranja de antes. ' +
