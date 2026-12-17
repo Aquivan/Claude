@@ -23,6 +23,9 @@
   <label><input type="checkbox" id="xml" checked> 🧾 XML</label><label><input type="checkbox" id="json" checked> 🗂 Datos (JSON)</label>
   <label><input type="checkbox" id="pdf" checked> 📄 PDF</label><label><input type="checkbox" id="val" checked> ✔ Validar en SUNAT + SSCO</label>
   <label><input type="checkbox" id="reh"> ♻️ Rehacer PDF ya hechos</label></div></fieldset>
+<fieldset><legend>✏️ Ajustes posteriores del SIRE (compras de meses ya presentados)</legend><div class="chips">
+  <label><input type="checkbox" id="aj" checked> ✏️ Bajar ajustes posteriores, de periodos anteriores y consolidado, y usar los montos del ajuste</label>
+  <label><input type="checkbox" id="saj"> 🔎 Solo buscar ajustes: baja únicamente los meses de compras que los tengan (rápido)</label></div></fieldset>
 <fieldset class="motor"><legend>Motor</legend>
   <label><input type="radio" name="m" value="github" checked> 🚀 GitHub — el más rápido (≈1 min por mes y empresa)</label>
   <label><input type="radio" name="m" value="hoja"> ⚙️ Apps Script — sin GitHub (por tramos de 4,5 min; necesita las claves en la hoja)</label></fieldset>
@@ -37,15 +40,16 @@ google.script.run.withSuccessHandler(function(d){
   $('d').value=d.desde;$('h').value=d.hasta;
   document.querySelector('input[name=m][value='+(d.motor||'github')+']').checked=true;
   $('lc').checked=d.libros.indexOf('compra')>=0;$('lv').checked=d.libros.indexOf('venta')>=0;
-  $('xml').checked=d.xml;$('json').checked=d.json;$('pdf').checked=d.pdf;$('val').checked=d.validar;
+  $('xml').checked=d.xml;$('json').checked=d.json;$('pdf').checked=d.pdf;$('val').checked=d.validar;$('aj').checked=d.ajustes!==false;
 }).CP_dlgDatos();
 function pedir(){
   var rucs=[].slice.call(document.querySelectorAll('#emp input:checked')).map(function(x){return x.value});
   if(!rucs.length)return alert('Elija al menos una empresa.');
   var libros=[];if($('lc').checked)libros.push('compra');if($('lv').checked)libros.push('venta');
+  if($('saj').checked){libros=['compra'];$('aj').checked=true;}
   if(!libros.length)return alert('Elija Compras, Ventas o ambos.');
   var o={rucs:rucs,desde:$('d').value,hasta:$('h').value,motor:document.querySelector('input[name=m]:checked').value,
-    opciones:{xml:$('xml').checked,json:$('json').checked,pdf:$('pdf').checked,validar:$('val').checked,rehacer_pdf:$('reh').checked,libros:libros}};
+    opciones:{xml:$('xml').checked,json:$('json').checked,pdf:$('pdf').checked,validar:$('val').checked,rehacer_pdf:$('reh').checked,libros:libros,solo_ajustes:$('saj').checked},ajustes:$('aj').checked};
   $('go').disabled=true;$('out').textContent='⏳ Enviando el pedido…';
   google.script.run.withSuccessHandler(function(t){$('out').textContent=t;$('go').disabled=false})
     .withFailureHandler(function(e){$('out').textContent='❌ '+e.message;$('go').disabled=false}).CP_dlgPedir(o);

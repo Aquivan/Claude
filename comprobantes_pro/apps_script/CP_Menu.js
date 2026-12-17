@@ -6,19 +6,22 @@
 /* ============================================================ descargar */
 
 function CP_menuDescargar() {
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutputFromFile('CP_Descargar').setWidth(560).setHeight(600), '⬇️ Descargar');
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutputFromFile('CP_Descargar').setWidth(580).setHeight(680), '⬇️ Descargar');
 }
 
 function CP_dlgDatos() {
-  var c = CP_cfg_(), per = CP_mesAtras_(1);
-  return { empresas: CP_empresas_(false).map(function (e) { return { ruc: e.ruc, nombre: e.nombre, activa: e.activa, cred: !!CP_cred_(e.ruc) }; }),
+  var c = CP_cfg_(), per = Utilities.formatDate(new Date(), CP_.ZONA, 'yyyyMM');   // por defecto: el período actual
+  return { ajustes: c.sireAjustes !== false, empresas: CP_empresas_(false).map(function (e) { return { ruc: e.ruc, nombre: e.nombre, activa: e.activa, cred: !!CP_cred_(e.ruc) }; }),
     desde: per.slice(0, 4) + '-' + per.slice(4), hasta: per.slice(0, 4) + '-' + per.slice(4), motor: c.motor, libros: c.libros, xml: c.xml, json: c.json, pdf: c.pdf, validar: c.validar };
 }
 
 function CP_dlgPedir(o) {
   var per = CP_periodos_(String(o.desde).replace('-', ''), String(o.hasta || o.desde).replace('-', ''));
   var op = o.opciones || {};
-  CP_guardarCfg_({ motor: o.motor, xml: !!op.xml, json: !!op.json, pdf: !!op.pdf, validar: !!op.validar, libros: op.libros || ['compra'] });
+  var gc = { motor: o.motor, xml: !!op.xml, json: !!op.json, pdf: !!op.pdf, validar: !!op.validar };
+  if (!op.solo_ajustes) gc.libros = op.libros || ['compra'];   // «solo buscar ajustes» no cambia los libros guardados
+  if (o.ajustes != null) gc.sireAjustes = !!o.ajustes;          // ✏️ la misma opción de ⚙️ Opciones
+  CP_guardarCfg_(gc);
   return CP_lanzar_({ rucs: o.rucs, periodos: per, opciones: op, motor: o.motor });
 }
 
