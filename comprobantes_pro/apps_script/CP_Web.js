@@ -512,7 +512,8 @@ function CP_tareaSireComparar_(d) {
 function CP_tareaPaqueteVer_(d) {
   var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
   if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
-  var cl = CP_carpetaLibro_(e.ruc, per.slice(0, 4), 'compra', false), paq = null;
+  var lib = String(d.correr || '') === 'venta' ? 'venta' : 'compra';   // «correr = venta» para revisar ventas
+  var cl = CP_carpetaLibro_(e.ruc, per.slice(0, 4), lib, false), paq = null;
   if (cl) {
     var it = cl.getFolders();
     while (it.hasNext()) {
@@ -530,7 +531,7 @@ function CP_tareaPaqueteVer_(d) {
     while (it2.hasNext()) { var m2 = it2.next(); if (m2.getName().indexOf(per.slice(4) + ' · ') === 0) { var d2 = m2.getFoldersByName('_datos'); if (d2.hasNext()) dat = d2.next(); } }
     (paq.comprobantes || []).forEach(function (r) {
       if (String(r.moneda || 'PEN') === 'PEN' || moneda.comparadas >= 25 || !dat) return;
-      var fj = dat.getFilesByName(r.ruc + '-' + r.tipo + '-' + r.serie + '-' + r.numero + '.json');
+      var fj = dat.getFilesByName((lib === 'venta' ? (r.emisor || e.ruc) : r.ruc) + '-' + r.tipo + '-' + r.serie + '-' + r.numero + '.json');
       if (!fj.hasNext()) { moneda.sin_json++; return; }
       var j = JSON.parse(fj.next().getBlob().getDataAsString('UTF-8')), jt = Number(String(j.montoTotalGeneral || '').replace(/,/g, ''));
       var st = Math.abs(Number(r.total) || 0), tc = Number(r.tc) || 0;
@@ -549,7 +550,7 @@ function CP_tareaPaqueteVer_(d) {
     if (vistos[r.clave]) c.repetidas++; vistos[r.clave] = 1;
     var mon = String(r.moneda || 'PEN'), tc = Number(r.tc) || 0, q = r.liq || {};
     c.monedas[mon] = (c.monedas[mon] || 0) + 1;
-    var igvLiq = (Number(q.idg) || 0);
+    var igvLiq = (Number(lib === 'venta' ? q.igv : q.idg) || 0);
     var igvCrudo = mon !== 'PEN' && tc ? igvLiq / tc : igvLiq;   // como venía en el TXT (antes de multiplicar por el tipo de cambio)
     if (mon !== 'PEN' && !tc) c.tc_vacio++;
     var delMes = String(r.fecha || '').replace(/-/g, '').slice(0, 6) >= per;
