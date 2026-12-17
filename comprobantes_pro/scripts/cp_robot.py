@@ -108,6 +108,14 @@ def listar_carpetas(padre):
     return [f["name"] for f in r.get("files", [])]
 
 
+def listar_carpetas_ids(padre):
+    """Subcarpetas directas → {nombre: id} (solo lee)."""
+    q = f"'{padre}' in parents and mimeType = '{FOLDER}' and trashed = false"
+    r = drive("GET", "https://www.googleapis.com/drive/v3/files", params={"q": q, "fields": "files(id,name)", "pageSize": "1000",
+                                                                          "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}).json()
+    return {f["name"]: f["id"] for f in r.get("files", [])}
+
+
 def listar(padre):
     out, tok = {}, None
     while True:
@@ -421,6 +429,35 @@ def agregar_no_anotados(regs, fotos, periodo):
 
 
 # ============================================================================================ un mes
+def respaldo_registro(ini, periodo, libro):
+    """🛟 Mes YA PRESENTADO que SUNAT entrega vacío (pasa cuando está cargada): las filas del «Registro aceptado» ya guardado en
+    «_sire». Solo busca, no crea carpetas. → (filas, crudo) o (None, None)."""
+    try:
+        anio, mes = periodo[:4], int(periodo[4:])
+        nom = "ventas" if libro == "venta" else "compras"
+        c = listar_carpetas_ids(ini["c_empresa"]).get(anio)
+        if not c:
+            return None, None
+        sub = listar_carpetas_ids(c)
+        for cand in (["Ventas"] if libro == "venta" else ["Compras", None]):
+            base = sub.get(cand) if cand else c
+            if not base:
+                continue
+            cm = listar_carpetas_ids(base).get(f"{mes:02d} · {MESES[mes]}")
+            cs = cm and listar_carpetas_ids(cm).get("_sire")
+            if not cs:
+                continue
+            for n, (fid, _md5) in listar_md5(cs).items():
+                if re.fullmatch(rf"Registro aceptado {nom} {periodo}\.(zip|txt)", n):
+                    crudo = bajar(fid)
+                    filas = S.filas_de([crudo], S.CAB_VENTAS if libro == "venta" else None)
+                    if filas:
+                        return filas, crudo
+    except Exception as e:  # noqa: BLE001
+        log(f"  ⚠️ respaldo del registro: {type(e).__name__}")
+    return None, None
+
+
 def un_mes(sun, ini, periodo, ssco, libro="compra"):
     """libro: compra | venta. En ventas el emisor es la propia empresa: XML, datos y validez se piden con su RUC."""
     t0 = time.time()
@@ -443,6 +480,14 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
             log(f"  ⚠️ ajustes del SIRE: {type(e).__name__} → se sigue sin ellos")
     if versiones is None:
         filas, modo = sun.sire(periodo, libro)
+    if versiones is not None and versiones.get("presentado") and not filas:
+        # 🛟 SUNAT dio vacío un mes YA PRESENTADO: antes de dejarlo «sin movimiento», se usa el registro aceptado ya guardado
+        fr, cr = respaldo_registro(ini, periodo, libro)
+        if fr:
+            log(f"  🛟 SIRE {libro}s {periodo}: SUNAT lo entregó vacío; se usa el registro aceptado ya guardado ({len(fr)} filas)")
+            filas, modo = fr, "registro"
+            versiones["registro"] = {"crudo": [cr], "filas": fr}
+            versiones["filas"], versiones["modo"] = fr, "registro"
     regs = [M.de_sire(f, periodo, libro, E["RUC"]) for f in filas]
     fotos = None
     if not venta and op.get("sire_versiones", True) and op.get("no_anotados", True):   # 🟡 se puede apagar en ⚙️ Configuración
