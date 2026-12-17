@@ -408,11 +408,23 @@ function CP_tareaAuto_(t, d) {
 
 /** Filas de un archivo del SIRE guardado en Drive (ZIP o TXT) → {cab: bool, ncol, filas: [{k, igv, fe}]}. */
 function CP_sireLeerArchivo_(file) {
-  var blob = file.getBlob(), txts = [];
+  var blob = file.getBlob(), txts = [], partes = [];
   var b = blob.getBytes();
-  if (b.length > 1 && b[0] === 0x50 && b[1] === 0x4B) { blob.setContentType('application/zip'); Utilities.unzip(blob).forEach(function (x) { txts.push(x.getDataAsString('UTF-8')); }); }
-  else txts.push(blob.getDataAsString('UTF-8'));
-  var out = { cab: true, ncol: 0, filas: [] };
+  var leer = function (bl, nombre, nivel) {
+    var by = bl.getBytes();
+    if (by.length > 1 && by[0] === 0x50 && by[1] === 0x4B && nivel < 3) {   // ZIP (también un ZIP dentro de otro)
+      var hijos = [];
+      try { hijos = Utilities.unzip(Utilities.newBlob(by, 'application/zip', 'x.zip')); } catch (e) { partes.push({ n: nombre, error: String(e.message).slice(0, 80) }); return; }
+      partes.push({ n: nombre, zip: hijos.length });
+      hijos.forEach(function (x) { leer(x, String(x.getName() || '').replace(/\d{6,}/g, '#'), nivel + 1); });
+    } else {
+      var t = Utilities.newBlob(by).getDataAsString('UTF-8');
+      partes.push({ n: nombre, bytes: by.length, lineas: t.split('\n').length });
+      txts.push(t);
+    }
+  };
+  leer(blob, 'archivo', 0);
+  var out = { cab: true, ncol: 0, filas: [], partes: partes };
   txts.forEach(function (t) {
     var lin = t.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
     if (!lin.length) return;
@@ -477,7 +489,7 @@ function CP_tareaSireComparar_(d) {
         Object.keys(mb).forEach(function (k) { if (!(k in me)) fal++; });
         if (tipo === 'P') o.filas.forEach(function (r) { if (!(r.k in mR) && !acepAnio[r.k]) feMas[r.fe || '?'] = (feMas[r.fe || '?'] || 0) + 1; });
         var etiqueta = nom.replace(/ compras \d{6}/, '').replace(/\.(zip|txt)$/, '');
-        var fila = { archivo: etiqueta, facturas: o.filas.length, encabezado: o.cab, columnas: o.ncol,
+        var fila = { archivo: etiqueta, facturas: o.filas.length, encabezado: o.cab, columnas: o.ncol, partes: o.filas.length ? undefined : o.partes,
           igual_al_vigente: !sol && !fal && !dif, solo_en_este: sol, faltan_vs_vigente: fal, otro_igv: dif };
         if (tipo === 'P') { fila.no_estan_en_aceptado_del_mes = noAcep; fila.no_anotadas_en_todo_el_anio = noAcepAnio; fila.no_anotadas_por_mes_emision = feMas; }
         filas.push(fila);
