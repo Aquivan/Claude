@@ -126,7 +126,8 @@ var CP_TAREAS_ = [
   ['fotos_sire', '🟡 Traer UNA VEZ a Kontaflux las fotos de la propuesta de compras que guardó la descarga SIRE antigua (para las «No anotadas»)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
-  ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio']
+  ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
+  ['sire_limpiar', '🧹 Copias «(hasta …)» de «_sire» que sobran (todas sus facturas están en el archivo vigente). Solo cuenta; con «correr = borrar» las manda a la papelera', '¿Qué mes o año? (ej.: 202612 o 2026; empresa con «idx», vacío = todas)', 'anio']
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
@@ -149,6 +150,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
   if (t === 'sire_comparar') return CP_tareaSireComparar_(d);
+  if (t === 'sire_limpiar') return CP_tareaSireLimpiar_(d);
   if (t === 'paquete_ver') return CP_tareaPaqueteVer_(d);
   if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
@@ -325,6 +327,7 @@ function CP_opcRobot_(op) {
   Object.keys(op || {}).forEach(function (k) { o[k] = op[k]; });
   o.sire_versiones = c.sireVersiones !== false;
   o.no_anotados = c.noAnotados !== false;
+  o.sire_limpiar = c.sireLimpiar !== false;
   return o;
 }
 
@@ -506,6 +509,58 @@ function CP_tareaSireComparar_(d) {
   return { ok: true, res: res };
 }
 
+
+/** 🧹 Tarea «sire_limpiar»: en «_sire» (compras y ventas) busca las copias «(hasta …)» que SOBRAN: todas sus facturas están,
+ *  con el mismo IGV, en el archivo vigente del mismo tipo (Propuesta con Propuesta, Registro con Registro). Sin «correr = borrar»
+ *  solo cuenta. Con «correr = borrar» las manda a la papelera de Drive (se recuperan 30 días). Las copias con alguna factura
+ *  que ya no está, las que no se pueden leer y la «foto descarga antigua» NO se tocan. A GitHub solo van cantidades. */
+function CP_tareaSireLimpiar_(d) {
+  var x = String(d.anio || '').replace(/\D/g, ''), idx = parseInt(d.idx, 10) || 0, emps = CP_empresas_(false), borrar = String(d.correr || '') === 'borrar';
+  if (!/^\d{4}(\d{2})?$/.test(x)) return { ok: false, error: 'mes o año inválido (ej.: 202612 o 2026)' };
+  var anio = x.slice(0, 4), soloMes = x.length === 6 ? x.slice(4) : '';
+  var lista = idx ? [idx] : emps.map(function (_, i) { return i + 1; }), res = [], t0 = Date.now(), incompleto = false;
+  lista.forEach(function (n) {
+    var e = emps[n - 1]; if (!e) return;
+    ['compra', 'venta'].forEach(function (lib) {
+      if (Date.now() - t0 > 300000) { incompleto = true; return; }
+      var cl = null; try { cl = CP_carpetaLibro_(e.ruc, anio, lib, false); } catch (z) {}
+      if (!cl) return;
+      var it = cl.getFolders(), cuenta = { empresa: n, libro: lib, copias: 0, sobran: 0, se_quedan: 0, enviadas_a_papelera: 0, por_mes: {} }, log = [];
+      while (it.hasNext()) {
+        var mf = it.next(), mm = mf.getName().match(/^(\d\d) · /); if (!mm || (soloMes && mm[1] !== soloMes)) continue;
+        var sd = mf.getFoldersByName('_sire'); if (!sd.hasNext()) continue;
+        var fi = sd.next().getFiles(), vig = {}, copias = [];
+        while (fi.hasNext()) {
+          var f = fi.next(), nom = f.getName(), m = nom.match(/^(Propuesta|Registro aceptado) (compras|ventas) \d{6}( \(\d+\))?( \(hasta [^)]*\))?\.(zip|txt)$/);
+          if (!m) continue;
+          var tipo = m[1] + (m[3] || '');
+          if (m[4]) copias.push({ f: f, tipo: tipo }); else vig[tipo] = f;
+        }
+        if (!copias.length) continue;
+        var mapas = {}, mapa = function (f) { var h = {}; CP_sireLeerArchivo_(f).filas.forEach(function (r) { h[r.k] = (h[r.k] || 0) + r.igv; }); return h; };
+        var pm = { copias: copias.length, sobran: 0 };
+        copias.forEach(function (c) {
+          cuenta.copias++;
+          var v = vig[c.tipo], sobra = false;
+          try {
+            if (v) {
+              if (!(c.tipo in mapas)) mapas[c.tipo] = mapa(v);
+              var mv = mapas[c.tipo], mc = mapa(c.f), ks = Object.keys(mc);
+              sobra = ks.length > 0 && ks.every(function (k) { return (k in mv) && Math.abs(mv[k] - mc[k]) <= 0.01; });
+            }
+          } catch (z) { sobra = false; }
+          if (!sobra) { cuenta.se_quedan++; log.push(mm[1] + ' · se queda: ' + c.f.getName()); return; }
+          cuenta.sobran++; pm.sobran++;
+          if (borrar) { try { c.f.setTrashed(true); cuenta.enviadas_a_papelera++; log.push(mm[1] + ' · a la papelera: ' + c.f.getName()); } catch (z) { log.push(mm[1] + ' · no se pudo: ' + c.f.getName()); } }
+          else log.push(mm[1] + ' · sobra: ' + c.f.getName());
+        });
+        cuenta.por_mes[anio + mm[1]] = pm;
+      }
+      if (cuenta.copias) { res.push(cuenta); try { CP_log_('🧹 Limpiar _sire' + (borrar ? '' : ' (solo cuenta)'), e.nombre + (lib === 'venta' ? ' (ventas)' : ''), log.join('\n').slice(0, 45000)); } catch (z) {} }
+    });
+  });
+  return { ok: true, borrar: borrar, incompleto: incompleto, res: res };
+}
 
 /** 🔎 Tarea «paquete_ver» (solo lee): el _paquete.json de compras de un mes de UNA empresa. Cuenta monedas y compara el IGV
  *  que usa la liquidación (convertido a soles) con el IGV tal como viene en el TXT del SIRE (sin convertir). A GitHub (público)

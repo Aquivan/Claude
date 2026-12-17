@@ -150,11 +150,8 @@ def listar_md5(padre):
     return {f["name"]: (f["id"], f.get("md5Checksum") or "") for f in r.get("files", [])}
 
 
-def huella_sire(c, _id=None):
-    """Huella de lo que hay DENTRO de un archivo del SIRE (las filas del TXT, sin importar el orden ni la fecha del ZIP).
-    SUNAT arma un ZIP nuevo en cada descarga aunque las facturas sean las mismas; así no se guardan copias «(hasta …)» iguales.
-    Si no se puede leer, se usa el archivo tal cual (como antes)."""
-    import hashlib  # noqa: PLC0415
+def lineas_sire(c):
+    """Las filas de un archivo del SIRE (zip o txt) como conjunto de líneas, sin importar el orden. None si no se puede leer."""
     import io  # noqa: PLC0415
     import zipfile  # noqa: PLC0415
     try:
@@ -162,15 +159,18 @@ def huella_sire(c, _id=None):
         if c[:2] == b"PK":
             with zipfile.ZipFile(io.BytesIO(c)) as z:
                 textos = [z.read(n) for n in z.namelist() if not n.endswith("/")]
-        lineas = sorted(ln.strip() for t in textos for ln in t.decode("utf-8", "replace").splitlines() if ln.strip())
-        return "f:" + hashlib.md5("\n".join(lineas).encode()).hexdigest()
+        return {ln.strip() for t in textos for ln in t.decode("utf-8", "replace").splitlines() if ln.strip()}
     except Exception:  # noqa: BLE001
-        return "b:" + hashlib.md5(c).hexdigest() + (_id or "")
+        return None
 
 
-def guardar_sire(c_mes, nom, periodo, versiones, ruc):
+def guardar_sire(c_mes, nom, periodo, versiones, ruc, limpiar=True):
     """Guarda en «_sire» del mes los archivos tal como los entrega SUNAT (propuesta y registro aceptado) y compara las dos
-    versiones. Si un archivo ya estaba y cambió, el anterior NO se borra: se renombra «… (hasta AAAA-MM-DD HHMM)».
+    versiones. Si un archivo ya estaba y cambió:
+      · si por dentro trae las mismas facturas (SUNAT arma un ZIP nuevo cada vez) → no se guarda nada nuevo;
+      · si TODO lo del anterior sigue en el nuevo (solo se agregaron facturas) → el anterior va a la papelera de Drive (no se
+        pierde nada; se recupera 30 días). Opción ⚙️ «🧹 Sin copias de más» (limpiar);
+      · si el anterior tenía algo que ya no está o con otro importe → se conserva renombrado «… (hasta AAAA-MM-DD HHMM)».
     → resumen para la hoja (estado, cantidades, archivos y diferencias)."""
     import hashlib  # noqa: PLC0415
     libro = "venta" if nom == "ventas" else "compra"
@@ -193,10 +193,19 @@ def guardar_sire(c_mes, nom, periodo, versiones, ruc):
             if previo and previo[1] == hashlib.md5(c).hexdigest():
                 archivos.append(previo[0])
                 continue
-            if previo and huella_sire(c) == huella_sire(bajar(previo[0]), previo[0]):
-                archivos.append(previo[0])   # el ZIP es otro pero las facturas de adentro son las mismas: no se guarda copia
-                continue
-            if previo:   # cambió: se conserva la versión anterior con la fecha
+            if previo:
+                nuevo, viejo = lineas_sire(c), lineas_sire(bajar(previo[0]))
+                if nuevo is not None and nuevo == viejo:
+                    archivos.append(previo[0])   # el ZIP es otro pero las facturas de adentro son las mismas: no se guarda copia
+                    continue
+                if limpiar and nuevo is not None and viejo is not None and viejo <= nuevo:
+                    try:   # el nuevo ya contiene todo lo del anterior: el anterior sobra → papelera (recuperable)
+                        drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
+                              datos=json.dumps({"trashed": True}), cab={"Content-Type": "application/json"})
+                        previo = None
+                    except Exception as e:  # noqa: BLE001
+                        log(f"  ⚠️ _sire: no se pudo mandar a la papelera la versión anterior ({type(e).__name__}); se guarda como antes")
+            if previo:   # cambió y el anterior tenía algo distinto: se conserva la versión anterior con la fecha
                 drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
                       datos=json.dumps({"name": nombre.rsplit(".", 1)[0] + f" (hasta {sello}).{ext}"}),
                       cab={"Content-Type": "application/json"})
@@ -389,7 +398,7 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
     info_sire = None
     if versiones:
         try:
-            info_sire = guardar_sire(c_mes, nom, periodo, versiones, E["RUC"])
+            info_sire = guardar_sire(c_mes, nom, periodo, versiones, E["RUC"], op.get("sire_limpiar", True))
             log(f"  🗂️ SIRE {nom} {periodo}: {info_sire['estado']}"
                 + (f" · {info_sire['versiones_nuevas']} versión(es) anterior(es) guardada(s)" if info_sire["versiones_nuevas"] else ""))
         except Exception as e:  # noqa: BLE001
