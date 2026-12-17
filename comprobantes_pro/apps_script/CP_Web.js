@@ -127,6 +127,7 @@ var CP_TAREAS_ = [
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
+  ['sire_consolidado', '🧾 Ajustes posteriores de un mes (compras): ¿el registro que usa la liquidación ya trae el ajuste? y cuánto cambia el IGV (solo mira)', '¿Qué mes? (ej.: 202604)', 'anio'],
   ['sire_ajustes', '🔎 Revisar en los archivos del SIRE de un mes (compras) qué se agregó o cambió entre la propuesta y el aceptado, y el «Est. Comp.» (solo mira)', '¿Qué mes? (ej.: 202604)', 'anio'],
   ['liq_desglose', '🔬 Desglosar las compras de un mes de la liquidación: gravado, no gravado, ISC, otros tributos (solo mira; montos al 🩺 Registro)', '¿Qué mes? (ej.: 202603)', 'anio'],
   ['liq_cuadrar', '⚖️ Cuadrar un mes de compras: libro (y Compras · Grupo) contra la liquidación, factura por factura (solo mira)', '¿Qué mes? (ej.: 202611; empresa con «idx»)', 'anio'],
@@ -150,6 +151,7 @@ function CP_tareaCorrer_(d) {
     puerta: (typeof CP_TAREA_SHA_ !== 'undefined' && CP_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)', cuenta: CP_huellaCuenta_(),
     raiz: (function () { try { var r = CP_raiz_(); return { duenio: CP_huellaTexto_(r.getOwner() ? r.getOwner().getEmail() : ''), compartida: r.getSharingAccess() + '' }; } catch (e) { return String(e.message).slice(0, 80); } })() };
   if (t === 'guias_prueba') { var hg = new Date(); CP_grePedir_({ empresa: 'todas', desde: CP_greFecha_(new Date(hg.getTime() - 14 * 864e5)), hasta: CP_greFecha_(hg), modo: 'dias' }); return { ok: true, pedido: 'guías últimos 15 días (todas)' }; }
+  if (t === 'sire_consolidado') return CP_tareaSireConsolidado_(d);
   if (t === 'sire_ajustes') return CP_tareaSireAjustes_(d);
   if (t === 'liq_desglose') return CP_tareaLiqDesglose_(d);
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
@@ -582,6 +584,64 @@ function CP_tareaSireAjustes_(d) {
   try { CP_log_('🔎 SIRE ajustes ' + per, e.nombre, 'NG del aceptado ' + r2(base) + '\n' + log.join('\n').slice(0, 45000)); } catch (z) {}
   return { ok: true, periodo: per, facturas_aceptado: Object.keys(R.filas).length, facturas_propuesta: P ? Object.keys(P.filas).length : null, quitadas_de_la_propuesta: quitadas,
     est_comp: est, columna_periodo: perCol, columnas_relacionadas: colsClave, agregadas: agregadas, cambiadas_vs_propuesta: cambiadas, solo_total: soloTotal };
+}
+
+/** 🧾 Tarea «sire_consolidado» (solo lee): con el «Consolidado» de «_sire» (cada factura «Original» y cada «Ajuste») mira si el
+ *  «Registro aceptado» que usa la liquidación coincide con el ORIGINAL o con el AJUSTE, y cuánto cambia el IGV y el no gravado por
+ *  los ajustes. A GitHub: cantidades y fracciones del no gravado del registro; los comprobantes y montos van a 🩺 Registro. */
+function CP_tareaSireConsolidado_(d) {
+  var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
+  if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
+  var cl = CP_carpetaLibro_(e.ruc, per.slice(0, 4), 'compra', false); if (!cl) return { ok: false, error: 'sin carpeta' };
+  var it = cl.getFolders(), sd = null;
+  while (it.hasNext()) { var mf = it.next(); if (mf.getName().indexOf(per.slice(4) + ' · ') === 0) { var q = mf.getFoldersByName('_sire'); if (q.hasNext()) sd = q.next(); } }
+  if (!sd) return { ok: false, error: 'sin _sire del mes' };
+  var arch = function (pref) { var fi = sd.getFiles(); while (fi.hasNext()) { var x = fi.next(); if (new RegExp('^' + pref + ' compras ' + per + '\\.(zip|txt)$').test(x.getName())) return x; } return null; };
+  var fC = arch('Consolidado'), fR = arch('Registro aceptado');
+  if (!fC || !fR) return { ok: false, error: 'falta ' + (!fC ? 'Consolidado' : 'Registro aceptado') };
+  var num = function (v) { return Number(String(v || '').replace(/,/g, '')) || 0; }, r2 = function (x) { return Math.round(x * 100) / 100; };
+  var key = function (ruc, tp, se, nu) { tp = String(tp).replace(/\D/g, ''); tp = tp ? ('0' + tp.replace(/^0+/, '')).slice(-2) : '00'; nu = String(nu).trim(); if (/^\d+$/.test(nu)) nu = String(+nu); return String(ruc).replace(/\D/g, '') + '-' + tp + '-' + String(se).trim() + '-' + nu; };
+  // consolidado (sin encabezado): 1 Original/Ajuste · 9 tipo · 10 serie · 12 número · 15 RUC · 17-22 bases/IGV · 23 NG · 24-26 otros · 27 total
+  var C = {};
+  CP_sireLeerArchivo_(fC).txts.forEach(function (t) {
+    t.replace(/\r/g, '').split('\n').forEach(function (l) {
+      var f = l.split('|'); if (f.length < 27 || !/^(Original|Ajuste)$/.test(String(f[0]).trim())) return;
+      var g = function (j) { return num(f[j - 1]); };
+      var p = { gr: g(17) + g(19) + g(21), igv: g(18) + g(20) + g(22), ng: g(23), tot: g(27) };
+      var k = key(f[14], f[8], f[9], f[11]), x = C[k] = C[k] || { o: null, a: [] };
+      if (String(f[0]).trim() === 'Original') x.o = p; else x.a.push(p);
+    });
+  });
+  // registro aceptado (con encabezado)
+  var R = {};
+  CP_sireLeerArchivo_(fR).txts.forEach(function (t) {
+    var lin = t.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); }); if (!lin.length) return;
+    var cab = lin[0].replace(/\uFEFF/g, '').split('|').map(function (h) { return h.trim(); });
+    var ix = function (rx) { for (var j = 0; j < cab.length; j++) if (rx.test(cab[j])) return j; return -1; };
+    var I = { t: ix(/^tipo cp/i), s: ix(/^serie del cdp|^serie/i), n: ix(/^nro cp o doc|^nro cp/i), r: ix(/^nro doc identidad/i), b1: ix(/^bi gravado dg$/i), i1: ix(/^igv \/ ipm dg$/i),
+      b2: ix(/^bi gravado dgng/i), i2: ix(/^igv \/ ipm dgng/i), b3: ix(/^bi gravado dng/i), i3: ix(/^igv \/ ipm dng/i), ng: ix(/^valor adq/i), tot: ix(/^total cp/i) };
+    lin.slice(1).forEach(function (l) {
+      var c = l.split('|'), g = function (k) { return I[k] < 0 ? 0 : num(c[I[k]]); };
+      R[key(c[I.r], c[I.t], c[I.s], c[I.n])] = { gr: g('b1') + g('i1') + g('b2') + g('i2') + g('b3') + g('i3'), igv: g('i1') + g('i2') + g('i3'), ng: g('ng'), tot: g('tot') };
+    });
+  });
+  var baseNg = 0; Object.keys(R).forEach(function (k) { baseNg += R[k].ng; }); baseNg = baseNg || 1;
+  var igual = function (a, b) { return a && b && Math.abs(a.gr - b.gr) < 0.02 && Math.abs(a.igv - b.igv) < 0.02 && Math.abs(a.ng - b.ng) < 0.02; };
+  var res = { con_ajuste: 0, registro_igual_al_AJUSTE: 0, registro_igual_al_ORIGINAL: 0, ninguno: 0, no_esta_en_registro: 0 }, dIgv = 0, dNg = 0, dGr = 0, log = [];
+  Object.keys(C).forEach(function (k) {
+    var x = C[k]; if (!x.a.length) return;
+    res.con_ajuste++;
+    var ult = x.a[x.a.length - 1], r = R[k];
+    var cual = !r ? 'no_esta_en_registro' : igual(r, ult) ? 'registro_igual_al_AJUSTE' : igual(r, x.o) ? 'registro_igual_al_ORIGINAL' : 'ninguno';
+    res[cual]++;
+    if (x.o) { dIgv += ult.igv - x.o.igv; dNg += ult.ng - x.o.ng; dGr += ult.gr - x.o.gr; }
+    var tx = function (p) { return p ? 'gravado+IGV ' + r2(p.gr) + ' (IGV ' + r2(p.igv) + ') · NG ' + r2(p.ng) + ' · total ' + r2(p.tot) : '(no estaba)'; };
+    log.push(k.split('-').slice(1).join('-') + ' · ' + cual + ' · original: ' + tx(x.o) + ' → ajuste: ' + tx(ult) + ' · registro: ' + tx(r));
+  });
+  try { CP_log_('🧾 SIRE consolidado ' + per, e.nombre, 'Efecto de los ajustes: IGV ' + r2(dIgv) + ' · gravado+IGV ' + r2(dGr) + ' · no gravado ' + r2(dNg) + '\n' + log.join('\n').slice(0, 45000)); } catch (z) {}
+  res.efecto_igv_fraccion_ng = Math.round(dIgv / baseNg * 1e6) / 1e6; res.efecto_ng_fraccion_ng = Math.round(dNg / baseNg * 1e6) / 1e6; res.efecto_gravado_fraccion_ng = Math.round(dGr / baseNg * 1e6) / 1e6;
+  res.ok = true; res.periodo = per;
+  return res;
 }
 
 /** ⚖️ Tarea «liq_cuadrar» (solo lee): compara el IGV de compras de un mes en el libro (🧾 Comprobantes, lo que suma Compras ·
