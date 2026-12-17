@@ -119,7 +119,8 @@ def de_sire(f, periodo, libro="compra", ruc_propio=""):
         "det_marca": (not venta) and _c(f, r"^detrac").upper() == "D", "est_sire": _c(f, r"^est\. comp"), "car": _c(f, r"^car sunat"),
         "mod": None, "productos": [], "obs": [],
     }
-    r["total_pen"] = round(r["total"] * (tc or 1), 2) if moneda != "PEN" else r["total"]
+    # 💱 compras: el TXT del SIRE ya trae el total en soles aunque la factura sea en dólares (comprobado 17/12/2026, 25 de 25)
+    r["total_pen"] = round(r["total"] * (tc or 1), 2) if moneda != "PEN" and venta else r["total"]
     # 🧮 liquidación de IGV: cada importe del SIRE por separado (en soles, como lo trae SUNAT; la nota de crédito resta)
     def L(*pat):
         v = num(_c(f, *pat)) or 0

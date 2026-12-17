@@ -150,6 +150,24 @@ def listar_md5(padre):
     return {f["name"]: (f["id"], f.get("md5Checksum") or "") for f in r.get("files", [])}
 
 
+def huella_sire(c, _id=None):
+    """Huella de lo que hay DENTRO de un archivo del SIRE (las filas del TXT, sin importar el orden ni la fecha del ZIP).
+    SUNAT arma un ZIP nuevo en cada descarga aunque las facturas sean las mismas; así no se guardan copias «(hasta …)» iguales.
+    Si no se puede leer, se usa el archivo tal cual (como antes)."""
+    import hashlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+    try:
+        textos = [c]
+        if c[:2] == b"PK":
+            with zipfile.ZipFile(io.BytesIO(c)) as z:
+                textos = [z.read(n) for n in z.namelist() if not n.endswith("/")]
+        lineas = sorted(ln.strip() for t in textos for ln in t.decode("utf-8", "replace").splitlines() if ln.strip())
+        return "f:" + hashlib.md5("\n".join(lineas).encode()).hexdigest()
+    except Exception:  # noqa: BLE001
+        return "b:" + hashlib.md5(c).hexdigest() + (_id or "")
+
+
 def guardar_sire(c_mes, nom, periodo, versiones, ruc):
     """Guarda en «_sire» del mes los archivos tal como los entrega SUNAT (propuesta y registro aceptado) y compara las dos
     versiones. Si un archivo ya estaba y cambió, el anterior NO se borra: se renombra «… (hasta AAAA-MM-DD HHMM)».
@@ -174,6 +192,9 @@ def guardar_sire(c_mes, nom, periodo, versiones, ruc):
             previo = hay.get(nombre)
             if previo and previo[1] == hashlib.md5(c).hexdigest():
                 archivos.append(previo[0])
+                continue
+            if previo and huella_sire(c) == huella_sire(bajar(previo[0]), previo[0]):
+                archivos.append(previo[0])   # el ZIP es otro pero las facturas de adentro son las mismas: no se guarda copia
                 continue
             if previo:   # cambió: se conserva la versión anterior con la fecha
                 drive("PATCH", f"https://www.googleapis.com/drive/v3/files/{previo[0]}", params={"supportsAllDrives": "true"},
@@ -245,11 +266,41 @@ def indice_fotos(ini, anio):
                         res["acept"].add(r["clave"])
                     elif per >= res["ult"].get(r["clave"], ("",))[0]:
                         res["ult"][r["clave"]] = (per, f)
+        antes = sum(1 for c in res["ult"] if c not in res["acept"])
+        res["acept"] |= aceptados_anio(ini, str(int(anio) - 1))   # lo emitido a fin del año pasado pudo anotarse ese año
         sin = sum(1 for c in res["ult"] if c not in res["acept"])
-        log(f"  🟡 propuestas guardadas del {anio}: {n} archivo(s) · {sin} comprobante(s) nunca aceptado(s)")
+        log(f"  🟡 propuestas guardadas del {anio}: {n} archivo(s) · {sin} comprobante(s) nunca aceptado(s)"
+            + (f" ({antes - sin} ya estaban anotados en {int(anio) - 1})" if antes != sin else ""))
     except Exception as e:  # noqa: BLE001
         log(f"  ⚠️ propuestas guardadas del {anio}: {type(e).__name__} → se sigue sin ellas")
     return res
+
+
+def aceptados_anio(ini, anio):
+    """Claves de todos los «Registro aceptado compras» guardados en «_sire» de un año. Si algo falla → vacío (se sigue igual)."""
+    out = set()
+    try:
+        if anio not in listar_carpetas(ini["c_empresa"]):
+            return out
+        c_anio = carpeta(anio, ini["c_empresa"])
+        meses = listar_carpetas(c_anio)
+        if "Compras" in meses:
+            c_anio = carpeta("Compras", c_anio)
+            meses = listar_carpetas(c_anio)
+        for nom_mes in meses:
+            m = re.match(r"^(\d\d) · ", nom_mes)
+            if not m:
+                continue
+            per = anio + m.group(1)
+            c_mes = carpeta(nom_mes, c_anio)
+            if "_sire" not in listar_carpetas(c_mes):
+                continue
+            for nombre, fid in listar(carpeta("_sire", c_mes)).items():
+                if nombre.startswith(f"Registro aceptado compras {per}") and "(hasta" not in nombre:
+                    out |= {M.de_sire(f, per, "compra", E["RUC"])["clave"] for f in S.filas_de([bajar(fid)])}
+    except Exception as e:  # noqa: BLE001
+        log(f"  ⚠️ aceptados del {anio}: {type(e).__name__} → se sigue sin ellos")
+    return out
 
 
 def marcar_sire(regs, versiones, modo, periodo, libro, fotos=None):

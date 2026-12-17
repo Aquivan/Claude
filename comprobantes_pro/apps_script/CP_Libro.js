@@ -408,6 +408,12 @@ function CP_fila_(r, per, paq) {
   f[C['Proveedor']] = r.nombre; f[C['Mon.']] = r.moneda; f[C['T.C.']] = r.moneda === 'PEN' ? '' : CP_num_(r.tc);
   f[C['Base imponible']] = CP_num_(r.base); f[C['IGV']] = CP_num_(r.igv); f[C['No gravado']] = CP_num_(r.nograv); f[C['Otros trib.']] = CP_num_(r.otros);
   f[C['Total']] = CP_num_(r.total); f[C['Total S/']] = CP_num_(r.total_pen);
+  // 💱 compras en dólares del SIRE: SUNAT ya da el total en soles. «Total S/» es ese monto y «Total» el de la factura (÷ T.C.).
+  // Antes «Total S/» salía multiplicado dos veces por el tipo de cambio. Se puede apagar con la opción «comprasUsdSire: false».
+  var tcU = Number(r.tc) || 0;
+  if (r.liq && r.moneda && r.moneda !== 'PEN' && tcU > 0 && CP_lib_(paq && paq.libro) !== 'venta' && CP_cfg_().comprasUsdSire !== false) {
+    f[C['Total']] = Math.round(Number(r.total) / tcU * 100) / 100; f[C['Total S/']] = CP_num_(r.total);
+  }
   var pr = r.productos || [];
   f[C['📦 Productos']] = pr.map(function (p) { return (p.desc || '(sin descripción)') + (p.cant != null ? ' ×' + q(p.cant) : ''); }).join(' ┃ ');
   f[C['Ítems']] = pr.length || '';
