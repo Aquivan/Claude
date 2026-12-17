@@ -634,6 +634,12 @@ function CP_tareaSireConsolidado_(d) {
     var ult = x.a[x.a.length - 1], r = R[k];
     var cual = !r ? 'no_esta_en_registro' : igual(r, ult) ? 'registro_igual_al_AJUSTE' : igual(r, x.o) ? 'registro_igual_al_ORIGINAL' : 'ninguno';
     res[cual]++;
+    if (cual === 'ninguno') {   // a GitHub solo qué partes difieren (sin importes)
+      var dif = function (a, b) { return ['gr', 'igv', 'ng', 'tot'].filter(function (q) { return !b || Math.abs(a[q] - b[q]) >= 0.02; }).join('+') || '-'; };
+      var difAbs = function (a, b) { return ['gr', 'igv', 'ng', 'tot'].filter(function (q) { return !b || Math.abs(Math.abs(a[q]) - Math.abs(b[q])) >= 0.02; }).join('+') || '-'; };
+      (res.ninguno_detalle = res.ninguno_detalle || []).push({ tipo: k.split('-')[1], ajustes: x.a.length, vs_original: dif(r, x.o), vs_ajuste: dif(r, ult),
+        vs_ajuste_sin_signo: difAbs(r, ult), vs_algun_ajuste: x.a.map(function (a) { return dif(r, a); }).join(' / ') });
+    }
     if (x.o) { dIgv += ult.igv - x.o.igv; dNg += ult.ng - x.o.ng; dGr += ult.gr - x.o.gr; }
     var tx = function (p) { return p ? 'gravado+IGV ' + r2(p.gr) + ' (IGV ' + r2(p.igv) + ') · NG ' + r2(p.ng) + ' · total ' + r2(p.tot) : '(no estaba)'; };
     log.push(k.split('-').slice(1).join('-') + ' · ' + cual + ' · original: ' + tx(x.o) + ' → ajuste: ' + tx(ult) + ' · registro: ' + tx(r));
