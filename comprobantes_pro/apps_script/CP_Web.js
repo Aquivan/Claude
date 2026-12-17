@@ -567,7 +567,7 @@ function CP_tareaLiqDesglose_(d) {
   if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
   var liq = CP_liqLibro_(e.ruc, per.slice(0, 4), false), hd = liq && liq.getSheetByName(CP_LIQ_H_.DAT);
   if (!hd) return { ok: false, error: 'sin liquidación' };
-  var F = CP_LIQ_CAMPOS_, nc = 6 + F.length, S = {}, filas = 0, det = [], r2 = function (v) { return Math.round(v * 100) / 100; };
+  var F = CP_LIQ_CAMPOS_, nc = 6 + F.length, S = {}, filas = 0, det = [], partes = [], r2 = function (v) { return Math.round(v * 100) / 100; };
   F.forEach(function (k) { S[k] = 0; }); S.resto = 0;
   hd.getRange(2, 1, Math.max(1, hd.getLastRow() - 1), nc).getValues().forEach(function (f) {
     if (String(f[1]) !== per || f[2] !== 'C') return;
@@ -575,6 +575,7 @@ function CP_tareaLiqDesglose_(d) {
     var v = {}; F.forEach(function (k, j) { v[k] = Number(f[6 + j]) || 0; S[k] += v[k]; });
     var resto = v.total - (v.bdg + v.idg + v.bdgng + v.idgng + v.bdng + v.idng + v.ng);
     S.resto += resto;
+    if (Math.abs(resto) > 0.05) partes.push({ tipo: String(f[0]).split('-')[1] || '?', serie_letra: String(String(f[0]).split('-')[2] || '').charAt(0), resto: Math.round(resto / 1e3) / 1e3, total: 0, _t: v.total, _r: resto, partes_cero: !(v.bdg || v.idg || v.ng) });
     if (Math.abs(resto) > 0.05 || v.otros || v.isc || v.icb || v.bdgng || v.bdng)
       det.push(f[5] + ' · ' + f[4] + ' · DG ' + r2(v.bdg) + '+' + r2(v.idg) + ' · DGNG ' + r2(v.bdgng) + '+' + r2(v.idgng) + ' · DNG ' + r2(v.bdng) + '+' + r2(v.idng) +
         ' · NG ' + r2(v.ng) + ' · ISC ' + r2(v.isc) + ' · ICBPER ' + r2(v.icb) + ' · otros ' + r2(v.otros) + ' · total ' + r2(v.total) + ' · resto ' + r2(resto));
@@ -582,7 +583,8 @@ function CP_tareaLiqDesglose_(d) {
   var base = S.ng || 1, fr = {};
   Object.keys(S).forEach(function (k) { if (S[k]) fr[k] = Math.round(S[k] / base * 1e8) / 1e8; });
   try { CP_log_('🔬 Desglose compras ' + per, e.nombre, Object.keys(S).map(function (k) { return k + ' ' + r2(S[k]); }).join(' · ') + '\n' + det.join('\n').slice(0, 45000)); } catch (z) {}
-  return { ok: true, periodo: per, filas: filas, filas_con_algo_aparte: det.length, fraccion_de_no_gravado: fr };
+  partes.forEach(function (x) { x.resto = Math.round(x._r / base * 1e6) / 1e6; x.total = Math.round(x._t / base * 1e6) / 1e6; delete x._r; delete x._t; });
+  return { ok: true, periodo: per, filas: filas, filas_con_algo_aparte: det.length, fraccion_de_no_gravado: fr, con_resto: partes };
 }
 
 /** 📅 Tarea «fechas_sin_hora»: en los libros de compras y ventas (🧾 Comprobantes: Fecha y Vence; 📦 Productos: Fecha) cambia
