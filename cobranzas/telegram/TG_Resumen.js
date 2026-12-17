@@ -435,9 +435,10 @@ function TG_actualizarCobranzas_(ctx) {
 function TG_enviarAvisos_(ctx, cambiar) {
   var u = TG_usuario_(ctx.ss, ctx.chatId) || ctx.usuario;
   var avisos = u.avisos.slice();
-  if (cambiar === 'bzc' || cambiar === 'bzn') {   // 📬 Buzón SUNAT: por dónde y qué avisar (para todos; queda en la pestaña 🤖 Telegram)
+  if (cambiar === 'bzc' || cambiar === 'bzn' || cambiar === 'bzm') {   // 📬 Buzón SUNAT: por dónde y qué avisar (para todos; queda en la pestaña 🤖 Telegram)
     var c0 = TG_cfg_(ctx.ss);
     if (cambiar === 'bzc') TG_guardarParametro_(ctx.ss, 'notifCanal', c0.notifTG && c0.notifWA ? 'WhatsApp' : c0.notifWA ? 'Ninguno' : c0.notifTG ? 'Ambos' : 'Telegram');
+    else if (cambiar === 'bzm') TG_guardarParametro_(ctx.ss, 'notifMensajes', c0.notifMensajes ? 'NO' : 'SI');
     else TG_guardarParametro_(ctx.ss, 'notifNivel', /^importan|^principal/i.test(c0.notifNivel) ? 'Todas' : 'Importantes');
   } else if (cambiar) {
     var i = avisos.indexOf(cambiar);
@@ -451,9 +452,10 @@ function TG_enviarAvisos_(ctx, cambiar) {
   var nivelTxt = /^tod/i.test(cfg.notifNivel) ? 'todas' : /^importan|^principal/i.test(cfg.notifNivel) ? 'solo importantes' : 'con: ' + cfg.notifNivel.slice(0, 30);
   teclado.push([{ text: '📬 Buzón por: ' + canalTxt + ' ↻', callback_data: 'av:bzc' }]);
   teclado.push([{ text: '📬 Buzón: ' + nivelTxt + ' ↻', callback_data: 'av:bzn' }]);
+  teclado.push([{ text: '✉️ Mensajes del Buzón: ' + (cfg.notifMensajes ? 'sí se avisan' : 'no se avisan') + ' ↻', callback_data: 'av:bzm' }]);
   teclado.push([{ text: 'Listo', callback_data: 'x' }]);
   var html = '🔔 <b>Mis avisos</b> · toque para activar o desactivar.' +
-    '\n📬 Buzón SUNAT: ' + nivelTxt + (cfg.notifNoLeidas ? ', nuevas y sin leer' : ', nuevas') + ', por ' + canalTxt + ' <i>(estos dos botones valen para todos; ↻ = cambiar)</i>.' + (cfg.horaResumen >= 0 ? '\nEl ☀️ resumen llega a las ' + cfg.horaResumen + ':00.' : '') +
+    '\n📬 Buzón SUNAT: ' + nivelTxt + (cfg.notifNoLeidas ? ', nuevas y sin leer' : ', nuevas') + ', por ' + canalTxt + (cfg.notifMensajes ? '' : ' (solo «Buzón Notificaciones», no los mensajes)') + ' <i>(estos botones valen para todos; ↻ = cambiar)</i>.' + (cfg.horaResumen >= 0 ? '\nEl ☀️ resumen llega a las ' + cfg.horaResumen + ':00.' : '') +
     (!vig || !cfg.avisosActivos ? '\n\n⚠️ <i>Los avisos automáticos están apagados en la hoja (menú 🤖 Telegram → 🔔 Activar avisos).</i>' : '');
   if (cambiar && ctx.msgId) TG_editar_(ctx.chatId, ctx.msgId, html, teclado);
   else TG_enviar_(ctx.chatId, html, teclado);

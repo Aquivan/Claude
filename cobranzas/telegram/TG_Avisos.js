@@ -296,6 +296,7 @@ function TG_avisoMensajes_(c, V, cfg) {
   var t = TG_tablaLibro_(c, 'notificaciones', 'Mensajes');
   var jE = TG_col_(t.columnas, 'Empresa'), jR = TG_col_(t.columnas, 'RUC empresa'), jF = TG_col_(t.columnas, 'Fecha publicación'), jA = TG_col_(t.columnas, 'Asunto'), jC = TG_col_(t.columnas, 'Código'), jL = TG_col_(t.columnas, 'Leído');
   var nuevas = TG_nuevos_(V, 'msj', t.filas, function (f) { return jC >= 0 && f[jC] ? f[jC] : [f[jR], f[jF], f[jA]].join('|'); });
+  if (cfg.notifMensajes === false) return [];   // ✉️ «Buzón SUNAT: avisar mensajes» = NO: quedan anotados como vistos, sin avisar
   if (cfg.notifNoLeidas !== false) nuevas = nuevas.filter(function (f) { return TG_noLeida_(f, jL); });
   nuevas = nuevas.filter(function (f) { return TG_notifImporta_(cfg.notifNivel, '', f[jA]); });
   if (!nuevas.length) return [];

@@ -35,6 +35,7 @@ var TG_PARAMETROS_ = [
   ['notifNoLeidas', 'Buzón SUNAT: avisar solo no leídas', 'SI', 'SI = las notificaciones y mensajes nuevos del Buzón se avisan solo si aún NO se leyeron en SUNAT. NO = se avisan todas las nuevas.'],
   ['notifCanal', 'Buzón SUNAT: por dónde avisar', 'Telegram', 'Telegram / WhatsApp / Ambos / Ninguno. Por dónde llegan los avisos del Buzón (con 👁 ver sin descargar y 📥 descargar). También se cambia en Telegram con /avisos.'],
   ['notifNivel', 'Buzón SUNAT: qué notificaciones avisar', 'Importantes', 'Importantes = cobranza coactiva, embargos, órdenes de pago, resoluciones de determinación y multa, requerimientos, esquelas, cartas, fraccionamiento y otras resoluciones (no avisa constancias, devoluciones ni mensajes informativos). Todas = todo lo nuevo. O escriba sus propias palabras separadas por comas (ej.: coactiva, orden de pago, multa).'],
+  ['notifMensajes', 'Buzón SUNAT: avisar mensajes', 'NO', 'NO = solo se avisa lo que llega a «Buzón Notificaciones»; lo de «Buzón Mensajes» no se avisa (igual queda en la hoja y en /notificaciones). SI = también se avisan los mensajes (con el mismo filtro de «qué notificaciones avisar»). También se cambia en Telegram con /avisos.'],
   ['horaResumen', 'Hora del resumen diario', '8', 'Hora de Lima (0–23) del ☀️ resumen de la mañana (llega a esa hora, ±15 min). Vacío = sin resumen.'],
   ['noche', 'Descargas de madrugada', 'SIRE 1, Notificaciones 2, Retenciones 2, Detracciones 3, Honorarios 3',
     'Hora de Lima en que el bot PIDE cada descarga diaria de SUNAT (arranca en segundos; el reloj de GitHub se atrasa horas). Solo si ese día aún no corrió. Vacío = no pedir.'],
@@ -158,6 +159,7 @@ function TG_cfg_(ss) {
   t.notifTG = !/^(no|ningun|whats|wa\b)/i.test(canal) || /ambos|los dos|tele.*whats|whats.*tele/i.test(canal);
   t.notifWA = /ambos|los dos|whats|^wa\b/i.test(canal) && !/^(no|ningun)/i.test(canal);
   t.notifNivel = String(t.notifNivel || 'Importantes').trim() || 'Importantes';
+  t.notifMensajes = /^S/i.test(String(t.notifMensajes || 'NO').trim());
   t.horaResumen = t.horaResumen === '' ? -1 : parseInt(t.horaResumen, 10);
   t.diasVence = parseInt(t.diasVence, 10) || 3;
   t.cob = leerConfig_(ss);

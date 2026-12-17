@@ -11,6 +11,7 @@ var TG_TAREAS_ = [
   // [clave, qué hace, (pregunta para un dato), (nombre del dato)]
   ['ping', 'Revisar que la puerta de tareas responde'],
   ['avisos_buzon', '📬 Revisar qué avisaría el Buzón SUNAT (solo mira: no manda ni marca nada)'],
+  ['buzon_ajuste', '📬 Cambiar qué avisa el Buzón SUNAT: «todas» / «importantes» y mensajes «si» / «no»', '¿todas o importantes? (vacío = no cambiar)', 'nivel'],
   ['sire_kf', '📅 Revisar en ⚡ Kontaflux qué meses tienen el SIRE presentado (marca los presentados, como hace solo cada hora)'],
   ['fuentes_kf', '⚡ Comparar compras y ventas: Kontaflux vs. Liquidacion IGV antigua (solo mira)'],
   ['fuente_docs', '⚡ Probar de dónde lee Cobranzas las compras y ventas (cuántos libros de Kontaflux / antiguos y cuántos documentos; solo mira)'],
@@ -38,6 +39,13 @@ function TG_tareaCorrer_(d) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cobranzas', v: 2,
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
+  if (t === 'buzon_ajuste') {   // anio = todas / importantes · correr = si / no (mensajes). Vacío = no cambia eso.
+    var ssB = TG_ss_(), niv = String(d.nivel || d.anio || '').toLowerCase(), msj = String(d.correr || '').toLowerCase();
+    if (/^tod/.test(niv)) TG_guardarParametro_(ssB, 'notifNivel', 'Todas'); else if (/^imp/.test(niv)) TG_guardarParametro_(ssB, 'notifNivel', 'Importantes');
+    if (/^s/.test(msj)) TG_guardarParametro_(ssB, 'notifMensajes', 'SI'); else if (/^n/.test(msj)) TG_guardarParametro_(ssB, 'notifMensajes', 'NO');
+    var cB = TG_cfg_(ssB);
+    return { ok: true, que_avisa: cB.notifNivel, avisa_mensajes: cB.notifMensajes ? 'si' : 'no', solo_no_leidas: cB.notifNoLeidas !== false };
+  }
   if (t === 'sire_kf') { CacheService.getScriptCache().remove('tgv_sire_kf'); var t0 = Date.now(), nk = TGV_detectarSireRepo_(TG_ss_()); return { ok: true, libros_kontaflux: TGV_SIRE_DIAG_.libros, meses_presentados: TGV_SIRE_DIAG_.presentados, meses_solo_propuesta: TGV_SIRE_DIAG_.propuesta, marcados_nuevos: nk, seg: Math.round((Date.now() - t0) / 1000) }; }
   if (t === 'fuentes_kf') return TG_tareaFuentesKf_();
   if (t === 'retencion_3') return TG_tareaRet3_(d);
@@ -94,7 +102,7 @@ function TG_tareaAvisosBuzon_() {
   var conNotif = us.filter(function (u) { return u.avisos.indexOf('notif') >= 0; }).length;
   return { ok: true, avisos_activos: !!cfg.avisosActivos, canal: (cfg.notifTG ? 'Telegram' : '') + (cfg.notifTG && cfg.notifWA ? ' + ' : '') + (cfg.notifWA ? 'WhatsApp' : '') || 'ninguno',
     que_avisa: /^tod/i.test(cfg.notifNivel) ? 'Todas' : /^importan|^principal/i.test(cfg.notifNivel) ? 'Importantes' : 'palabras propias',
-    solo_no_leidas: cfg.notifNoLeidas !== false, ya_empezo: !!V.mapa.notif,
+    solo_no_leidas: cfg.notifNoLeidas !== false, avisa_mensajes: cfg.notifMensajes ? 'si' : 'no', ya_empezo: !!V.mapa.notif,
     usuarios_telegram: us.length, reciben_buzon: conNotif || ('(nadie marcó 📬: van a ' + us.filter(function (u) { return u.rol === 'admin'; }).length + ' administrador(es))'),
     conteo: n, tipos_que_avisa: tipos };
 }
