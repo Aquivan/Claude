@@ -242,9 +242,11 @@ class Sunat:
             raise SunatError("SUNAT no entregó el archivo del reporte")
         return r.content
 
+    ESPERA_SIRE = 300   # ⏱ lo más que se espera un reporte del SIRE (antes 15 min × 3 intentos: un mes podía trabar 45 min o más)
+
     def _reporte(self, periodo, libro, oficial):
         """Archivos crudos (bytes) de un reporte del SIRE: propuesta (oficial=False) o registro presentado (oficial=True)."""
-        return [self._bajar(a, libro) for a in self._esperar(self._pedir(periodo, libro, oficial), periodo)]
+        return [self._bajar(a, libro) for a in self._esperar(self._pedir(periodo, libro, oficial), periodo, tope=self.ESPERA_SIRE)]
 
     def sire_versiones(self, periodo, libro="compra"):
         """Propuesta y registro aceptado del mes (si está presentado). → {presentado, propuesta, registro, error_propuesta}
@@ -265,6 +267,11 @@ class Sunat:
                     if self._vacio(e):
                         out[ver] = {"crudo": [], "filas": []}
                         break
+                    if "SUNAT_CAIDO" in str(e):   # ya se esperó el tope: no se vuelve a esperar otras 2 veces
+                        if ver == "propuesta" and pres:
+                            out["error_propuesta"] = str(e)[:120]
+                            break
+                        raise
                     if intento == 2:
                         if ver == "propuesta" and pres:   # la propuesta de un mes ya presentado es solo para comparar
                             out["error_propuesta"] = str(e)[:120]
@@ -347,7 +354,7 @@ class Sunat:
         for intento in range(3):
             try:
                 tk = self._pedir(periodo, libro, oficial)
-                archivos = self._esperar(tk, periodo)
+                archivos = self._esperar(tk, periodo, tope=self.ESPERA_SIRE)
                 contenidos = [self._bajar(a, libro) for a in archivos]
                 break
             except SunatError as e:
@@ -356,7 +363,7 @@ class Sunat:
                         oficial, modo = False, "propuesta"
                         continue
                     return [], "vacío"
-                if intento == 2:
+                if intento == 2 or "SUNAT_CAIDO" in str(e):
                     raise
                 time.sleep(5)
         filas = filas_de(contenidos, CAB_VENTAS if libro == "venta" else None)

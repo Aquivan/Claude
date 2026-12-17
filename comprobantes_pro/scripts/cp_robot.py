@@ -519,7 +519,13 @@ def un_mes(sun, ini, periodo, ssco, libro="compra"):
         except Exception as e:  # noqa: BLE001
             log(f"  ⚠️ ajustes del SIRE: {type(e).__name__} → se sigue sin ellos")
     if versiones is None:
-        filas, modo = sun.sire(periodo, libro)
+        # 🛟 SUNAT no entregó el mes: si en Drive ya está el registro aceptado, se usa ese (no se vuelve a esperar a SUNAT)
+        fr, _cr = respaldo_registro(ini, periodo, libro)
+        if fr:
+            log(f"  🛟 SIRE {libro}s {periodo}: SUNAT no respondió; se usa el registro aceptado ya guardado en Drive ({len(fr)} filas)")
+            filas, modo = fr, "registro"
+        else:
+            filas, modo = sun.sire(periodo, libro)
     if versiones is not None and versiones.get("presentado") and not filas:
         # 🛟 SUNAT dio vacío un mes YA PRESENTADO: antes de dejarlo «sin movimiento», se usa el registro aceptado ya guardado
         fr, cr = respaldo_registro(ini, periodo, libro)
