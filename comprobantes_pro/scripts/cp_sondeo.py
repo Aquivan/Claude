@@ -42,13 +42,50 @@ if e.get("MODO") == "ajustes":   # 🔧 ¿qué descargas de AJUSTES del RCE entr
                     est = collections.Counter((Mo0.de_sire(f, periodo, "compra").get("est_sire") or "(vacío)") for f in fl)
                     pers = collections.Counter(next((v for k, v in f.items() if k.strip().lower() == "periodo"), "?") for f in fl)
                     print(f"  ya existe proceso {r.get('codProceso')}: {len(b)} bytes · filas {len(fl)} · columnas {len(cab)} · Est.Comp {dict(est)} · periodos {dict(pers)}")
-                    print("    columnas:", " | ".join(M(c)[:30] for c in cab))
                 except Exception as x:  # noqa: BLE001
                     print(f"  ya existe proceso {r.get('codProceso')}: no se pudo bajar: {M(x)}")
         for k, v in vistos.most_common():
             print(f"  proceso {k[0]} · {k[1]} · {k[2]} · archivos: {k[3]} · x{v}")
     except Exception as x:  # noqa: BLE001
         print("tickets: error", M(x))
+    # 1b) FORMA de los archivos de ajustes (67) y consolidado (69): por columna, tipo de dato y (solo si son códigos cortos) sus valores
+    def forma(cod):
+        import io, zipfile
+        tk = sun._ticket(sun._sjson(f"{S.SIRE}/rce/ajustesposteriores/web/ajustesposteriores/{periodo}/solicitardescarga",
+                                    {"codTipoArchivo": "0", "codMoneda": "PEN", "codProceso": cod, "codOrigen": "2", "lisPeriodos": periodo}))
+        for a in sun._esperar(tk, periodo):
+            c = sun._bajar(a, "compra")
+            txts = []
+            if c[:2] == b"PK":
+                with zipfile.ZipFile(io.BytesIO(c)) as z:
+                    txts = [(_re.sub(r"\d", "9", n), z.read(n).decode("utf-8", "replace")) for n in z.namelist() if not n.endswith("/")]
+            else:
+                txts = [("(txt)", c.decode("utf-8", "replace"))]
+            for nom, t in txts:
+                lin = [l for l in t.replace("\r", "").split("\n") if l.strip()]
+                sep = "|" if sum(l.count("|") for l in lin[:5]) >= sum(l.count(",") for l in lin[:5]) else ","
+                filas = [l.split(sep) for l in lin]
+                ncol = collections.Counter(len(f) for f in filas)
+                print(f"proceso {cod} · archivo {nom[:40]} · separador '{sep}' · líneas {len(lin)} · columnas por línea {dict(ncol)}")
+                for j in range(max(ncol) if ncol else 0):
+                    vals = [f[j].strip() if j < len(f) else "" for f in filas]
+                    def clase(v):
+                        if not v: return "vacío"
+                        if _re.fullmatch(r"-?[\d,]*\.\d+|-?\d+", v): return "número"
+                        if _re.fullmatch(r"\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2}", v): return "fecha"
+                        return "texto"
+                    cl = collections.Counter(clase(v) for v in vals)
+                    dist = set(vals)
+                    cod_ok = len(dist) <= 6 and all(len(v) <= 12 and " " not in v and "&" not in v for v in dist)
+                    muestra = {M(_re.sub(r"\d", "9", v)) or "(vacío)": n for v, n in collections.Counter(vals).items()} if cod_ok else ""
+                    print(f"  col {j + 1}: {dict(cl)} · distintos {len(dist)} {muestra}")
+    for cod in ("67", "69"):
+        try:
+            forma(cod)
+        except Exception as x:  # noqa: BLE001
+            print(f"proceso {cod} forma: {M(x)}")
+    if e.get("SOLO_FORMA", "1") == "1":
+        sys.exit(0)
     # 2) el mismo servicio que usa el robot, con otros códigos de proceso
     base = None
     for cod in (e.get("MESES") if " " in (e.get("MESES") or "") else "70 00 01 02 03 71 72").split():
