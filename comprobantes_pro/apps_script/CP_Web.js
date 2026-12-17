@@ -129,6 +129,7 @@ var CP_TAREAS_ = [
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
   ['liq_cuadrar', '⚖️ Cuadrar un mes de compras: libro (y Compras · Grupo) contra la liquidación, factura por factura (solo mira)', '¿Qué mes? (ej.: 202611; empresa con «idx»)', 'anio'],
   ['fechas_sin_hora', '📅 Quitar la hora a las fechas de los libros (Fecha y Vence) para que los filtros por fecha incluyan el último día', '¿De qué año? (ej.: 2026; empresa con «idx», vacío = todas)', 'anio'],
+  ['archivos_repetidos', '📎 Contar XML, JSON y PDF con el mismo nombre repetido en las carpetas de cada mes (solo cuenta, no borra)', '¿De qué año? (ej.: 2026; empresa con «idx», vacío = todas)', 'anio'],
   ['sire_limpiar', '🧹 Copias «(hasta …)» de «_sire» que sobran (todas sus facturas están en el archivo vigente). Solo cuenta; con «correr = borrar» las manda a la papelera', '¿Qué mes o año? (ej.: 202612 o 2026; empresa con «idx», vacío = todas)', 'anio']
 ];
 
@@ -155,6 +156,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'sire_limpiar') return CP_tareaSireLimpiar_(d);
   if (t === 'liq_cuadrar') return CP_tareaLiqCuadrar_(d);
   if (t === 'fechas_sin_hora') return CP_tareaFechasSinHora_(d);
+  if (t === 'archivos_repetidos') return CP_tareaArchivosRepetidos_(d);
   if (t === 'paquete_ver') return CP_tareaPaqueteVer_(d);
   if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
@@ -583,6 +585,40 @@ function CP_tareaFechasSinHora_(d) {
   });
   var tz = ''; try { tz = CP_ss_().getSpreadsheetTimeZone(); } catch (z) {}
   return { ok: true, anio: anio, res: res, faltan: falta, zona_hoja_principal: tz, zona_script: CP_.ZONA };
+}
+
+/** 📎 Tarea «archivos_repetidos» (solo cuenta): en cada mes (carpeta del mes y su «_datos») busca archivos XML, JSON y PDF que
+ *  tengan el MISMO nombre más de una vez. A GitHub solo van cantidades; los nombres quedan en 🩺 Registro. */
+function CP_tareaArchivosRepetidos_(d) {
+  var anio = String(d.anio || '').replace(/\D/g, '') || String(new Date().getFullYear()), idx = parseInt(d.idx, 10) || 0, emps = CP_empresas_(false);
+  var lista = idx ? [idx] : emps.map(function (_, i) { return i + 1; }), res = [], t0 = Date.now(), falta = [];
+  lista.forEach(function (n) {
+    var e = emps[n - 1]; if (!e) return;
+    ['compra', 'venta'].forEach(function (lib) {
+      if (Date.now() - t0 > 320000) { falta.push(n + (lib === 'venta' ? 'v' : 'c')); return; }
+      var cl = null; try { cl = CP_carpetaLibro_(e.ruc, anio, lib, false); } catch (z) {}
+      if (!cl) return;
+      var c = { empresa: n, libro: lib, archivos: 0, xml_rep: 0, json_rep: 0, pdf_rep: 0, otros_rep: 0, copias_de_mas: 0 }, log = [];
+      var revisar = function (carpeta, mes) {
+        var vistos = {}, it = carpeta.getFiles();
+        while (it.hasNext()) { var f = it.next(), nm = f.getName(); c.archivos++; (vistos[nm] = vistos[nm] || []).push(f); }
+        Object.keys(vistos).forEach(function (nm) {
+          var k = vistos[nm].length; if (k < 2) return;
+          var ext = (nm.match(/\.(xml|json|pdf)$/i) || [, 'otros'])[1].toLowerCase();
+          c[ext + '_rep']++; c.copias_de_mas += k - 1; log.push(mes + ' · ' + nm + ' ×' + k);
+        });
+      };
+      var it = cl.getFolders();
+      while (it.hasNext()) {
+        var mf = it.next(), mm = mf.getName().match(/^(\d\d) · /); if (!mm) continue;
+        revisar(mf, mm[1]);
+        var dd = mf.getFoldersByName('_datos'); if (dd.hasNext()) revisar(dd.next(), mm[1] + ' _datos');
+      }
+      res.push(c);
+      if (log.length) { try { CP_log_('📎 Archivos repetidos ' + anio, e.nombre + (lib === 'venta' ? ' (ventas)' : ''), log.join('\n').slice(0, 45000)); } catch (z) {} }
+    });
+  });
+  return { ok: true, anio: anio, res: res, faltan: falta };
 }
 
 /** 🧹 Tarea «sire_limpiar»: en «_sire» (compras y ventas) busca las copias «(hasta …)» que SOBRAN: todas sus facturas están,
