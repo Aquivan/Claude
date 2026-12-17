@@ -125,6 +125,7 @@ var CP_TAREAS_ = [
   ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio'],
   ['fotos_sire', '🟡 Traer UNA VEZ a Kontaflux las fotos de la propuesta de compras que guardó la descarga SIRE antigua (para las «No anotadas»)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio']
 ];
 
@@ -148,6 +149,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
   if (t === 'sire_comparar') return CP_tareaSireComparar_(d);
+  if (t === 'paquete_ver') return CP_tareaPaqueteVer_(d);
   if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
   if (t === 'fotos_sire') return CP_tareaFotosSire_(d);
@@ -501,4 +503,52 @@ function CP_tareaSireComparar_(d) {
     });
   });
   return { ok: true, res: res };
+}
+
+
+/** 🔎 Tarea «paquete_ver» (solo lee): el _paquete.json de compras de un mes de UNA empresa. Cuenta monedas y compara el IGV
+ *  que usa la liquidación (convertido a soles) con el IGV tal como viene en el TXT del SIRE (sin convertir). A GitHub (público)
+ *  solo van cantidades y proporciones; los importes quedan en 🩺 Registro de esta hoja. */
+function CP_tareaPaqueteVer_(d) {
+  var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
+  if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
+  var cl = CP_carpetaLibro_(e.ruc, per.slice(0, 4), 'compra', false), paq = null;
+  if (cl) {
+    var it = cl.getFolders();
+    while (it.hasNext()) {
+      var mf = it.next(); if (mf.getName().indexOf(per.slice(4) + ' · ') !== 0) continue;
+      var dd = mf.getFoldersByName('_datos'); if (!dd.hasNext()) continue;
+      var ff = dd.next().getFilesByName('_paquete.json'); if (ff.hasNext()) paq = JSON.parse(ff.next().getBlob().getDataAsString('UTF-8'));
+    }
+  }
+  if (!paq) return { ok: false, error: 'sin _paquete.json de ' + per };
+  var c = { filas: 0, no_anotadas: 0, repetidas: 0, monedas: {}, tc_vacio: 0 }, s = { liq: 0, crudo: 0, liqMes: 0, crudoMes: 0, usdLiq: 0, usdCrudo: 0 }, vistos = {};
+  var ej = [];
+  (paq.comprobantes || []).forEach(function (r) {
+    if (/^🟡/.test(String(r.sire_estado || ''))) { c.no_anotadas++; return; }
+    c.filas++;
+    if (vistos[r.clave]) c.repetidas++; vistos[r.clave] = 1;
+    var mon = String(r.moneda || 'PEN'), tc = Number(r.tc) || 0, q = r.liq || {};
+    c.monedas[mon] = (c.monedas[mon] || 0) + 1;
+    var igvLiq = (Number(q.idg) || 0);
+    var igvCrudo = mon !== 'PEN' && tc ? igvLiq / tc : igvLiq;   // como venía en el TXT (antes de multiplicar por el tipo de cambio)
+    if (mon !== 'PEN' && !tc) c.tc_vacio++;
+    var delMes = String(r.fecha || '').replace(/-/g, '').slice(0, 6) >= per;
+    s.liq += igvLiq; s.crudo += igvCrudo;
+    if (delMes) { s.liqMes += igvLiq; s.crudoMes += igvCrudo; }
+    if (mon !== 'PEN') { s.usdLiq += igvLiq; s.usdCrudo += igvCrudo; if (ej.length < 5) ej.push({ tc: tc, igv_sire: Math.round(igvCrudo * 100) / 100, igv_xml: r.igv_xml != null ? r.igv_xml : (r.xml && r.xml.igv) }); }
+  });
+  var R = function (x) { return Math.round(x * 100) / 100; };
+  try {
+    CP_log_('🔎 Paquete', e.nombre, per + ' compras · facturas ' + c.filas + ' · monedas ' + JSON.stringify(c.monedas) +
+      '\nIGV que usa la liquidación (convertido): S/ ' + R(s.liq) + ' (del mes ' + R(s.liqMes) + ')' +
+      '\nIGV como viene en el TXT del SIRE: ' + R(s.crudo) + ' (del mes ' + R(s.crudoMes) + ')' +
+      '\nFacturas en otra moneda: liquidación ' + R(s.usdLiq) + ' · TXT ' + R(s.usdCrudo));
+  } catch (z) {}
+  var claves = Object.keys(paq.comprobantes[0] || {}).filter(function (k) { return /igv|xml|json|mto|monto|imp/i.test(k); });
+  return { ok: true, periodo: per, modo: paq.modo, cuenta: c,
+    proporcion_liquidacion_sobre_txt: s.crudo ? Math.round(s.liq / s.crudo * 10000) / 10000 : null,
+    proporcion_del_mes: s.crudoMes ? Math.round(s.liqMes / s.crudoMes * 10000) / 10000 : null,
+    parte_de_la_diferencia_por_otra_moneda: (s.liq - s.crudo) ? Math.round((s.usdLiq - s.usdCrudo) / (s.liq - s.crudo) * 10000) / 10000 : null,
+    campos_con_importes: claves };
 }
