@@ -520,14 +520,14 @@ function CP_tareaSireComparar_(d) {
 function CP_tareaLiqCuadrar_(d) {
   var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
   if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
-  var anio = per.slice(0, 4), C = CP_C_, r2 = function (v) { return Math.round(v * 100) / 100; };
+  var anio = per.slice(0, 4), C = CP_C_, r2 = function (v) { return Math.round(v * 100) / 100; }, cn = String(d.correr || '') === 'CN';
   CP_VENTA_ = false;
   var lb = CP_libro_(e.ruc, anio, false, 'compra'); if (!lb) return { ok: false, error: 'sin libro de compras ' + anio };
   var L = {}, info = {};
   CP_leer_(lb.getSheetByName('🧾 Comprobantes'), CP_COLS_.length).forEach(function (f) {
     if (CP_grpPeriodo_(f[C['Período']]).replace('-', '') !== per) return;
     var k = String(f[C['Clave']]), no = /^🟡/.test(String(f[C['📋 Registro SIRE']]));
-    if (no) return;
+    if (no !== cn) return;   // «correr = CN»: compara solo las 🟡 No anotadas
     L[k] = (L[k] || 0) + (Number(f[C['IGV']]) || 0);
     info[k] = { doc: f[C['Serie-N°']], tipo: String(f[C['Tipo']]).slice(0, 2), mon: f[C['Mon.']] };
   });
@@ -536,7 +536,7 @@ function CP_tareaLiqCuadrar_(d) {
   var ix = function (k) { return 6 + CP_LIQ_CAMPOS_.indexOf(k); }, iDG = ix('idg'), iGN = ix('idgng'), iNG = ix('idng');
   var Q = {}, Qdg = {}, nc = 6 + CP_LIQ_CAMPOS_.length;
   hd.getRange(2, 1, Math.max(1, hd.getLastRow() - 1), nc).getValues().forEach(function (f) {
-    if (String(f[1]) !== per || f[2] !== 'C') return;
+    if (String(f[1]) !== per || f[2] !== (cn ? 'CN' : 'C')) return;
     var k = String(f[0]);
     Qdg[k] = (Qdg[k] || 0) + (Number(f[iDG]) || 0);
     Q[k] = (Q[k] || 0) + (Number(f[iDG]) || 0) + (iGN > 5 ? Number(f[iGN]) || 0 : 0) + (iNG > 5 ? Number(f[iNG]) || 0 : 0);
@@ -545,12 +545,12 @@ function CP_tareaLiqCuadrar_(d) {
   var tL = 0, tQ = 0, tDG = 0, cat = { solo_en_libro: [0, 0], solo_en_liquidacion: [0, 0], igv_distinto: [0, 0], igv_no_es_DG: [0, 0] }, det = [], porTipo = {};
   var todas = {}; Object.keys(L).concat(Object.keys(Q)).forEach(function (k) { todas[k] = 1; });
   Object.keys(todas).forEach(function (k) {
-    var a = L[k] || 0, b = Q[k] || 0, g = Qdg[k] || 0; tL += a; tQ += b; tDG += g;
+    var a = L[k] || 0, b = Q[k] || 0, g = cn ? b : (Qdg[k] || 0); tL += a; tQ += b; tDG += g;
     var c = !(k in Q) ? 'solo_en_libro' : !(k in L) ? 'solo_en_liquidacion' : Math.abs(a - b) > 0.01 ? 'igv_distinto' : '';
     if (c) { cat[c][0]++; cat[c][1] += a - g; det.push(c + ' · ' + info[k].doc + ' · ' + info[k].tipo + ' ' + info[k].mon + ' · libro ' + r2(a) + ' · liquidación ' + r2(g)); porTipo[info[k].tipo + ' ' + info[k].mon] = (porTipo[info[k].tipo + ' ' + info[k].mon] || 0) + 1; }
     if (k in Q && Math.abs(b - g) > 0.01) { cat.igv_no_es_DG[0]++; cat.igv_no_es_DG[1] += b - g; if (!c) det.push('igv_no_es_DG · ' + info[k].doc + ' · ' + r2(b - g)); }
   });
-  var dif = tL - tDG, out = { ok: true, periodo: per, facturas_libro: Object.keys(L).length, facturas_liquidacion: Object.keys(Q).length, libro_entre_liquidacion: tDG ? r2(tL / tDG * 10000) / 10000 : null, causas: {}, tipos_con_diferencia: porTipo };
+  var dif = cn ? tL - tQ : tL - tDG, out = { ok: true, solo_no_anotadas: cn, periodo: per, facturas_libro: Object.keys(L).length, facturas_liquidacion: Object.keys(Q).length, libro_entre_liquidacion: tDG ? r2(tL / tDG * 10000) / 10000 : null, causas: {}, tipos_con_diferencia: porTipo };
   Object.keys(cat).forEach(function (c) { out.causas[c] = { facturas: cat[c][0], parte_de_la_diferencia: dif ? Math.round(cat[c][1] / dif * 1000) / 1000 : 0 }; });
   try { CP_log_('⚖️ Cuadrar compras ' + per, e.nombre, 'IGV libro ' + r2(tL) + ' · liquidación (DG) ' + r2(tDG) + ' · diferencia ' + r2(dif) + '\n' + det.join('\n').slice(0, 45000)); } catch (z) {}
   return out;
