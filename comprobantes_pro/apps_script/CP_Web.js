@@ -120,6 +120,7 @@ var CP_TAREAS_ = [
   ['guias_prueba', '🚚 Probar el menú Guías SUNAT: pide al robot los últimos 15 días de todas las empresas'],
   ['liq_armar', '🧮 Armar liquidaciones con lo ya descargado (todas las empresas)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['liq_diag', '🩺 Diagnóstico de la liquidación (solo mira, no cambia nada)', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['consolidado', '🧮 Consolidado IGV (actualizar): vuelve a leer la liquidación de cada empresa del año', '¿Qué año? (ej.: 2026)', 'anio'],
   ['buscar_ajustes', '🔎 Buscar ajustes posteriores (compras): solo baja los meses que los tengan', '¿Qué año o meses? (ej.: 2026 o 202601-202606)', 'anio'],
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
@@ -158,6 +159,11 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_armar') { var r = CP_liqArmarHeadless(d.anio); try { CP_log_('🧮 Tarea', 'liquidación', 'armar ' + r.anio + ' · pendientes ' + r.pendientes); } catch (x) {} return { ok: true, res: r }; }
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
+  if (t === 'consolidado') {
+    var hc = CP_ss_().getSheetByName(CP_.H_CONS), an2 = String(d.anio || '').replace(/\D/g, '');
+    if (hc && an2.length === 4) hc.getRange(CP_CONS_CTL_.anio).setValue(an2);
+    return { ok: true, liquidaciones: CP_menuConsolidado() };
+  }
   if (t === 'buscar_ajustes') {   // 🔎 año entero → enero a diciembre (sin pasar del mes anterior)
     var dx = {}; Object.keys(d || {}).forEach(function (k) { dx[k] = d[k]; });
     var an = String(dx.anio || '').replace(/\D/g, '');

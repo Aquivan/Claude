@@ -509,11 +509,12 @@ function CP_liqSireFila_(libro, periodo, lb, s) {
 
 var CP_LIQ_RCOLS_ = ['Clave', 'RUC', 'Período', 'Ventas S/', 'Compras S/', 'IGV débito', 'IGV crédito', 'IGV del mes', 'Saldo a favor', 'IGV a pagar',
   'Renta', 'Total a pagar', 'SIRE ventas', 'SIRE compras', 'Editado', 'Libro', 'Actualizado',
-  'IGV crédito del mes', 'IGV crédito de meses anteriores', 'IGV no usado (no anotado)', 'IGV no usado: aún a tiempo'];   // al final: lo anterior no se mueve
+  'IGV crédito del mes', 'IGV crédito de meses anteriores', 'IGV no usado (no anotado)', 'IGV no usado: aún a tiempo', 'Completo'];   // Completo: todas las cifras del mes (JSON) para la vista «Completa» del consolidado   // al final: lo anterior no se mueve
 
 function CP_hojaLiqR_() {
   var ss = CP_ss_(), h = ss.getSheetByName('_Liq');
   if (h) {
+    if (h.getMaxColumns() < CP_LIQ_RCOLS_.length) h.insertColumnsAfter(h.getMaxColumns(), CP_LIQ_RCOLS_.length - h.getMaxColumns());
     if (h.getLastColumn() < CP_LIQ_RCOLS_.length) h.getRange(1, 1, 1, CP_LIQ_RCOLS_.length).setValues([CP_LIQ_RCOLS_]).setFontWeight('bold');   // columnas nuevas al final
     return h;
   }
@@ -529,11 +530,13 @@ function CP_liqGuardarResultados_(ruc, anio, libro) {
   var hl = libro.getSheetByName(CP_LIQ_H_.LIQ), I = CP_liqIdx_(), n = CP_liqCols_().length;
   var v = hl.getRange(CP_LIQ_F0_, 1, 12, n).getValues(), ahora = CP_ahora_();
   var g = function (f, k) { var x = f[I[k] - 1]; return typeof x === 'number' ? Math.round(x * 100) / 100 : x === '' ? 0 : x; };
+  var numCols = CP_liqCols_().filter(function (c) { return c.fmt && ['per', 'mes'].indexOf(c.k) < 0; });
+  var todoMes = function (f) { var o = {}; numCols.forEach(function (c) { var x = f[I[c.k] - 1]; if (typeof x === 'number' && x) o[c.k] = Math.round(x * 10000) / 10000; }); return o; };
   var filas = v.map(function (f, i) {
     var p = anio + ('0' + (i + 1)).slice(-2);
     return [ruc + '|' + p, ruc, p, g(f, 'vg') + g(f, 'vng'), g(f, 'cg') + g(f, 'cng'), g(f, 'deb'), g(f, 'cre') + g(f, 'crp'), g(f, 'igvm'), g(f, 'sfp'), g(f, 'pagar'),
       g(f, 'renta'), g(f, 'total'), String(f[I.sv - 1] || ''), String(f[I.sc - 1] || ''), String(f[I.edit - 1] || ''), libro.getId(), ahora,
-      g(f, 'cmes'), g(f, 'cant'), g(f, 'cna'), g(f, 'cnat')];
+      g(f, 'cmes'), g(f, 'cant'), g(f, 'cna'), g(f, 'cnat'), JSON.stringify(todoMes(f))];
   });
   var h = CP_hojaLiqR_(), nr = h.getLastRow() - 1, todo = nr > 0 ? h.getRange(2, 1, nr, CP_LIQ_RCOLS_.length).getValues() : [];
   todo = todo.filter(function (f) { return !(String(f[1]) === ruc && String(f[2]).slice(0, 4) === anio); }).concat(filas);

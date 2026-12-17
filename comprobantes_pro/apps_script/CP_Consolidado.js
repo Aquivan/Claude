@@ -1,12 +1,40 @@
 /**
  * ⚡ Kontaflux — CP_Consolidado.js: 🧮 Consolidado IGV de todas las empresas (lo principal de cada liquidación).
- * Arriba se elige el año (C2) y el mes (F2, o «Todo el año»). Se arma con lo guardado en _Liq; el menú
- * «🧮 Consolidado … (actualizar)» vuelve a leer cada liquidación (así entran los cambios hechos a mano).
+ * Arriba (fila 2) se eligen: Año · Desde · Hasta (meses) · Empresas (todas / solo las marcadas ☑) · Vista (Resumen /
+ * Completa / Mes por mes) · Orden. Debajo: aviso 🟡 del IGV no usado (siempre visible), tarjetas con los totales y la tabla.
+ * Se arma con lo guardado en _Liq; el menú «🧮 Consolidado … (actualizar)» vuelve a leer cada liquidación (así entran los
+ * cambios hechos a mano). Al cambiar un filtro o una casilla ☑ se rehace sola (onEdit en CP_Panel.js).
  */
 
-var CP_CONS_COLS_ = ['Empresa', 'RUC', 'Ventas S/', 'Compras S/', 'IGV débito', 'IGV crédito del mes', 'IGV crédito de meses anteriores', 'IGV crédito (total)',
-  '🟡 IGV no usado (no anotado)', 'IGV del mes', 'Saldo a favor', 'IGV a pagar', 'Renta', 'TOTAL A PAGAR', 'SIRE ventas', 'SIRE compras', '✏️', 'Liquidación'];
-var CP_CONS_NUM_ = 12;   // columnas con importes: de la 3 («Ventas S/») a la 14 («TOTAL A PAGAR»)
+// celdas de los filtros (fila 2) · fila donde empieza la tabla
+var CP_CONS_CTL_ = { anio: 'C2', de: 'E2', a: 'G2', emp: 'I2', vista: 'K2', orden: 'M2' };
+var CP_CONS_F_ = 9;
+var CP_CONS_VISTAS_ = ['Resumen', 'Completa', 'Mes por mes'];
+var CP_CONS_ORDEN_ = ['Total a pagar', 'IGV no usado', 'Nombre'];
+var CP_CONS_EMP_ = ['Todas', 'Solo marcadas ☑'];
+
+/** Columnas de la vista Resumen. v(x, c) = valor de un mes (x: fila de _Liq · c: cifras completas del mes) · u: 'ult' = el del último mes. */
+function CP_consColsResumen_() {
+  var n = function (j) { return function (x) { return +x[j] || 0; }; };
+  return [
+    { t: 'Ventas S/', g: 'v', v: n(3) }, { t: 'IGV débito', g: 'v', v: n(5) },
+    { t: 'Compras S/', g: 'c', v: n(4) }, { t: 'Crédito del mes', g: 'c', v: n(17) }, { t: 'Crédito meses ant.', g: 'c', v: n(18) },
+    { t: '✏️ Ajustes', g: 'c', v: function (x, c) { return +c.caj || 0; }, h: 'IGV que cambió por ajustes posteriores del SIRE (ya incluido en el crédito; solo informativo).' },
+    { t: '🟡 IGV no usado', g: 'c', k: 'cna', v: n(19), h: 'SOLO INFORMATIVO: IGV de facturas que estuvieron en la propuesta del SIRE y no se anotaron. No cambia el IGV a pagar.' },
+    { t: 'IGV del mes', g: 'i', v: n(7) }, { t: 'Saldo a favor', g: 'i', k: 'sfp', u: 'ult', v: n(8), h: 'El saldo a favor que pasa al mes siguiente (el del último mes elegido).' },
+    { t: 'Percep. / Reten.', g: 'i', v: function (x, c) { return (+c.per_ || 0) + (+c.ret || 0); } },
+    { t: 'IGV a pagar', g: 'p', k: 'pagar', v: n(9) }, { t: 'Renta', g: 'p', v: n(10) }, { t: 'TOTAL', g: 'p', k: 'total', v: n(11) }
+  ];
+}
+
+/** Columnas de la vista Completa: todas las cifras de la liquidación, con sus grupos. */
+function CP_consColsCompleta_() {
+  var primero = { sfa: 1, pra: 1 }, ultimo = { sfp: 1, prp: 1, coef: 1 };
+  return CP_liqCols_().filter(function (c) { return c.fmt && ['per', 'mes'].indexOf(c.k) < 0; }).map(function (c) {
+    return { t: c.t, g: c.g, k: c.k,
+      u: primero[c.k] ? 'pri' : ultimo[c.k] ? 'ult' : '', fmt: c.fmt, h: c.h || '', v: function (x, m) { return +m[c.k] || 0; } };
+  });
+}
 
 function CP_menuConsolidado() {
   var anio = CP_anioCons_(), emp = CP_empresas_(false), n = 0;
@@ -15,142 +43,260 @@ function CP_menuConsolidado() {
     catch (x) { CP_log_('⚠️ Consolidado', e.nombre, x.message); }
   });
   CP_consolidado_();
-  SpreadsheetApp.getActive().toast('Consolidado ' + anio + ': ' + n + ' liquidación(es) leídas.', CP_.TITULO, 5);
+  try { SpreadsheetApp.getActive().toast('Consolidado ' + anio + ': ' + n + ' liquidación(es) leídas.', CP_.TITULO, 5); } catch (e) {}
+  return n;
 }
 
 function CP_anioCons_() {
-  var h = CP_ss_().getSheetByName(CP_.H_CONS), v = h ? String(h.getRange('C2').getValue()) : '';
+  var h = CP_ss_().getSheetByName(CP_.H_CONS), v = h ? String(h.getRange(CP_CONS_CTL_.anio).getValue()) : '';
   return /^20\d\d$/.test(v) ? v : CP_anioPanel_();
 }
 
+/** Empresas desmarcadas (☐) en el consolidado: se guardan aparte para que no se pierdan al rehacer la hoja. */
+function CP_consNo_() { return CP_json_('CP_CONS_NO', []); }
+
+/** onEdit: cambió un filtro o una casilla ☑ → se rehace. */
+function CP_consEditar_(e) {
+  var r = e.range, a1 = r.getA1Notation(), ctl = Object.keys(CP_CONS_CTL_).map(function (k) { return CP_CONS_CTL_[k]; });
+  if (ctl.indexOf(a1) >= 0) { CP_consolidado_(); return; }
+  if (r.getColumn() === 1 && r.getRow() >= CP_CONS_F_ && r.getNumColumns() === 1) {
+    var filas = CP_json_('CP_CONS_FILAS', {}), ruc = filas[String(r.getRow())];
+    if (!ruc) return;
+    var no = CP_consNo_().filter(function (x) { return x !== ruc; });
+    if (r.getValue() !== true) no.push(ruc);
+    CP_guardarJson_('CP_CONS_NO', no);
+    CP_consolidado_();
+  }
+}
+
 function CP_consolidado_() {
-  var ss = CP_ss_(), h = ss.getSheetByName(CP_.H_CONS) || ss.insertSheet(CP_.H_CONS, 1), N = CP_CONS_COLS_.length;
-  var anio = CP_anioCons_(), mesTxt = String(h.getRange('F2').getValue() || ''), liq = CP_liqResultados_(), emp = CP_empresas_(false);
+  var ss = CP_ss_(), h = ss.getSheetByName(CP_.H_CONS) || ss.insertSheet(CP_.H_CONS, 1);
+  var leer = function (k) { try { return String(h.getRange(CP_CONS_CTL_[k]).getValue() || ''); } catch (e) { return ''; } };
+  var anio = CP_anioCons_(), liq = CP_liqResultados_(), emp = CP_empresas_(false), MES = CP_.MESES;
   var anios = {}; Object.keys(liq).forEach(function (k) { anios[k.split('|')[1].slice(0, 4)] = 1; }); anios[anio] = 1;
   // mes por defecto: el último con datos del año
   var ultimo = 0;
   Object.keys(liq).forEach(function (k) { var p = k.split('|')[1]; if (p.slice(0, 4) === anio && (+liq[k][3] || +liq[k][4])) ultimo = Math.max(ultimo, +p.slice(4)); });
-  var opciones = CP_.MESES.slice(1).concat(['Todo el año']), m = opciones.indexOf(mesTxt) + 1;
-  if (!m) { m = ultimo || 1; mesTxt = CP_.MESES[m]; }
-  var todo = m === 13;
+  var m1 = MES.indexOf(leer('de')), m2 = MES.indexOf(leer('a'));
+  if (m1 < 1) m1 = ultimo || 1;
+  if (m2 < 1) m2 = m1;
+  if (m2 < m1) { var tt = m1; m1 = m2; m2 = tt; }
+  var vista = CP_CONS_VISTAS_.indexOf(leer('vista')) >= 0 ? leer('vista') : 'Resumen';
+  var orden = CP_CONS_ORDEN_.indexOf(leer('orden')) >= 0 ? leer('orden') : 'Total a pagar';
+  var soloMarc = leer('emp') === CP_CONS_EMP_[1];
+  var no = {}; CP_consNo_().forEach(function (r) { no[r] = 1; });
+  var meses = []; for (var mm = m1; mm <= m2; mm++) meses.push(mm);
+  var nomPer = m1 === m2 ? MES[m1] + ' ' + anio : m1 === 1 && m2 === 12 ? 'todo el año ' + anio : MES[m1] + ' a ' + MES[m2] + ' ' + anio;
+  var cols = vista === 'Completa' ? CP_consColsCompleta_() : CP_consColsResumen_(), K = cols.length;
+  var ci = function (k) { for (var j = 0; j < K; j++) if (cols[j].k === k) return j; return -1; };
+  var iNA = ci('cna'), iSF = ci('sfp'), iPag = ci('pagar'), iTot = ci('total');
+  var completo = function (x) { try { return x && x[21] ? JSON.parse(x[21]) : {}; } catch (e) { return {}; } };
+  var faltaCompleto = false;
+  // severidad del estado del SIRE (para mostrar el peor del período)
+  var sev = function (s) { s = String(s || ''); return /^⚠/.test(s) ? 5 : /^⚪/.test(s) && /presentad/i.test(s) ? 4 : /^🟡/.test(s) ? 3 : /^🔁/.test(s) ? 2 : /^✅/.test(s) ? 1 : 0; };
+  var revisar = function (s) { return sev(s) >= 4; };
 
+  /** cifras de una empresa en una lista de meses → {v: [..K], sv, sc, ed, libro, hay, at, av, alertas: []} */
+  var calc = function (e, ms) {
+    var o = { v: new Array(K).fill(0), sv: '', sc: '', ed: '', libro: '', hay: false, at: 0, av: 0, alertas: [] }, pri = {};
+    ms.forEach(function (m) {
+      var x = liq[e.ruc + '|' + anio + ('0' + m).slice(-2)];
+      if (!x) return;
+      var c = completo(x);
+      if (!x[21]) faltaCompleto = true;
+      o.hay = o.hay || !!(+x[3] || +x[4] || +x[11]); o.libro = x[15] || o.libro;
+      cols.forEach(function (col, j) {
+        var val = col.v(x, c);
+        if (col.u === 'ult') o.v[j] = val; else if (col.u === 'pri') { if (!pri[j]) { o.v[j] = val; pri[j] = 1; } } else o.v[j] += val;
+      });
+      o.at += +x[20] || 0; o.av += (+x[19] || 0) - (+x[20] || 0);
+      if (sev(x[12]) >= sev(o.sv)) o.sv = String(x[12] || ''); if (sev(x[13]) >= sev(o.sc)) o.sc = String(x[13] || '');
+      if (revisar(x[12])) o.alertas.push(MES[m] + ' · ventas: ' + x[12]);
+      if (revisar(x[13])) o.alertas.push(MES[m] + ' · compras: ' + x[13]);
+      if (x[14]) o.ed = '✏️';
+    });
+    o.v = o.v.map(function (z) { return Math.round(z * 100) / 100; });
+    return o;
+  };
+
+  // empresas con sus cifras del período
+  var lista = [];
+  emp.forEach(function (e) {
+    var o = calc(e, meses);
+    if (!o.hay && !e.activa) return;
+    o.e = e; o.marc = !no[e.ruc];
+    if (soloMarc && !o.marc) return;
+    lista.push(o);
+  });
+  lista.sort(function (a, b) {
+    if (orden === 'Nombre') return a.e.nombre < b.e.nombre ? -1 : 1;
+    var j = orden === 'IGV no usado' ? iNA : iTot;
+    return (j >= 0 ? b.v[j] - a.v[j] : 0) || (a.e.nombre < b.e.nombre ? -1 : 1);
+  });
+  var marc = lista.filter(function (o) { return o.marc; });
+  var sum = function (arr, j) { return Math.round(arr.reduce(function (s, o) { return s + (o.v[j] || 0); }, 0) * 100) / 100; };
+  // 🟡 en el año (aunque el período elegido no tenga): para que nunca pase desapercibido
+  var naAnio = 0, naEmp = 0;
+  marc.forEach(function (o) {
+    var s = 0; for (var m = 1; m <= 12; m++) { var x = liq[o.e.ruc + '|' + anio + ('0' + m).slice(-2)]; if (x) s += +x[19] || 0; }
+    naAnio += s; if (s) naEmp++;
+  });
+
+  // ── la hoja
+  var nCol = 2 + K + 4;   // ☑ · Empresa · cifras · SIRE ventas · SIRE compras · ✏️ · RUC
+  var filasMes = vista === 'Mes por mes' ? marc.length * (meses.length + 2) : 0;
   h.clear(); h.clearNotes(); h.setConditionalFormatRules([]);
   try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).clearDataValidations(); h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
-  CP_recortar_(h, emp.length * 2 + 20, Math.max(N, 16));
-  var NC = Math.max(N, 16);
+  try { h.showRows(1, h.getMaxRows()); } catch (e) {}
+  CP_recortar_(h, CP_CONS_F_ + lista.length + filasMes + 12, Math.max(nCol, 19));
+  var NC = Math.max(nCol, 19), M = '#,##0.00;[Red]-#,##0.00;"–"', GRIS = CP_.GRIS;
   h.getRange(1, 1, h.getMaxRows(), NC).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
   h.setHiddenGridlines(true);
   h.getRange(1, 1, 1, NC).merge().setValue('  🧮 Consolidado de IGV y renta · todas las empresas').setFontSize(18).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#674EA7');
   h.setRowHeight(1, 44);
-  h.getRange('A2').setValue('  Año').setFontWeight('bold').setFontColor(CP_.GRIS);
-  h.getRange('C2').setValue(anio).setFontWeight('bold').setFontSize(12).setHorizontalAlignment('center').setBackground('#EDE9FE')
-    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(anios).sort().reverse(), true).build());
-  h.getRange('E2').setValue('Mes').setFontWeight('bold').setFontColor(CP_.GRIS).setHorizontalAlignment('right');
-  h.getRange('F2').setValue(mesTxt).setFontWeight('bold').setFontSize(12).setHorizontalAlignment('center').setBackground('#EDE9FE')
-    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(opciones, true).build());
-  h.getRange(2, 8, 1, NC - 7).merge().setValue('De las liquidaciones 🧮 de cada empresa · actualizado ' + CP_ahora_().slice(0, 16) + ' · menú 🧮 Liquidación IGV → Consolidado (actualizar)')
-    .setFontColor(CP_.GRIS).setFontSize(9).setHorizontalAlignment('right');
+
+  // fila 2: filtros
+  var dd = function (a1, val, opciones, etiqueta, celdaEt) {
+    h.getRange(celdaEt).setValue(etiqueta).setFontWeight('bold').setFontColor(GRIS).setHorizontalAlignment('right');
+    h.getRange(a1).setValue(val).setFontWeight('bold').setFontSize(11).setHorizontalAlignment('center').setBackground('#EDE9FE')
+      .setBorder(true, true, true, true, false, false, '#C4B5FD', SpreadsheetApp.BorderStyle.SOLID)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(opciones, true).setAllowInvalid(false).build());
+  };
+  h.getRange(2, 1, 1, NC).setBackground('#F5F3FF');
+  dd(CP_CONS_CTL_.anio, anio, Object.keys(anios).sort().reverse(), 'Año', 'B2');
+  dd(CP_CONS_CTL_.de, MES[m1], MES.slice(1), 'Desde', 'D2');
+  dd(CP_CONS_CTL_.a, MES[m2], MES.slice(1), 'Hasta', 'F2');
+  dd(CP_CONS_CTL_.emp, soloMarc ? CP_CONS_EMP_[1] : CP_CONS_EMP_[0], CP_CONS_EMP_, 'Empresas', 'H2');
+  dd(CP_CONS_CTL_.vista, vista, CP_CONS_VISTAS_, 'Vista', 'J2');
+  dd(CP_CONS_CTL_.orden, orden, CP_CONS_ORDEN_, 'Orden', 'L2');
+  h.getRange(2, 14, 1, NC - 13).merge().setValue('actualizado ' + CP_ahora_().slice(0, 16) + ' · menú 🧮 Liquidación IGV → Consolidado (actualizar)')
+    .setFontColor(GRIS).setFontSize(8).setHorizontalAlignment('right');
   h.setRowHeight(2, 30);
 
-  // ── tabla del mes (o del año)
-  var f0 = 4;
-  h.getRange(f0, 1, 1, N).merge().setValue((todo ? '📅  TODO EL AÑO ' + anio : '📅  ' + CP_.MESES[m].toUpperCase() + ' ' + anio)).setFontWeight('bold').setFontColor('#674EA7');
-  h.getRange(f0 + 1, 1, 1, N).setValues([CP_CONS_COLS_]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setHorizontalAlignment('center').setWrap(true);
-  h.setRowHeight(f0 + 1, 34);
-  // importes de _Liq: [ventas 3, compras 4, débito 5, crédito del mes 17, de meses anteriores 18, crédito total 6, 🟡 no usado 19,
-  //   IGV del mes 7, saldo a favor 8 (el del último mes), a pagar 9, renta 10, total 11] (las columnas 17-19 están al final de _Liq)
-  var SRC = [3, 4, 5, 17, 18, 6, 19, 7, 8, 9, 10, 11], SALDO = 8, K = CP_CONS_NUM_;
-  var filas = [], sumas = new Array(K).fill(0), noUsoAtiempo = [];
-  emp.forEach(function (e) {
-    var meses = todo ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [m], v = new Array(K).fill(0), sv = '', sc = '', ed = '', libro = '', hay = false, at = 0;
-    meses.forEach(function (mm) {
-      var x = liq[e.ruc + '|' + anio + ('0' + mm).slice(-2)];
-      if (!x) return;
-      hay = true; libro = x[15];
-      SRC.forEach(function (j, i) { if (j === SALDO) v[i] = +x[j] || 0; else v[i] += +x[j] || 0; });   // saldo a favor: el del último mes
-      at += +x[20] || 0;
-      if (!todo || x[12] !== '·') sv = String(x[12] || ''); if (!todo || x[13] !== '·') sc = String(x[13] || '');
-      if (x[14]) ed = '✏️';
-    });
-    if (!hay && !e.activa) return;
-    v.forEach(function (z, i) { sumas[i] += z; });
-    noUsoAtiempo.push(at);
-    filas.push([e.nombre, e.ruc].concat(v.map(function (z) { return Math.round(z * 100) / 100; })).concat([todo ? '' : sv, todo ? '' : sc, ed,
-      libro ? '=HYPERLINK("https://docs.google.com/spreadsheets/d/' + libro + '/edit","🧮 Abrir")' : '—']));
+  // fila 3: 🟡 aviso del IGV no usado (siempre visible)
+  var naPer = iNA >= 0 ? sum(marc, iNA) : 0, atPer = marc.reduce(function (s, o) { return s + o.at; }, 0), avPer = marc.reduce(function (s, o) { return s + o.av; }, 0);
+  var fx = function (z) {
+    var t = (Math.round(Math.abs(z) * 100) / 100).toFixed(2).split('.');
+    return (z < 0 ? '-' : '') + 'S/ ' + t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + t[1];
+  };
+  var aviso = naAnio || naPer
+    ? '🟡  IGV NO USADO (facturas no anotadas) · ' + nomPer + ': ' + fx(naPer) + (naPer ? ' — a tiempo de anotar: ' + fx(atPer) + ' · ya vencido: ' + fx(Math.max(0, avPer)) : '') +
+      '   |   en todo ' + anio + ': ' + fx(naAnio) + ' en ' + naEmp + ' empresa(s). Solo informativo: no cambia el IGV a pagar; el detalle está en la liquidación de cada empresa.'
+    : '✅  Sin IGV no usado (no anotado) en ' + anio + ' en las empresas marcadas.';
+  h.getRange(3, 1, 1, NC).merge().setValue(aviso).setFontWeight('bold').setFontSize(11).setWrap(true)
+    .setBackground(naAnio || naPer ? '#FFEDD5' : '#DCFCE7').setFontColor(naAnio || naPer ? '#9A3412' : '#166534')
+    .setBorder(null, true, null, null, null, null, naAnio || naPer ? '#EA580C' : '#16A34A', SpreadsheetApp.BorderStyle.SOLID_THICK);
+  h.setRowHeight(3, 34);
+
+  // filas 4-5: tarjetas
+  var iVen = 0, iCom = 2, iIgv = -1;
+  cols.forEach(function (c, j) { if (c.t === 'IGV del mes') iIgv = j; if (c.t === 'Ventas S/') iVen = j; if (c.t === 'Compras S/') iCom = j; });
+  if (vista === 'Completa') { iVen = -1; iCom = -1; }
+  var tarj = [
+    ['Ventas', vista === 'Completa' ? marc.reduce(function (s, o) { return s + (o.v[ci('vg')] || 0) + (o.v[ci('vng')] || 0); }, 0) : sum(marc, iVen), '#0F172A', '#FFFFFF'],
+    ['Compras', vista === 'Completa' ? marc.reduce(function (s, o) { return s + (o.v[ci('cg')] || 0) + (o.v[ci('cng')] || 0); }, 0) : sum(marc, iCom), '#0F172A', '#FFFFFF'],
+    ['IGV del mes', iIgv >= 0 ? sum(marc, iIgv) : 0, '#0F172A', '#FFFFFF'],
+    ['Saldo a favor', iSF >= 0 ? sum(marc, iSF) : 0, '#15803D', '#FFFFFF'],
+    ['TOTAL A PAGAR', iTot >= 0 ? sum(marc, iTot) : 0, '#B91C1C', '#FFFFFF'],
+    ['🟡 IGV no usado', naPer, '#9A3412', '#FFF7ED']
+  ];
+  tarj.forEach(function (t, i) {
+    var c0 = 2 + i * 3;
+    h.getRange(4, c0, 1, 3).merge().setValue(t[0]).setFontColor(GRIS).setFontSize(9).setHorizontalAlignment('center').setBackground(t[3]);
+    h.getRange(5, c0, 1, 3).merge().setValue(Math.round(t[1] * 100) / 100).setNumberFormat(M).setFontSize(15).setFontWeight('bold')
+      .setFontColor(t[2]).setHorizontalAlignment('center').setBackground(t[3]);
+    h.getRange(4, c0, 2, 3).setBorder(true, true, true, true, null, null, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
   });
-  var M = '#,##0.00;[Red]-#,##0.00;"–"', cS = 3 + K, cT = 2 + K;   // cS: primera columna SIRE · cT: TOTAL A PAGAR
-  if (filas.length) {
-    h.getRange(f0 + 2, 1, filas.length, N).setValues(filas);
-    h.getRange(f0 + 2, 3, filas.length + 1, K).setNumberFormat(M);
-    h.getRange(f0 + 2, cT, filas.length + 1, 1).setFontWeight('bold');
-    h.getRange(f0 + 2, 1, filas.length, 1).setFontWeight('bold');
-    h.getRange(f0 + 2, cS, filas.length, 4).setHorizontalAlignment('center');
-    for (var i = 0; i < filas.length; i++) if (i % 2) h.getRange(f0 + 2 + i, 1, 1, N).setBackground('#F8FAFC');
-    // 🟡 no usado: solo informativo (cursiva) y en la nota cuánto aún está a tiempo
-    h.getRange(f0 + 2, 9, filas.length + 1, 1).setFontColor('#92400E').setFontStyle('italic');
-    h.getRange(f0 + 2, 9, filas.length, 1).setNotes(noUsoAtiempo.map(function (z, i) {
-      return filas[i][8] ? [(todo ? 'En el año' : 'En el mes') + ' · solo informativo.\nAún a tiempo de anotar (12 meses): S/ ' + (Math.round(z * 100) / 100).toFixed(2)] : [''];
-    }));
+  h.setRowHeight(4, 20); h.setRowHeight(5, 32);
+  h.getRange(6, 1, 1, NC).merge().setValue('📅  ' + nomPer.toUpperCase() + ' · ' + vista.toLowerCase() + ' · ' + marc.length + ' de ' + lista.length + ' empresa(s) marcada(s)' +
+    (faltaCompleto && vista === 'Completa' ? '   ⚠️ algunas cifras faltan: use el menú «Consolidado (actualizar)» una vez' : '')).setFontWeight('bold').setFontColor('#674EA7');
+
+  // filas 7-8: grupos y títulos
+  var GR = { v: ['💰 VENTAS', '#1D4ED8'], c: ['🛒 COMPRAS', '#15803D'], i: ['🧮 IGV', '#7C3AED'], p: ['💵 A PAGAR', '#B91C1C'], r: ['📈 RENTA', '#A64D79'] };
+  if (vista === 'Completa') { GR.p = ['🧾 PERCEPCIONES Y RETENCIONES', '#B45309']; GR.t = ['✅ RESULTADO', '#0F172A']; }
+  var gc = 3;
+  while (gc - 3 < K) {
+    var g = cols[gc - 3].g, n = 0; while (gc - 3 + n < K && cols[gc - 3 + n].g === g) n++;
+    var gg = GR[g] || ['', '#334155'];
+    h.getRange(7, gc, 1, n).merge().setValue(gg[0]).setBackground(gg[1]).setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
+    gc += n;
   }
-  var ft = f0 + 2 + filas.length;
-  h.getRange(ft, 1, 1, N).setValues([['TOTAL GRUPO', filas.length + ' empresa(s)'].concat(sumas.map(function (z) { return Math.round(z * 100) / 100; })).concat(['', '', '', ''])])
+  h.getRange(7, 1, 1, 2).setBackground('#334155');
+  h.getRange(7, 3 + K, 1, 4).merge().setValue('SIRE').setBackground('#334155').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
+  var tit = [vista === 'Mes por mes' ? '' : '☑', vista === 'Mes por mes' ? 'Empresa / mes' : 'Empresa'].concat(cols.map(function (c) { return c.t; })).concat(['SIRE ventas', 'SIRE compras', '✏️', 'RUC']);
+  h.getRange(8, 1, 1, nCol).setValues([tit]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setHorizontalAlignment('center').setWrap(true).setFontSize(9);
+  h.getRange(8, 1, 1, nCol).setNotes([['Marque ☑ / desmarque las empresas: los totales y tarjetas suman solo las marcadas. «Empresas → Solo marcadas ☑» oculta las demás.', '']
+    .concat(cols.map(function (c) { return c.h || ''; })).concat(['', '', 'Celdas de la liquidación escritas a mano.', ''])]);
+  if (iNA >= 0) h.getRange(8, 3 + iNA).setBackground('#C2410C');
+  h.setRowHeight(8, 40);
+
+  // tabla
+  var F = CP_CONS_F_, filas = [], notas = [], mapa = {}, fondos = [], negritas = [], chk = [];
+  var link = function (o, txt) { return o.libro ? '=HYPERLINK("https://docs.google.com/spreadsheets/d/' + o.libro + '/edit","' + String(txt).replace(/"/g, '""') + '")' : txt; };
+  var notaNA = function (o) { return iNA >= 0 && o.v[iNA] ? 'Solo informativo.\nA tiempo de anotar (12 meses): ' + fx(o.at) + '\nYa vencido: ' + fx(Math.max(0, o.av)) : ''; };
+  var filaDe = function (o, nombre, conChk) {
+    var nt = new Array(nCol).fill('');
+    if (o.alertas.length) nt[1] = '⚠️ Revisar:\n' + o.alertas.join('\n');
+    if (iNA >= 0) nt[2 + iNA] = notaNA(o);
+    if (o.sv && meses.length > 1) nt[2 + K] = 'El peor estado del período.';
+    notas.push(nt);
+    return [conChk ? o.marc : '', link(o, nombre + (o.alertas.length ? ' ⚠️' : ''))].concat(o.v).concat([o.sv, o.sc, o.ed, o.e.ruc]);
+  };
+  if (vista !== 'Mes por mes') {
+    lista.forEach(function (o, i) { mapa[String(F + i)] = o.e.ruc; filas.push(filaDe(o, o.e.nombre, true)); if (!o.marc) fondos.push([F + i, '#F1F5F9']); });
+    chk.push([F, lista.length]);
+  } else {
+    marc.forEach(function (o) {
+      filas.push(['', link(o, '🏢 ' + o.e.nombre + (o.alertas.length ? ' ⚠️' : ''))].concat(new Array(K).fill('')).concat(['', '', '', o.e.ruc]));
+      notas.push(new Array(nCol).fill('')); fondos.push([F + filas.length - 1, '#E0E7FF']); negritas.push(F + filas.length - 1);
+      meses.forEach(function (m) {
+        var x = calc(o.e, [m]); x.e = o.e;
+        filas.push(filaDe(x, '      ' + MES[m], false));
+      });
+      var st = filaDe(o, '      Subtotal', false); filas.push(st); fondos.push([F + filas.length - 1, '#F1F5F9']); negritas.push(F + filas.length - 1);
+    });
+  }
+  CP_guardarJson_('CP_CONS_FILAS', mapa);
+  if (filas.length) {
+    h.getRange(F, 1, filas.length, nCol).setValues(filas).setNotes(notas);
+    h.getRange(F, 3, filas.length + 1, K).setNumberFormat(M);
+    cols.forEach(function (c, j) { if (c.fmt && c.fmt !== M && !/#,##0\.00/.test(c.fmt)) h.getRange(F, 3 + j, filas.length + 1, 1).setNumberFormat(c.fmt); });
+    h.getRange(F, 2, filas.length, 1).setFontWeight('bold');
+    h.getRange(F, 3 + K, filas.length, 3).setHorizontalAlignment('center');
+    h.getRange(F, 6 + K, filas.length, 1).setNumberFormat('@').setFontColor(GRIS).setFontSize(8);
+    chk.forEach(function (c) { if (c[1]) h.getRange(c[0], 1, c[1], 1).insertCheckboxes().setHorizontalAlignment('center'); });
+    fondos.forEach(function (f) { h.getRange(f[0], 1, 1, nCol).setBackground(f[1]); });
+    negritas.forEach(function (r) { h.getRange(r, 1, 1, nCol).setFontWeight('bold'); });
+    if (iNA >= 0) h.getRange(F, 3 + iNA, filas.length + 1, 1).setBackground('#FFEDD5').setFontColor('#9A3412').setFontWeight('bold');
+    if (iTot >= 0) h.getRange(F, 3 + iTot, filas.length + 1, 1).setFontWeight('bold');
+  }
+  var ft = F + filas.length;
+  var tot = cols.map(function (c, j) { return sum(marc, j); });
+  h.getRange(ft, 1, 1, nCol).setValues([['', 'TOTAL (' + marc.length + (marc.length < lista.length ? ' marcadas' : '') + ')'].concat(tot).concat(['', '', '', ''])])
     .setFontWeight('bold').setBackground('#EDE9FE').setNumberFormat(M);
   h.getRange(ft, 2).setNumberFormat('@');
-  h.getRange(f0 + 1, 1, filas.length + 2, N).setBorder(true, true, true, true, true, true, '#E2E8F0', SpreadsheetApp.BorderStyle.SOLID);
-  try { h.setRowHeightsForced(f0 + 2, filas.length + 1, 26); } catch (e) {}
-  // notas en los títulos
-  h.getRange(f0 + 1, 6, 1, 4).setNotes([['IGV de facturas emitidas en el mismo mes.', 'IGV de facturas de meses anteriores (dentro de 12 meses) anotadas en este mes.',
-    'IGV de compras que entra al cálculo (del mes + meses anteriores + prorrata DGNG si la hay).', 'SOLO INFORMATIVO: IGV de facturas que estuvieron en la propuesta del SIRE y no se anotaron. No cambia el IGV a pagar.']]);
-  h.getRange(f0 + 1, 9).setBackground('#B45309');
+  if (iNA >= 0) h.getRange(ft, 3 + iNA).setBackground('#FED7AA');
+  h.getRange(8, 1, filas.length + 2, nCol).setBorder(true, true, true, true, true, true, '#E2E8F0', SpreadsheetApp.BorderStyle.SOLID);
+  try { h.setRowHeightsForced(F, filas.length + 1, 26); } catch (e) {}
+
   var reglas = [];
-  var rS = h.getRange(f0 + 2, cS, Math.max(1, filas.length), 2);
-  [['✅', '#DCFCE7', '#166534'], ['🔁', '#EDE9FE', '#5B21B6'], ['🟡', '#FEF9C3', '#854D0E'], ['⚠', '#FEE2E2', '#991B1B']].forEach(function (x) {
+  var rS = h.getRange(F, 3 + K, Math.max(1, filas.length), 2);
+  [['✅', '#DCFCE7', '#166534'], ['🔁', '#EDE9FE', '#5B21B6'], ['🟡', '#FEF9C3', '#854D0E'], ['⚠', '#FEE2E2', '#991B1B'], ['⚪', '#FEE2E2', '#991B1B']].forEach(function (x) {
     reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith(x[0]).setBackground(x[1]).setFontColor(x[2]).setRanges([rS]).build());
   });
-  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#B91C1C').setRanges([h.getRange(f0 + 2, cT - 2, filas.length + 1, 3)]).build());
-  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#15803D').setRanges([h.getRange(f0 + 2, cT - 3, filas.length + 1, 1)]).build());
-
-  // ── matriz: total a pagar por empresa y mes
-  var g0 = ft + 2;
-  h.getRange(g0, 1, 1, 15).merge().setValue('🗓️  TOTAL A PAGAR (IGV + RENTA) POR MES · S/').setFontWeight('bold').setFontColor('#674EA7');
-  h.getRange(g0 + 1, 1, 1, 15).setValues([['Empresa', ''].concat(CP_.MES3.slice(1)).concat(['Año'])]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#334155').setHorizontalAlignment('center');
-  var mat = [], notas = [], colT = new Array(13).fill(0);
-  emp.forEach(function (e) {
-    var f = [e.nombre, ''], nt = ['', ''], s = 0, hay = false;
-    for (var mm = 1; mm <= 12; mm++) {
-      var x = liq[e.ruc + '|' + anio + ('0' + mm).slice(-2)];
-      var t = x ? +x[11] || 0 : '';
-      if (x && (+x[3] || +x[4])) hay = true;
-      f.push(x && (+x[3] || +x[4] || t) ? t : '');
-      nt.push(x && (+x[3] || +x[4]) ? 'IGV a pagar S/ ' + (+x[9] || 0) + ' · renta S/ ' + (+x[10] || 0) + ' · saldo a favor S/ ' + (+x[8] || 0) +
-        '\nSIRE ventas: ' + x[12] + '\nSIRE compras: ' + x[13] + (x[14] ? '\n✏️ con celdas editadas a mano' : '') : '');
-      s += +t || 0; colT[mm - 1] += +t || 0;
-    }
-    if (!hay && !e.activa) return;
-    colT[12] += s;
-    f.push(s); nt.push('');
-    mat.push(f); notas.push(nt);
-  });
-  if (mat.length) {
-    h.getRange(g0 + 2, 1, mat.length, 15).setValues(mat).setNotes(notas).setNumberFormat('#,##0;[Red]-#,##0;"–"').setHorizontalAlignment('center');
-    h.getRange(g0 + 2, 1, mat.length, 1).setFontWeight('bold').setHorizontalAlignment('left');
-    for (var k = 0; k < mat.length; k++) h.getRange(g0 + 2 + k, 1, 1, 2).merge();
-    h.getRange(g0 + 2, 15, mat.length, 1).setFontWeight('bold').setBackground('#F8FAFC');
-    reglas.push(SpreadsheetApp.newConditionalFormatRule().setGradientMinpointWithValue('#FFFFFF', SpreadsheetApp.InterpolationType.NUMBER, '0')
-      .setGradientMaxpoint('#F87171').setRanges([h.getRange(g0 + 2, 3, mat.length, 12)]).build());
-  }
-  var gt = g0 + 2 + mat.length;
-  h.getRange(gt, 1, 1, 15).setValues([['TOTAL GRUPO', ''].concat(colT.map(function (z) { return Math.round(z); }))]).setFontWeight('bold').setBackground('#EDE9FE')
-    .setNumberFormat('#,##0;[Red]-#,##0;"–"').setHorizontalAlignment('center');
-  h.getRange(gt, 1, 1, 2).merge().setHorizontalAlignment('left');
-  h.getRange(g0 + 1, 1, mat.length + 2, 15).setBorder(true, true, true, true, true, true, '#E2E8F0', SpreadsheetApp.BorderStyle.SOLID);
-  try { h.setRowHeightsForced(g0 + 2, mat.length + 1, 24); } catch (e) {}
-  h.getRange(gt + 2, 1, 1, NC).merge().setValue('Colores del SIRE: ✅ aceptado tal cual · 🔁 aceptado con cambios · 🟡 solo propuesta · ⚠️ presentado sin comprobantes. ' +
-    'Rojo = a pagar; verde = saldo a favor. Las cifras vienen de las fórmulas de cada liquidación (con lo editado a mano).').setFontColor(CP_.GRIS).setFontSize(8);
+  [iPag, iTot].forEach(function (j) { if (j >= 0) reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#B91C1C').setRanges([h.getRange(F, 3 + j, filas.length + 1, 1)]).build()); });
+  if (iSF >= 0) reglas.push(SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#15803D').setRanges([h.getRange(F, 3 + iSF, filas.length + 1, 1)]).build());
+  reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextContains('⚠️').setFontColor('#B91C1C').setRanges([h.getRange(F, 2, Math.max(1, filas.length), 1)]).build());
   h.setConditionalFormatRules(reglas);
-  h.setColumnWidth(1, 190); h.setColumnWidth(2, 100);
-  for (var c = 3; c <= cT; c++) h.setColumnWidth(c, 96);
-  h.setColumnWidth(cS, 150); h.setColumnWidth(cS + 1, 150); h.setColumnWidth(cS + 2, 70); h.setColumnWidth(cS + 3, 90);
-  for (var c2 = cS + 4; c2 <= NC; c2++) h.setColumnWidth(c2, 60);
-  h.setFrozenRows(2);
+
+  h.getRange(ft + 2, 1, 1, NC).merge().setValue('SIRE: ✅ aceptado tal cual · 🔁 aceptado con cambios · 🟡 solo propuesta · ⚪ sin movimiento · ⚠️ revisar. ' +
+    'Rojo = a pagar; verde = saldo a favor; naranja = IGV no usado (solo informativo). Clic en el nombre → abre su liquidación. ' +
+    'Saldo a favor de un período = el del último mes. Las cifras vienen de las fórmulas de cada liquidación (con lo editado a mano).').setFontColor(GRIS).setFontSize(8).setWrap(true);
+  h.setRowHeight(ft + 2, 30);
+  h.setColumnWidth(1, 34); h.setColumnWidth(2, vista === 'Mes por mes' ? 230 : 200);
+  for (var c = 3; c < 3 + K; c++) h.setColumnWidth(c, vista === 'Completa' ? 92 : 100);
+  h.setColumnWidth(3 + K, 150); h.setColumnWidth(4 + K, 150); h.setColumnWidth(5 + K, 40); h.setColumnWidth(6 + K, 90);
+  for (var c2 = nCol + 1; c2 <= NC; c2++) h.setColumnWidth(c2, 60);
+  try { h.setFrozenColumns(0); } catch (e) {}
+  h.setFrozenRows(8);
 }

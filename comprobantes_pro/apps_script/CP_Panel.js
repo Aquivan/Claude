@@ -220,6 +220,6 @@ function onEdit(e) {
     if (!e || !e.range) return;
     var h = e.range.getSheet(), a1 = e.range.getA1Notation();
     if (h.getName() === CP_.H_PANEL && (a1 === 'C2' || a1 === 'C2:D2')) CP_panel_(String(e.value || ''));
-    if (h.getName() === CP_.H_CONS && (a1 === 'C2' || a1 === 'F2')) CP_consolidado_();
+    if (h.getName() === CP_.H_CONS) CP_consEditar_(e);   // filtros de la fila 2 o casillas ☑
   } catch (x) { console.warn(x); }
 }
