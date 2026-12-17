@@ -124,7 +124,8 @@ var CP_TAREAS_ = [
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
   ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio'],
   ['fotos_sire', '🟡 Traer UNA VEZ a Kontaflux las fotos de la propuesta de compras que guardó la descarga SIRE antigua (para las «No anotadas»)', '¿De qué año? (ej.: 2026)', 'anio'],
-  ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio']
+  ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
+  ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio']
 ];
 
 /** Corre una tarea de la lista (quien llama ya revisó la clave o es el menú de la hoja). */
@@ -146,6 +147,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'liq_diag') return { ok: true, res: CP_liqDiag_(d) };
   if (t === 'descargar_mes') return CP_tareaDescargarMes_(d);
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
+  if (t === 'sire_comparar') return CP_tareaSireComparar_(d);
   if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
   if (t === 'fotos_sire') return CP_tareaFotosSire_(d);
@@ -399,4 +401,92 @@ function CP_tareaAuto_(t, d) {
   }
   return { ok: true, encendido: c.auto, hora: c.autoHora, disparadores: ScriptApp.getProjectTriggers().filter(function (x) { return x.getHandlerFunction() === 'CP_diario'; }).length,
     ultimaVez: CP_prop_('CP_DIARIO_ULT') || 'nunca', hoy: CP_periodosAuto_(new Date(), c), diasConMesAnterior40: prox.join(', ') };
+}
+
+
+/* ============================================================ 🗂️ comparar archivos del SIRE (solo lee) */
+
+/** Filas de un archivo del SIRE guardado en Drive (ZIP o TXT) → {cab: bool, ncol, filas: [{k, igv, fe}]}. */
+function CP_sireLeerArchivo_(file) {
+  var blob = file.getBlob(), txts = [];
+  var b = blob.getBytes();
+  if (b.length > 1 && b[0] === 0x50 && b[1] === 0x4B) { blob.setContentType('application/zip'); Utilities.unzip(blob).forEach(function (x) { txts.push(x.getDataAsString('UTF-8')); }); }
+  else txts.push(blob.getDataAsString('UTF-8'));
+  var out = { cab: true, ncol: 0, filas: [] };
+  txts.forEach(function (t) {
+    var lin = t.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
+    if (!lin.length) return;
+    var cab = lin[0].replace(/\uFEFF/g, '').split('|').map(function (h) { return h.trim(); });
+    out.ncol = cab.length;
+    if (/^\d{11}$/.test(cab[0])) { out.cab = false; return; }   // sin encabezado: no se puede leer por nombre
+    var ix = function (rx) { for (var j = 0; j < cab.length; j++) if (rx.test(cab[j])) return j; return -1; };
+    var iT = ix(/^tipo cp/i), iS = ix(/^serie del cdp|^serie/i), iN = ix(/^nro cp o doc|^nro cp/i), iR = ix(/^nro doc identidad/i), iF = ix(/^fecha de emisi/i);
+    var iI = [ix(/^igv \/ ipm dg$/i), ix(/^igv \/ ipm dgng/i), ix(/^igv \/ ipm dng/i)];
+    lin.slice(1).forEach(function (l) {
+      var c = l.split('|'), g = function (j) { return j < 0 ? '' : String(c[j] || '').trim(); };
+      var tp = g(iT).replace(/\D/g, ''); tp = tp ? ('0' + tp.replace(/^0+/, '')).slice(-2) : '00';
+      var nu = g(iN); if (/^\d+$/.test(nu)) nu = String(+nu);
+      var igv = iI.reduce(function (s, j) { return s + (Number(g(j).replace(/,/g, '')) || 0); }, 0);
+      var fe = g(iF), m = fe.match(/^(\d{2})\/(\d{2})\/(\d{4})/) || fe.match(/^(\d{4})-(\d{2})/);
+      out.filas.push({ k: g(iR).replace(/\D/g, '') + '-' + tp + '-' + g(iS) + '-' + nu, igv: Math.round(igv * 100) / 100,
+        fe: m ? (m[3] ? m[3] + m[2] : m[1] + m[2]) : '' });
+    });
+  });
+  return out;
+}
+
+/** 🗂️ Tarea «sire_comparar» (solo lee): compara los archivos de «_sire» de compras de un mes (o de todo un año) de una empresa
+ *  con el archivo vigente («Registro aceptado compras AAAAMM.zip» / «Propuesta compras AAAAMM.zip»). A GitHub (público) solo
+ *  van cantidades; los importes de IGV quedan en 🩺 Registro de esta hoja. */
+function CP_tareaSireComparar_(d) {
+  var x = String(d.anio || '').replace(/\D/g, ''), idx = parseInt(d.idx, 10) || 0, emps = CP_empresas_(false);
+  if (!/^\d{4}(\d{2})?$/.test(x)) return { ok: false, error: 'mes o año inválido (ej.: 202608 o 2026)' };
+  var anio = x.slice(0, 4), meses = x.length === 6 ? [+x.slice(4)] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  var lista = idx ? [idx] : emps.map(function (_, i) { return i + 1; }), res = [], t0 = Date.now();
+  lista.forEach(function (n) {
+    var e = emps[n - 1]; if (!e || Date.now() - t0 > 300000) return;
+    var cl = null; try { cl = CP_carpetaLibro_(e.ruc, anio, 'compra', false); } catch (z) {}
+    if (!cl) { res.push({ empresa: n, nota: 'sin carpeta de compras ' + anio }); return; }
+    // todo lo aceptado del año (para saber si lo «de más» de una propuesta se anotó en otro mes)
+    var acepAnio = {}, porMes = {};
+    var it = cl.getFolders();
+    while (it.hasNext()) {
+      var mf = it.next(), mm = mf.getName().match(/^(\d\d) · /); if (!mm) continue;
+      var sd = mf.getFoldersByName('_sire'); if (!sd.hasNext()) continue;
+      var arch = [], fi = sd.next().getFiles();
+      while (fi.hasNext()) { var f = fi.next(); if (/^(Propuesta|Registro aceptado) compras \d{6}/.test(f.getName())) arch.push(f); }
+      porMes[+mm[1]] = arch;
+      arch.forEach(function (f) { if (/^Registro aceptado compras \d{6}\.(zip|txt)$/.test(f.getName())) CP_sireLeerArchivo_(f).filas.forEach(function (r) { acepAnio[r.k] = 1; }); });
+    }
+    meses.forEach(function (m) {
+      var arch = porMes[m]; if (!arch || !arch.length) return;
+      var per = anio + ('0' + m).slice(-2), leidos = {};
+      arch.forEach(function (f) { leidos[f.getName()] = CP_sireLeerArchivo_(f); });
+      var base = { R: leidos['Registro aceptado compras ' + per + '.zip'] || leidos['Registro aceptado compras ' + per + '.txt'],
+        P: leidos['Propuesta compras ' + per + '.zip'] || leidos['Propuesta compras ' + per + '.txt'] };
+      var mapa = function (o) { var h = {}; (o ? o.filas : []).forEach(function (r) { h[r.k] = (h[r.k] || 0) + r.igv; }); return h; };
+      var mR = mapa(base.R), filas = [], log = [];
+      Object.keys(leidos).sort().forEach(function (nom) {
+        var o = leidos[nom], tipo = /^Registro/.test(nom) ? 'R' : 'P', mb = mapa(base[tipo]), me = mapa(o);
+        var sol = 0, fal = 0, dif = 0, igv = 0, noAcep = 0, noAcepAnio = 0, feMas = {};
+        Object.keys(me).forEach(function (k) {
+          igv += me[k];
+          if (!(k in mb)) sol++; else if (Math.abs(mb[k] - me[k]) > 0.01) dif++;
+          if (tipo === 'P' && !(k in mR)) { noAcep++; if (!acepAnio[k]) noAcepAnio++; }
+        });
+        Object.keys(mb).forEach(function (k) { if (!(k in me)) fal++; });
+        if (tipo === 'P') o.filas.forEach(function (r) { if (!(r.k in mR) && !acepAnio[r.k]) feMas[r.fe || '?'] = (feMas[r.fe || '?'] || 0) + 1; });
+        var etiqueta = nom.replace(/ compras \d{6}/, '').replace(/\.(zip|txt)$/, '');
+        var fila = { archivo: etiqueta, facturas: o.filas.length, encabezado: o.cab, columnas: o.ncol,
+          igual_al_vigente: !sol && !fal && !dif, solo_en_este: sol, faltan_vs_vigente: fal, otro_igv: dif };
+        if (tipo === 'P') { fila.no_estan_en_aceptado_del_mes = noAcep; fila.no_anotadas_en_todo_el_anio = noAcepAnio; fila.no_anotadas_por_mes_emision = feMas; }
+        filas.push(fila);
+        log.push(etiqueta + ': ' + o.filas.length + ' fact. · IGV S/ ' + (Math.round(igv * 100) / 100).toFixed(2) + (fila.igual_al_vigente ? ' · igual al vigente' : ' · distinto: +' + sol + ' / −' + fal + ' / IGV ' + dif) +
+          (tipo === 'P' ? ' · no anotadas en el año: ' + noAcepAnio : ''));
+      });
+      try { CP_log_('🗂️ Comparar SIRE', e.nombre, per + '\n' + log.join('\n')); } catch (z) {}
+      res.push({ empresa: n, periodo: per, archivos: filas });
+    });
+  });
+  return { ok: true, res: res };
 }
