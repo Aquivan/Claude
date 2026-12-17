@@ -127,6 +127,7 @@ var CP_TAREAS_ = [
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['paquete_ver', '🔎 Revisar el paquete de compras de un mes: monedas, tipo de cambio e IGV (solo mira, no cambia nada)', '¿Qué mes? (ej.: 202608; empresa con «idx»)', 'anio'],
   ['sire_comparar', '🗂️ Comparar los archivos del SIRE guardados en «_sire» (compras; solo mira, no cambia nada)', '¿Qué mes o año? (ej.: 202608 o 2026; empresa con «idx»)', 'anio'],
+  ['liq_cuadrar', '⚖️ Cuadrar un mes de compras: libro (y Compras · Grupo) contra la liquidación, factura por factura (solo mira)', '¿Qué mes? (ej.: 202611; empresa con «idx»)', 'anio'],
   ['sire_limpiar', '🧹 Copias «(hasta …)» de «_sire» que sobran (todas sus facturas están en el archivo vigente). Solo cuenta; con «correr = borrar» las manda a la papelera', '¿Qué mes o año? (ej.: 202612 o 2026; empresa con «idx», vacío = todas)', 'anio']
 ];
 
@@ -151,6 +152,7 @@ function CP_tareaCorrer_(d) {
   if (t === 'duplicados') return CP_tareaDuplicados_(d);
   if (t === 'sire_comparar') return CP_tareaSireComparar_(d);
   if (t === 'sire_limpiar') return CP_tareaSireLimpiar_(d);
+  if (t === 'liq_cuadrar') return CP_tareaLiqCuadrar_(d);
   if (t === 'paquete_ver') return CP_tareaPaqueteVer_(d);
   if (t === 'auto_ver' || t === 'auto_encender' || t === 'auto_apagar' || t === 'diario_respaldo') return CP_tareaAuto_(t, d);
   if (t === 'retencion') return CP_tareaRetencion_(d);
@@ -509,6 +511,48 @@ function CP_tareaSireComparar_(d) {
   return { ok: true, res: res };
 }
 
+
+/** ⚖️ Tarea «liq_cuadrar» (solo lee): compara el IGV de compras de un mes en el libro (🧾 Comprobantes, lo que suma Compras ·
+ *  Grupo) con el de la liquidación (_Datos, libro «C»), factura por factura. A GitHub van cantidades y la parte de la diferencia
+ *  que explica cada causa; el detalle con importes queda en 🩺 Registro. */
+function CP_tareaLiqCuadrar_(d) {
+  var per = String(d.anio || '').replace(/\D/g, ''), n = parseInt(d.idx, 10) || 0, e = CP_empresas_(false)[n - 1];
+  if (!/^\d{6}$/.test(per) || !e) return { ok: false, error: 'falta mes (AAAAMM) o empresa (idx)' };
+  var anio = per.slice(0, 4), C = CP_C_, r2 = function (v) { return Math.round(v * 100) / 100; };
+  CP_VENTA_ = false;
+  var lb = CP_libro_(e.ruc, anio, false, 'compra'); if (!lb) return { ok: false, error: 'sin libro de compras ' + anio };
+  var L = {}, info = {};
+  CP_leer_(lb.getSheetByName('🧾 Comprobantes'), CP_COLS_.length).forEach(function (f) {
+    if (CP_grpPeriodo_(f[C['Período']]).replace('-', '') !== per) return;
+    var k = String(f[C['Clave']]), no = /^🟡/.test(String(f[C['📋 Registro SIRE']]));
+    if (no) return;
+    L[k] = (L[k] || 0) + (Number(f[C['IGV']]) || 0);
+    info[k] = { doc: f[C['Serie-N°']], tipo: String(f[C['Tipo']]).slice(0, 2), mon: f[C['Mon.']] };
+  });
+  var liq = CP_liqLibro_(e.ruc, anio, false), hd = liq && liq.getSheetByName(CP_LIQ_H_.DAT);
+  if (!hd) return { ok: false, error: 'sin liquidación ' + anio };
+  var ix = function (k) { return 6 + CP_LIQ_CAMPOS_.indexOf(k); }, iDG = ix('idg'), iGN = ix('idgng'), iNG = ix('idng');
+  var Q = {}, Qdg = {}, nc = 6 + CP_LIQ_CAMPOS_.length;
+  hd.getRange(2, 1, Math.max(1, hd.getLastRow() - 1), nc).getValues().forEach(function (f) {
+    if (String(f[1]) !== per || f[2] !== 'C') return;
+    var k = String(f[0]);
+    Qdg[k] = (Qdg[k] || 0) + (Number(f[iDG]) || 0);
+    Q[k] = (Q[k] || 0) + (Number(f[iDG]) || 0) + (iGN > 5 ? Number(f[iGN]) || 0 : 0) + (iNG > 5 ? Number(f[iNG]) || 0 : 0);
+    if (!info[k]) info[k] = { doc: f[5], tipo: '', mon: '' };
+  });
+  var tL = 0, tQ = 0, tDG = 0, cat = { solo_en_libro: [0, 0], solo_en_liquidacion: [0, 0], igv_distinto: [0, 0], igv_no_es_DG: [0, 0] }, det = [], porTipo = {};
+  var todas = {}; Object.keys(L).concat(Object.keys(Q)).forEach(function (k) { todas[k] = 1; });
+  Object.keys(todas).forEach(function (k) {
+    var a = L[k] || 0, b = Q[k] || 0, g = Qdg[k] || 0; tL += a; tQ += b; tDG += g;
+    var c = !(k in Q) ? 'solo_en_libro' : !(k in L) ? 'solo_en_liquidacion' : Math.abs(a - b) > 0.01 ? 'igv_distinto' : '';
+    if (c) { cat[c][0]++; cat[c][1] += a - g; det.push(c + ' · ' + info[k].doc + ' · ' + info[k].tipo + ' ' + info[k].mon + ' · libro ' + r2(a) + ' · liquidación ' + r2(g)); porTipo[info[k].tipo + ' ' + info[k].mon] = (porTipo[info[k].tipo + ' ' + info[k].mon] || 0) + 1; }
+    if (k in Q && Math.abs(b - g) > 0.01) { cat.igv_no_es_DG[0]++; cat.igv_no_es_DG[1] += b - g; if (!c) det.push('igv_no_es_DG · ' + info[k].doc + ' · ' + r2(b - g)); }
+  });
+  var dif = tL - tDG, out = { ok: true, periodo: per, facturas_libro: Object.keys(L).length, facturas_liquidacion: Object.keys(Q).length, libro_entre_liquidacion: tDG ? r2(tL / tDG * 10000) / 10000 : null, causas: {}, tipos_con_diferencia: porTipo };
+  Object.keys(cat).forEach(function (c) { out.causas[c] = { facturas: cat[c][0], parte_de_la_diferencia: dif ? Math.round(cat[c][1] / dif * 1000) / 1000 : 0 }; });
+  try { CP_log_('⚖️ Cuadrar compras ' + per, e.nombre, 'IGV libro ' + r2(tL) + ' · liquidación (DG) ' + r2(tDG) + ' · diferencia ' + r2(dif) + '\n' + det.join('\n').slice(0, 45000)); } catch (z) {}
+  return out;
+}
 
 /** 🧹 Tarea «sire_limpiar»: en «_sire» (compras y ventas) busca las copias «(hasta …)» que SOBRAN: todas sus facturas están,
  *  con el mismo IGV, en el archivo vigente del mismo tipo (Propuesta con Propuesta, Registro con Registro). Sin «correr = borrar»
