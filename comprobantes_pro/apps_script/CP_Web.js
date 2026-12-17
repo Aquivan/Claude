@@ -522,6 +522,25 @@ function CP_tareaPaqueteVer_(d) {
     }
   }
   if (!paq) return { ok: false, error: 'sin _paquete.json de ' + per };
+  // ¿el TXT del SIRE trae las facturas en dólares EN DÓLARES o ya en soles? Se compara su «Total CP» con el total del JSON de
+  // SUNAT de esa factura (siempre en la moneda de la factura): igual → dólares; igual × tipo de cambio → soles.
+  var moneda = { comparadas: 0, sire_en_dolares: 0, sire_en_soles: 0, otra_cosa: 0, sin_json: 0 };
+  try {
+    var dat = null, it2 = cl.getFolders();
+    while (it2.hasNext()) { var m2 = it2.next(); if (m2.getName().indexOf(per.slice(4) + ' · ') === 0) { var d2 = m2.getFoldersByName('_datos'); if (d2.hasNext()) dat = d2.next(); } }
+    (paq.comprobantes || []).forEach(function (r) {
+      if (String(r.moneda || 'PEN') === 'PEN' || moneda.comparadas >= 25 || !dat) return;
+      var fj = dat.getFilesByName(r.ruc + '-' + r.tipo + '-' + r.serie + '-' + r.numero + '.json');
+      if (!fj.hasNext()) { moneda.sin_json++; return; }
+      var j = JSON.parse(fj.next().getBlob().getDataAsString('UTF-8')), jt = Number(String(j.montoTotalGeneral || '').replace(/,/g, ''));
+      var st = Math.abs(Number(r.total) || 0), tc = Number(r.tc) || 0;
+      if (!jt || !st) { moneda.otra_cosa++; return; }
+      moneda.comparadas++;
+      if (Math.abs(st - jt) <= 0.05) moneda.sire_en_dolares++;
+      else if (tc && Math.abs(st - jt * tc) <= Math.max(1, jt * tc * 0.002)) moneda.sire_en_soles++;
+      else moneda.otra_cosa++;
+    });
+  } catch (eM) { moneda.error = String(eM.message).slice(0, 80); }
   var c = { filas: 0, no_anotadas: 0, repetidas: 0, monedas: {}, tc_vacio: 0 }, s = { liq: 0, crudo: 0, liqMes: 0, crudoMes: 0, usdLiq: 0, usdCrudo: 0 }, vistos = {};
   var ej = [];
   (paq.comprobantes || []).forEach(function (r) {
@@ -546,7 +565,7 @@ function CP_tareaPaqueteVer_(d) {
       '\nFacturas en otra moneda: liquidación ' + R(s.usdLiq) + ' · TXT ' + R(s.usdCrudo));
   } catch (z) {}
   var claves = Object.keys(paq.comprobantes[0] || {}).filter(function (k) { return /igv|xml|json|mto|monto|imp/i.test(k); });
-  return { ok: true, periodo: per, modo: paq.modo, cuenta: c,
+  return { ok: true, periodo: per, modo: paq.modo, cuenta: c, moneda_del_txt: moneda,
     proporcion_liquidacion_sobre_txt: s.crudo ? Math.round(s.liq / s.crudo * 10000) / 10000 : null,
     proporcion_del_mes: s.crudoMes ? Math.round(s.liqMes / s.crudoMes * 10000) / 10000 : null,
     parte_de_la_diferencia_por_otra_moneda: (s.liq - s.crudo) ? Math.round((s.usdLiq - s.usdCrudo) / (s.liq - s.crudo) * 10000) / 10000 : null,
