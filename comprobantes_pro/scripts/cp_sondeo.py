@@ -28,6 +28,23 @@ if e.get("MODO") == "ajustes":   # 🔧 ¿qué descargas de AJUSTES del RCE entr
             vistos[(str(r.get("codProceso")), M(r.get("desProceso") or ""), M(r.get("desEstadoProceso") or ""),
                     ",".join(sorted({M(_re.sub(r"\d", "9", a.get("nomArchivoReporte") or ""))[:60] for a in arch})))] += 1
         print(f"tickets del {periodo}: {len(d.get('registros') or [])}")
+        import cp_modelo as Mo0
+        for r in d.get("registros") or []:   # los archivos de ajustes / consolidado que ya existen (pedidos a mano): forma y cantidades
+            if str(r.get("codProceso")) not in ("67", "69"):
+                continue
+            det = r.get("detalleTicket") or {}
+            for a in r.get("archivoReporte") or det.get("archivoReporte") or []:
+                try:
+                    b = sun._bajar({"nombre": a["nomArchivoReporte"], "tipo": a.get("codTipoAchivoReporte") or a.get("codTipoArchivoReporte"),
+                                    "per": r.get("perTributario") or periodo, "proc": r.get("codProceso"), "ticket": r.get("numTicket")}, "compra")
+                    fl = S.filas_de([b])
+                    cab = list(fl[0].keys()) if fl else []
+                    est = collections.Counter((Mo0.de_sire(f, periodo, "compra").get("est_sire") or "(vacío)") for f in fl)
+                    pers = collections.Counter(next((v for k, v in f.items() if k.strip().lower() == "periodo"), "?") for f in fl)
+                    print(f"  ya existe proceso {r.get('codProceso')}: {len(b)} bytes · filas {len(fl)} · columnas {len(cab)} · Est.Comp {dict(est)} · periodos {dict(pers)}")
+                    print("    columnas:", " | ".join(M(c)[:30] for c in cab))
+                except Exception as x:  # noqa: BLE001
+                    print(f"  ya existe proceso {r.get('codProceso')}: no se pudo bajar: {M(x)}")
         for k, v in vistos.most_common():
             print(f"  proceso {k[0]} · {k[1]} · {k[2]} · archivos: {k[3]} · x{v}")
     except Exception as x:  # noqa: BLE001
