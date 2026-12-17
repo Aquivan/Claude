@@ -549,6 +549,7 @@ function CP_tareaSireAjustes_(d) {
         var nu = g(I.n); if (/^\d+$/.test(nu)) nu = String(+nu);
         var k = g(I.r).replace(/\D/g, '') + '-' + tp + '-' + g(I.s) + '-' + nu;
         var r = { k: k, doc: tp + ' ' + g(I.s) + '-' + nu, tipo: tp, letra: g(I.s).charAt(0), est: g(I.est) || '(vacío)', per: g(I.per),
+          parts: { bdg: v('bdg'), idg: v('idg'), bdgng: v('bgn'), idgng: v('ign'), bdng: v('bng'), idng: v('ing'), ng: v('ng'), isc: v('isc'), icb: v('icb'), otros: v('otr'), total: v('tot') },
           gr: v('bdg') + v('idg') + v('bgn') + v('ign') + v('bng') + v('ing'), igv: v('idg') + v('ign') + v('ing'), ng: v('ng'), otros: v('isc') + v('icb') + v('otr'), tot: v('tot') };
         r.resto = r.tot - r.gr - r.ng - r.otros;
         filas[k] = r;
@@ -569,7 +570,9 @@ function CP_tareaSireAjustes_(d) {
     if (Math.abs(r.resto) > 0.05) { soloTotal.push({ tipo: r.tipo, letra: r.letra, est: r.est, en_propuesta: !!p, resto: f6(r.resto) }); log.push('SOLO TOTAL · ' + linea); }
     if (P && !p) { agregadas.push({ tipo: r.tipo, letra: r.letra, est: r.est, gravado: f6(r.gr), igv: f6(r.igv), ng: f6(r.ng), resto: f6(r.resto) }); log.push('AGREGADA (no estaba en la propuesta) · ' + linea); }
     else if (p && (Math.abs(p.gr - r.gr) > 0.01 || Math.abs(p.ng - r.ng) > 0.01 || Math.abs(p.tot - r.tot) > 0.01)) {
-      cambiadas.push({ tipo: r.tipo, est: r.est, d_gravado: f6(r.gr - p.gr), d_igv: f6(r.igv - p.igv), d_ng: f6(r.ng - p.ng), d_total: f6(r.tot - p.tot) });
+      var cx = { tipo: r.tipo, est: r.est, d_gravado: f6(r.gr - p.gr), d_igv: f6(r.igv - p.igv), d_ng: f6(r.ng - p.ng), d_total: f6(r.tot - p.tot) };
+      if (Math.abs(r.ng - p.ng) > 0.01) { var pa = function (o) { var z = {}; Object.keys(o.parts).forEach(function (q) { if (o.parts[q]) z[q] = f6(o.parts[q]); }); return z; }; cx.aceptado = pa(r); cx.propuesta = pa(p); }
+      cambiadas.push(cx);
       log.push('CAMBIÓ vs propuesta · ' + linea + ' · propuesta: gravado+IGV ' + r2(p.gr) + ' NG ' + r2(p.ng) + ' total ' + r2(p.tot));
     }
   });
