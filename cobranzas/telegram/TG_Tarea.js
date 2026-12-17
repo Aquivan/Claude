@@ -40,6 +40,10 @@ function TG_tareaCorrer_(d) {
     puerta: (typeof TG_TAREA_SHA_ !== 'undefined' && TG_TAREA_SHA_) ? 'abierta' : 'sin huella (se pone sola al desplegar)' };
   if (t === 'avisos_buzon') return TG_tareaAvisosBuzon_();
   if (t === 'buzon_ajuste') {   // anio = todas / importantes · correr = si / no (mensajes). Vacío = no cambia eso.
+    if (String(d.idx || '') === 'ver') {   // diagnóstico: nombres de los parámetros (columna A) y si su valor tiene lista
+      var shV = TG_ss_().getSheetByName(TG_HOJA_), nV = Math.min(shV.getLastRow(), 30), aV = shV.getRange(1, 1, nV, 2).getValues(), vV = shV.getRange(1, 2, nV, 1).getDataValidations();
+      return { ok: true, filas: aV.map(function (r, i) { var dv = vV[i][0]; return (i + 1) + ': ' + String(r[0]).slice(0, 40) + (dv ? ' [lista: ' + String(dv.getCriteriaValues()[0]).slice(0, 40) + ']' : ''); }) };
+    }
     var ssB = TG_ss_(), niv = String(d.nivel || d.anio || '').toLowerCase(), msj = String(d.correr || '').toLowerCase();
     if (/^tod/.test(niv)) TG_guardarParametro_(ssB, 'notifNivel', 'Todas'); else if (/^imp/.test(niv)) TG_guardarParametro_(ssB, 'notifNivel', 'Importantes');
     if (/^s/.test(msj)) TG_guardarParametro_(ssB, 'notifMensajes', 'SI'); else if (/^n/.test(msj)) TG_guardarParametro_(ssB, 'notifMensajes', 'NO');
