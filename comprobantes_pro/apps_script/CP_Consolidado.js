@@ -166,11 +166,13 @@ function CP_consolidado_() {
   h.clear(); h.clearNotes(); h.setConditionalFormatRules([]);
   try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).clearDataValidations(); h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
   try { h.showRows(1, h.getMaxRows()); } catch (e) {}
-  CP_recortar_(h, CP_CONS_F_ + lista.length + filasMes + 12, Math.max(nCol, 19));
-  var NC = Math.max(nCol, 19), M = '#,##0.00;[Red]-#,##0.00;"–"', GRIS = CP_.GRIS;
+  CP_recortar_(h, CP_CONS_F_ + lista.length + filasMes + 12, Math.max(nCol, 20));
+  var NC = Math.max(nCol, 20), M = '#,##0.00;[Red]-#,##0.00;"–"', GRIS = CP_.GRIS;
   h.getRange(1, 1, h.getMaxRows(), NC).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
   h.setHiddenGridlines(true);
-  h.getRange(1, 1, 1, NC).merge().setValue('  🧮 Consolidado de IGV y renta · todas las empresas').setFontSize(18).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#674EA7');
+  // 📌 filas combinadas en dos partes (A:B y C:fin) para poder inmovilizar ☑ y Empresa al deslizar a la derecha
+  h.getRange(1, 1, 1, 2).merge().setBackground('#674EA7');
+  h.getRange(1, 3, 1, NC - 2).merge().setValue('🧮 Consolidado de IGV y renta · todas las empresas').setFontSize(18).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#674EA7');
   h.setRowHeight(1, 44);
 
   // fila 2: filtros
@@ -178,7 +180,7 @@ function CP_consolidado_() {
   var vis = [1, 2];
   cols.forEach(function (c, j) { if (!c.d) vis.push(3 + j); });
   for (var vs = 3 + K; vs <= nCol; vs++) vis.push(vs);
-  while (vis.length < 19) vis.push(vis[vis.length - 1] + 1);   // por si hubiera pocas columnas
+  while (vis.length < 20) vis.push(vis[vis.length - 1] + 1);   // por si hubiera pocas columnas
   var tramo = function (fila, a, b) { return h.getRange(fila, vis[a], 1, vis[b] - vis[a] + 1); };
   var pos = {};
   var dd = function (i, k, val, opciones, etiqueta) {
@@ -211,7 +213,9 @@ function CP_consolidado_() {
       (naPer ? ' — aún a tiempo de anotar: ' + fx(atPer) + ' · ya vencido: ' + fx(Math.max(0, avPer)) : '') +
       (m2 < 12 && naAnio !== naPer ? '   |   en todo ' + anio + ': ' + fx(naAnio) : '') + '. Solo informativo: no cambia el IGV a pagar.'
     : '✅  Sin IGV no usado (no anotado) en ' + anio + ' en las empresas marcadas.';
-  h.getRange(3, 1, 1, NC).merge().setValue(aviso).setFontWeight('bold').setFontSize(11).setWrap(true)
+  h.getRange(3, 1, 1, 2).merge().setValue(naAnio || naPer ? '🟡 IGV NO USADO' : '✅ IGV no usado').setFontWeight('bold').setFontSize(11)
+    .setBackground(naAnio || naPer ? '#FFEDD5' : '#DCFCE7').setFontColor(naAnio || naPer ? '#9A3412' : '#166534');
+  h.getRange(3, 3, 1, NC - 2).merge().setValue(aviso.replace(/^🟡\s+IGV NO USADO\s*/, '').replace(/^✅\s+/, '')).setFontWeight('bold').setFontSize(11).setWrap(true)
     .setBackground(naAnio || naPer ? '#FFEDD5' : '#DCFCE7').setFontColor(naAnio || naPer ? '#9A3412' : '#166534')
     .setBorder(null, true, null, null, null, null, naAnio || naPer ? '#EA580C' : '#16A34A', SpreadsheetApp.BorderStyle.SOLID_THICK);
   h.setRowHeight(3, 34);
@@ -229,13 +233,14 @@ function CP_consolidado_() {
     ['🟡 IGV no usado (acumulado)', naPer, '#9A3412', '#FFF7ED']
   ];
   tarj.forEach(function (t, i) {
-    tramo(4, 1 + 3 * i, 3 + 3 * i).merge().setValue(t[0]).setFontColor(GRIS).setFontSize(9).setHorizontalAlignment('center').setBackground(t[3]);
-    tramo(5, 1 + 3 * i, 3 + 3 * i).merge().setValue(Math.round(t[1] * 100) / 100).setNumberFormat(M).setFontSize(15).setFontWeight('bold')
+    tramo(4, 2 + 3 * i, 4 + 3 * i).merge().setValue(t[0]).setFontColor(GRIS).setFontSize(9).setHorizontalAlignment('center').setBackground(t[3]);
+    tramo(5, 2 + 3 * i, 4 + 3 * i).merge().setValue(Math.round(t[1] * 100) / 100).setNumberFormat(M).setFontSize(15).setFontWeight('bold')
       .setFontColor(t[2]).setHorizontalAlignment('center').setBackground(t[3]);
-    h.getRange(4, vis[1 + 3 * i], 2, vis[3 + 3 * i] - vis[1 + 3 * i] + 1).setBorder(true, true, true, true, null, null, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+    h.getRange(4, vis[2 + 3 * i], 2, vis[4 + 3 * i] - vis[2 + 3 * i] + 1).setBorder(true, true, true, true, null, null, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
   });
   h.setRowHeight(4, 20); h.setRowHeight(5, 32);
-  h.getRange(6, 1, 1, NC).merge().setValue('📅  ' + nomPer.toUpperCase() + ' · ' + (unaEmp ? '🏢 ' + unaEmp.nombre + ' mes por mes (' + (completa ? 'completa' : 'resumen') + ')' :
+  h.getRange(6, 1, 1, 2).merge().setValue('📅  ' + nomPer.toUpperCase()).setFontWeight('bold').setFontColor('#674EA7');
+  h.getRange(6, 3, 1, NC - 2).merge().setValue((unaEmp ? '🏢 ' + unaEmp.nombre + ' mes por mes (' + (completa ? 'completa' : 'resumen') + ')' :
     vista.toLowerCase() + ' · ' + marc.length + ' de ' + lista.length + ' empresa(s) marcada(s)') +
     (faltaCompleto && completa ? '   ⚠️ algunas cifras faltan: use el menú «Consolidado (actualizar)» una vez' : '') +
     '   ·   actualizado ' + CP_ahora_().slice(0, 16)).setFontWeight('bold').setFontColor('#674EA7');
@@ -324,7 +329,7 @@ function CP_consolidado_() {
   reglas.push(SpreadsheetApp.newConditionalFormatRule().whenTextContains('⚠️').setFontColor('#B91C1C').setRanges([h.getRange(F, 2, Math.max(1, filas.length), 1)]).build());
   h.setConditionalFormatRules(reglas);
 
-  h.getRange(ft + 2, 1, 1, NC).merge().setValue('SIRE: ✅ aceptado tal cual · 🔁 aceptado con cambios · 🟡 solo propuesta · ⚪ sin movimiento · ⚠️ revisar. ' +
+  h.getRange(ft + 2, 3, 1, NC - 2).merge().setValue('SIRE: ✅ aceptado tal cual · 🔁 aceptado con cambios · 🟡 solo propuesta · ⚪ sin movimiento · ⚠️ revisar. ' +
     'Rojo = a pagar; verde = saldo a favor; naranja = IGV no usado (solo informativo); 🟣 fucsia = cifra escrita a mano en la liquidación (la nota dice en qué mes). Clic en el nombre → abre su liquidación. ' +
     'Saldo a favor de un período = el del último mes. Las cifras vienen de las fórmulas de cada liquidación (con lo editado a mano).').setFontColor(GRIS).setFontSize(8).setWrap(true);
   h.setRowHeight(ft + 2, 30);
@@ -342,6 +347,6 @@ function CP_consolidado_() {
       d0 = null;
     }
   }
-  try { h.setFrozenColumns(0); } catch (e) {}
+  try { h.setFrozenColumns(2); } catch (e) { console.warn('inmovilizar: ' + e.message); }   // 📌 ☑ y Empresa fijos al deslizar
   h.setFrozenRows(8);
 }

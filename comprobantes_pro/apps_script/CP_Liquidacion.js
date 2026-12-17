@@ -12,7 +12,7 @@
  * Se puede apagar en ⚙️ Opciones («Liquidación de IGV»). Si algo falla, no detiene la descarga.
  */
 
-var CP_LIQ_VER_ = '6';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
+var CP_LIQ_VER_ = '7';   // súbalo cada vez que cambien las columnas: así los libros que ya existen se rehacen solos
 /** 🟣 Lo escrito a mano se pinta de fucsia (fondo de la celda). Opción ⚙️ «manoFucsia» (apagada = naranja como antes, sin marcar percepciones/retenciones). */
 var CP_MANO_ = { bg: '#F0ABFC', fg: '#701A75', bgViejo: '#FFEDD5', fgViejo: '#C2410C' };
 function CP_manoFucsia_() { try { return CP_cfg_().manoFucsia !== false; } catch (e) { return true; } }
@@ -216,10 +216,14 @@ function CP_liqHojaLiq_(h, ruc, anio) {
   h.getRange(1, 1, h.getMaxRows(), n).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
   h.setHiddenGridlines(true);
 
-  h.getRange(1, 1, 1, n).merge().setValue('🧮 Liquidación de IGV y renta ' + anio).setFontSize(16).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(CP_.ACENTO);
+  // 📌 filas 1-3 combinadas en dos partes (A:B y C:fin) para poder inmovilizar «Mes» y «Período» al deslizar a la derecha
+  h.getRange(1, 1, 1, 2).merge().setValue('🧮 ' + anio).setFontSize(16).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(CP_.ACENTO).setHorizontalAlignment('center');
+  h.getRange(1, 3, 1, n - 2).merge().setValue('Liquidación de IGV y renta ' + anio).setFontSize(16).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(CP_.ACENTO);
   h.setRowHeight(1, 38);
-  h.getRange(2, 1, 1, n).merge().setValue((CP_empresa_(ruc).nombre || '') + ' · RUC ' + ruc + ' · datos del SIRE descargados con ⚡ Kontaflux').setFontColor(CP_.GRIS);
-  h.getRange(3, 1, 1, n).merge().setValue('Todo es fórmula. Puede escribir encima de cualquier cifra: quedará marcada ✏️ (fondo fucsia, con la fórmula original en la nota). ' +
+  h.getRange(2, 1, 1, 2).merge();
+  h.getRange(2, 3, 1, n - 2).merge().setValue((CP_empresa_(ruc).nombre || '') + ' · RUC ' + ruc + ' · datos del SIRE descargados con ⚡ Kontaflux').setFontColor(CP_.GRIS);
+  h.getRange(3, 1, 1, 2).merge();
+  h.getRange(3, 3, 1, n - 2).merge().setValue('Todo es fórmula. Puede escribir encima de cualquier cifra: quedará marcada ✏️ (fondo fucsia, con la fórmula original en la nota). ' +
     'Percepciones y retenciones van a mano (amarillo). Abra el detalle con los botones [+] de arriba. Parámetros en ⚙️.').setFontColor(CP_.GRIS).setFontSize(9);
 
   // fila 4: grupos · fila 5: títulos
@@ -271,8 +275,7 @@ function CP_liqHojaLiq_(h, ruc, anio) {
   h.getRange(4, 1, 15, n).setBorder(true, true, true, true, true, true, CP_.LINEA, SpreadsheetApp.BorderStyle.SOLID);
   try { h.setRowHeightsForced(F0, 13, 24); } catch (e) {}
   h.setFrozenRows(5);
-  // El título va combinado a todo lo ancho; eso impide inmovilizar columnas (Sheets no deja partir una celda
-  // combinada). Se intenta igual, pero si falla NO debe tumbar el armado de la hoja ni la escritura de _Datos.
+  // 📌 «Mes» y «Período» quedan fijos al deslizar (los títulos de arriba ya no cruzan esa línea). Si fallara, sigue igual.
   try { h.setFrozenColumns(2); } catch (e) { try { CP_log_('🧮 Liquidación', '', 'no se inmovilizaron columnas: ' + e.message); } catch (z) {} }
 
   // colores: ✏️ editado, a pagar, saldo a favor, estado SIRE
