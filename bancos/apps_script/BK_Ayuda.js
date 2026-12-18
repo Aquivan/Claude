@@ -12,7 +12,7 @@ var BK_AYUDA_ = [
     'dentro del «horario» (por defecto 7-19, hora de Lima; 0-24 = todo el día). 👀 Si guarda el token de GitHub (menú 🔑), además la hoja mira la carpeta cada 15 minutos y, apenas termina de subirse algo nuevo, ' +
     'llama al robot sin esperar las horas (⚙️ Config → vigilar). Si hay muchos archivos, el robot sigue tanda tras tanda hasta terminar. Al terminar, las pestañas se ponen al día y 📂 se ordena solo (ver 7). ' +
     'Al momento: menú 📥 Leer ahora. Solo se leen los archivos nuevos o cambiados; si no hay nada nuevo, no gasta nada. Apagar lo automático: ⚙️ Config → automatico = NO.'],
-  ['3. ¿Cómo sabe de qué empresa es?', 'Por la carpeta (Empresa / …). Si está en 📥 Entrada: por el número de cuenta (si ya se leyó antes) o por el RUC que trae el estado de cuenta. ' +
+  ['3. ¿Cómo sabe de qué empresa es?', 'Por la carpeta (Empresa / …). Si está en 📥 Entrada: por el número de cuenta (si ya se leyó antes), por el RUC que trae el estado de cuenta o, si no trae RUC (BanBif), por el NOMBRE de la empresa en la cabecera (sin fijarse en «E.I.R.L.», «S.A.C.»…; nunca por lo que dicen los movimientos). ' +
     'Las cuentas quedan en ⚙️ Config → «🏦 Cuentas conocidas»; si una quedó en otra empresa, corrija ahí y use 🔁 Volver a leer TODO.'],
   ['4. ¿Qué significa ✅ ⚠️ ❓ ❌ ⬜?', '✅ Cuadra: saldo anterior + abonos − cargos = saldo final, el saldo fila por fila coincide y los totales del banco también. ' +
     '⚠️ Diferencia: algo no cuadra (dice cuánto y en qué página): revise el PDF. ❓ Sin saldo: el banco no trae saldos para comprobar. ' +

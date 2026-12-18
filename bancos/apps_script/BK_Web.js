@@ -77,7 +77,8 @@ function BK_pendientes_(d) {
   va.forEach(function (f) { info[f.id] = { nombre: f.nombre, ruta: f.ruta, huella: f.md5, carpeta: f.carpetaId }; });
   BK_guardarPendInfo_(info);
   var claves = BK_contrasenas_().concat(BK_empresas_().map(function (e) { return e.ruc; }));
-  var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves };
+  var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves,
+             empresas: BK_empresas_().map(function (e) { return { ruc: e.ruc, nombre: e.nombre }; }) };   // para reconocer la empresa por su nombre (BanBif)
   if (BK_si_(cfg.ia) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_clave = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }
   if (va.length) BK_log_('🤖 Robot leyendo', va.length + ' archivo(s)' + (l.length > va.length ? ' (quedan ' + (l.length - va.length) + ' para la siguiente vuelta)' : ''));
   return { ok: true, token: ScriptApp.getOAuthToken(), archivos: va.map(function (f) { return { id: f.id, nombre: f.nombre, md5: f.md5 }; }),

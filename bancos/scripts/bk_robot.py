@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "4"
+VERSION_LECTOR = "5"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}
@@ -87,6 +87,10 @@ def main():
         o = p.get("opciones") or {}
         for c in o.get("contrasenas") or []:
             print("::add-mask::" + str(c))
+        for e in o.get("empresas") or []:          # nombres y RUC de las empresas: nunca en el registro público
+            print("::add-mask::" + str(e.get("ruc") or ""))
+            if len(str(e.get("nombre") or "")) >= 4:
+                print("::add-mask::" + str(e.get("nombre")))
         if o.get("ia_clave"):
             print("::add-mask::" + o["ia_clave"])
         archivos = [a for a in (p.get("archivos") or []) if a["id"] not in vistos]   # uno que la hoja no guardó no se repite en esta corrida

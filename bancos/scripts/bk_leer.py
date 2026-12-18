@@ -412,6 +412,43 @@ def _anio_nombre(nombre):
     return ""
 
 
+# Empresas del grupo que manda la hoja (ruc + nombre) para reconocer de quién es un estado de cuenta que no trae el RUC
+# arriba (BanBif pone solo el nombre). Nunca se imprimen.
+_EMPRESAS = []
+_SUFIJOS = re.compile(r"\b(?:E ?I ?R ?L|S ?A ?C|S ?A ?A|S ?R ?L|S ?A|SOCIEDAD ANONIMA(?: CERRADA| ABIERTA)?|EMPRESA INDIVIDUAL DE RESPONSABILIDAD LIMITADA|SOCIEDAD COMERCIAL DE RESPONSABILIDAD LIMITADA)\b")
+
+
+def _limpio(t):
+    t = re.sub(r"[^A-Z0-9Ñ ]", " ", plano(t))
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def rucs_por_nombre(arriba, empresas):
+    """RUC de la empresa del grupo cuyo nombre sale en la cabecera (sin «E.I.R.L.», «S.A.C.»…). Primero el nombre
+    seguido; si no, todas sus palabras (personas: «APELLIDO NOMBRE» o «NOMBRE APELLIDO»). Solo si es UNA empresa."""
+    if not empresas or not arriba:
+        return []
+    t = " " + _limpio(arriba) + " "
+    pal = set(t.split())
+    seguidos, sueltos = [], []
+    for e in empresas:
+        ruc = re.sub(r"\D", "", str(e.get("ruc") or ""))
+        nucleo = re.sub(r"\s+", " ", _SUFIJOS.sub(" ", _limpio(e.get("nombre") or ""))).strip()
+        if len(ruc) != 11 or len(nucleo) < 4:
+            continue
+        if " " + nucleo + " " in t:
+            seguidos.append((len(nucleo), ruc))
+        elif len(nucleo.split()) >= 2 and all(w in pal for w in nucleo.split()):
+            sueltos.append((len(nucleo), ruc))
+    for l in (seguidos, sueltos):
+        if l:
+            l.sort(reverse=True)
+            if len(l) == 1 or l[0][0] > l[1][0]:
+                return [l[0][1]]
+            return []      # dos empresas igual de posibles: mejor no adivinar
+    return []
+
+
 def _cabecera(paginas, nombre):
     arriba = "\n".join(_texto_cabecera(p, k == 0) for k, p in enumerate(paginas[:2]) if p["words"])
     todo = "\n".join(" ".join(w["t"] for w in sorted(p["words"], key=lambda w: (round(w["top"]), w["x0"]))) for p in paginas[:2])
@@ -441,7 +478,7 @@ def _cabecera(paginas, nombre):
         corte = max(largas) if largas else _anio_nombre(nombre)
     return {"banco": banco[0], "banco_nombre": banco[1], "cuenta": cuenta,
             "moneda": moneda_de(arriba) if arriba.strip() else moneda_de(todo), "desde": desde, "hasta": hasta, "corte": corte,
-            "rucs": rucs_de(arriba)}
+            "rucs": rucs_de(arriba) or rucs_por_nombre(arriba, _EMPRESAS)}
 
 
 def _intento(paginas, cab, metodo):
@@ -533,6 +570,8 @@ def leer_estado(datos, nombre, opciones=None):
     """Lee un archivo. Si trae varios estados de cuenta (varios meses), devuelve además «partes»: uno por estado de
     cuenta, cada uno con su propio cuadre; el resultado general junta los totales."""
     o = opciones or {}
+    global _EMPRESAS
+    _EMPRESAS = o.get("empresas") or []
     avisos = []
     nom = nombre.lower()
     if nom.endswith(".zip"):

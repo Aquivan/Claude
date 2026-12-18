@@ -109,6 +109,17 @@ def main():
     ok2 = r2["cuadre"]["estado"] == "otro_doc"
     malos += 0 if (ok1 and ok2) else 1
     print(("✅" if ok1 and ok2 else "❌"), "no son estados de cuenta →", r.get("tipo_doc"), "/", r2.get("tipo_doc"))
+    # empresa por su NOMBRE en la cabecera (BanBif no trae el RUC): nombres y RUC inventados
+    from bk_leer import rucs_por_nombre
+    emp = [{"ruc": "20111111111", "nombre": "COMERCIAL ANDINA E.I.R.L."}, {"ruc": "20222222222", "nombre": "ANDINA S.A.C."},
+           {"ruc": "10333333333", "nombre": "QUISPE MAMANI ROSA"}]
+    casos = [("CLIENTE: COMERCIAL ANDINA EIRL  CUENTA CORRIENTE", ["20111111111"]),   # sin puntos en E.I.R.L.
+             ("Titular: Andina S.A.C. Moneda: Soles", ["20222222222"]),
+             ("ROSA QUISPE MAMANI  AHORROS", ["10333333333"]),                          # persona, otro orden
+             ("EMPRESA OTRA SAC", [])]
+    ok = all(rucs_por_nombre(t, emp) == esp for t, esp in casos)
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "empresa por su nombre en la cabecera →", [rucs_por_nombre(t, emp) for t, _ in casos])
     print("RESULTADO:", "todo bien" if not malos else "%d con problemas" % malos)
     sys.exit(1 if malos else 0)
 
