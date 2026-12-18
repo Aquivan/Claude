@@ -9,22 +9,23 @@
  * Se rehacen solos cuando llegan movimientos nuevos (⚙️ Config → libros = SI) o con el menú.
  */
 function BK_menuLibros() {
-  var n = BK_rehacerLibros_(null);
-  SpreadsheetApp.getActiveSpreadsheet().toast(n + ' libro(s) al día en Drive.', '🏦 Bancos', 5);
+  var r = BK_rehacerLibros_(null);
+  SpreadsheetApp.getActiveSpreadsheet().toast(r.n + ' libro(s) al día en Drive.' + (r.faltan.length ? ' Faltan ' + r.faltan.length + ': vuelva a usar el menú.' : ''), '🏦 Bancos', 6);
 }
 
-/** lp = {'RUC|AAAA': 1} (solo esos) o null (todos). → cuántos libros se hicieron. */
-function BK_rehacerLibros_(lp) {
+/** lp = {'RUC|AAAA': 1} (solo esos) o null (todos); t0 = cuándo empezó la ejecución. → {n hechos, faltan: ['RUC|AAAA']} */
+function BK_rehacerLibros_(lp, t0) {
   var A = BK_soloEstados_(BK_arch_()), M = BK_mov_(), pares = {};
   A.forEach(function (a) { if (a.empresa_ruc && /^\d{6}$/.test(String(a.periodo))) pares[a.empresa_ruc + '|' + String(a.periodo).slice(0, 4)] = 1; });
-  var n = 0, t0 = Date.now();
+  var n = 0, faltan = [];
+  t0 = t0 || Date.now();
   Object.keys(pares).sort().forEach(function (k) {
     if (lp && !lp[k]) return;
-    if (Date.now() - t0 > 4.5 * 60 * 1000) return;   // tope de Apps Script: lo que falte, en la siguiente vuelta
+    if (Date.now() - t0 > 4.5 * 60 * 1000) { faltan.push(k); return; }   // tope de 6 min de Apps Script
     try { BK_libro_(k.split('|')[0], k.split('|')[1], A, M); n++; } catch (e) { BK_log_('❌ Libro', k.split('|')[1] + ': ' + e.message); }
   });
-  if (n) BK_log_('📚 Libros', n + ' libro(s) por empresa y año al día en Drive');
-  return n;
+  if (n) BK_log_('📚 Libros', n + ' libro(s) por empresa y año al día en Drive' + (faltan.length ? ' · faltan ' + faltan.length + ' (siguen en la próxima vuelta)' : ''));
+  return { n: n, faltan: faltan };
 }
 
 function BK_libro_(ruc, anio, A, M) {

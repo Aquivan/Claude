@@ -24,11 +24,12 @@ var BK_AYUDA_ = [
     'luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
     'una pestaña por cuenta con sus movimientos y subtotal de cada mes, y ⚠️ Por revisar. Se rehacen solos (⚙️ Config → libros) o con el menú.'],
   ['7. 📂 Ordenar Entrada', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa.'],
-  ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa. Se guardan en el proyecto, no en la hoja.'],
+  ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa (los bancos suelen poner el RUC como contraseña: así se abren solos). Se guardan en el proyecto, no en la hoja.'],
   ['9. ¿Cómo lee el robot?', 'Primero el texto del PDF (exacto). Las páginas escaneadas, con OCR (RapidOCR, modelos PP-OCR de PaddleOCR) y enderezando si están torcidas. ' +
     'Si el PDF trae los títulos de las columnas como imagen (Interbank), solo esos títulos se leen con OCR y los montos siguen saliendo del texto. ' +
     'Si no cuadra, prueba otra forma: OCR de todo, luego Docling (si se enciende) y por último la IA (apagada por defecto). Se queda con la lectura que cuadra. ' +
-    'Ya probado con estados de cuenta reales de BCP (PDF y .zip), BBVA, BanBif, Banco de la Nación (también escaneados) e Interbank.'],
+    'Ya probado con estados de cuenta reales de BCP (PDF y .zip), BBVA, BanBif, Banco de la Nación (también escaneados), Interbank y Scotiabank (escaneado). ' +
+    'Un PDF con varios meses se separa solo, un mes por renglón. Los Excel armados a mano juntando meses no son del banco: suba el original.'],
   ['10. Repetidos', 'Si dos estados de cuenta de la misma cuenta se cruzan en fechas, los movimientos repetidos se marcan y no se suman dos veces.'],
   ['11. ¿Es seguro?', 'Los archivos no salen de su Drive salvo hacia el robot mientras los lee. En GitHub (público) solo quedan números como «3 archivos, cuadran 3»: nada de nombres, cuentas ni montos.'],
   ['12. 👥 Grupos de empresas (opcional)', 'Para ver juntas solo algunas empresas: menú 🏦 Bancos → 👥 Grupos de empresas. Escriba el nombre del grupo en la celda amarilla y marque ☑ sus empresas; luego 🔄 Rehacer pestañas. ' +

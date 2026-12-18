@@ -46,7 +46,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Abrir y leer un archivo: contraseña (pikepdf), texto (pdfplumber), OCR (RapidOCR con modelos PP-OCR, y OpenCV para enderezar), Excel/CSV, Docling (opcional) | `scripts/bk_leer.py` |
 | IA de respaldo (Gemini, apagada por defecto); lo que lee pasa por el mismo cuadre | `scripts/bk_ia.py` |
 | Robot: pregunta a la hoja qué leer, baja de Drive, lee y manda a la hoja | `scripts/bk_robot.py`, workflow `bancos-leer.yml` |
-| Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
+| Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, meses separados por la fecha de corte con «Saldo Final al…», pedido de duplicado, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
 | Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
 | 👥 Grupos de empresas y 💱 tipo de cambio SBS de cierre (API pública del BCRP, series PD04639PD compra y PD04640PD venta) | `apps_script/BK_Grupos.js` |
 
@@ -61,8 +61,13 @@ Se probaron con estados de cuenta reales del usuario, que **no** están en el re
 | BanBif | PDF | la columna de fecha solo trae el **día** (el mes sale de «Mes: …»); se reconoce por el código 038 del CCI |
 | Banco de la Nación | PDF con texto y escaneado | la fecha va en la **última** columna; el saldo, una vez por día; totales con asteriscos «****1,234.56» |
 | Interbank | PDF | los títulos de columna son **imagen**: se leen con OCR solo esos títulos |
+| Scotiabank | PDF escaneado | el saldo anterior va arriba como «Saldo Final al 31 de …» del mes pasado y el del mes abajo con los totales en sus columnas; varios meses en un PDF sin «PÁGINA 1 DE n» (se separan por la fecha de corte de la cabecera); si el OCR corta la fecha de una fila se usa la fecha valor de al lado |
+| Banco de la Nación (detracciones) | PDF escaneado de muchos meses | se separa en un estado de cuenta por mes por la fecha de corte |
+| Cualquiera | PDF con contraseña | la contraseña suele ser el RUC de la empresa: se prueba sola (probado con BBVA y BanBif) |
 
-Los documentos que no son estados de cuenta (cronogramas, cartas, estados financieros, informes, protestos) quedan ⏭️.
+Los documentos que no son estados de cuenta (cronogramas, cartas, pedidos de duplicado, estados financieros, informes, protestos) quedan ⏭️.
+
+Los Excel armados a mano juntando varios meses (por ejemplo, con Power Query) no son el archivo del banco y no traen saldo anterior ni final: conviene subir el PDF, Excel o .zip original que da la banca por internet.
 
 ## Agregar un banco nuevo
 

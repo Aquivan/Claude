@@ -28,6 +28,15 @@ function BK_hojaDatos_(nombre, cols) {
   return h;
 }
 
+/** Formatos de cada columna (texto, número o fecha) para el rango que se va a escribir: así un N° de operación «000123»
+ *  o un RUC no se vuelven número aunque la hoja haya crecido más allá de las filas formateadas al crearla. */
+function BK_formatos_(cols, n) {
+  var f = cols.map(function (c) { return BK_NUM_[c] ? '#,##0.00' : BK_FEC_[c] ? 'dd/mm/yyyy' : '@'; });
+  var out = [];
+  for (var i = 0; i < n; i++) out.push(f);
+  return out;
+}
+
 function BK_leerTabla_(nombre, cols) {
   var h = BK_hojaDatos_(nombre, cols), n = h.getLastRow() - 1;
   if (n < 1) return [];
@@ -115,12 +124,12 @@ function BK_guardarResultado_(d) {
                     periodo: m.fecha ? String(m.fecha).slice(0, 7).replace('-', '') : a.periodo, dup: '' };
           return BK_MCOLS_.map(function (c) { return o[c] === undefined || o[c] === null ? '' : o[c]; });
         });
-        if (filas.length) hM.getRange(hM.getLastRow() + 1, 1, filas.length, BK_MCOLS_.length).setValues(filas);
+        if (filas.length) hM.getRange(hM.getLastRow() + 1, 1, filas.length, BK_MCOLS_.length).setNumberFormats(BK_formatos_(BK_MCOLS_, filas.length)).setValues(filas);
         if (k < partes.length - 1) filasA.push(BK_ACOLS_.map(function (c) { return a[c] === undefined || a[c] === null ? '' : a[c]; }));
       });
-      if (filasA.length) hA.getRange(hA.getLastRow() + 1, 1, filasA.length, BK_ACOLS_.length).setValues(filasA);
+      if (filasA.length) hA.getRange(hA.getLastRow() + 1, 1, filasA.length, BK_ACOLS_.length).setNumberFormats(BK_formatos_(BK_ACOLS_, filasA.length)).setValues(filasA);
     }
-    hA.getRange(hA.getLastRow() + 1, 1, 1, BK_ACOLS_.length).setValues([BK_ACOLS_.map(function (c) { return a[c] === undefined || a[c] === null ? '' : a[c]; })]);
+    hA.getRange(hA.getLastRow() + 1, 1, 1, BK_ACOLS_.length).setNumberFormats(BK_formatos_(BK_ACOLS_, 1)).setValues([BK_ACOLS_.map(function (c) { return a[c] === undefined || a[c] === null ? '' : a[c]; })]);
   } finally { lock.releaseLock(); }
   BK_props_().setProperty('BK_SUCIO', '1');
   return { ok: true, estado: a.estado, empresa: a.empresa_ruc ? 'sí' : 'no' };

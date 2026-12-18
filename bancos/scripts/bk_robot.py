@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "2"
+VERSION_LECTOR = "3"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}
@@ -103,9 +103,12 @@ def main():
             print("  %d/%d · ❌ no se pudo leer (%s)" % (k, len(archivos), tipo))
             envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "error": str(e)[:300]}
         if not solo_mirar:
-            res = puerta(envio)
-            if not res.get("ok"):
-                print("    la hoja no lo guardó: " + str(res.get("error"))[:120].replace(a.get("nombre", "§"), "…"))
+            try:
+                res = puerta(envio)
+                if not res.get("ok"):
+                    print("    la hoja no lo guardó (se vuelve a intentar en la próxima corrida)")
+            except Exception as e:  # noqa: BLE001  — un envío fallido no corta el resto de la corrida
+                print("    no se pudo enviar a la hoja (%s); sigue con el siguiente" % type(e).__name__)
         if time.time() - inicio > 100 * 60:
             print("Se corta por tiempo; lo que falta sigue en la próxima corrida.")
             break

@@ -141,12 +141,12 @@ MESES_LARGOS = {"ENERO": 1, "FEBRERO": 2, "MARZO": 3, "ABRIL": 4, "MAYO": 5, "JU
                 "SEPTIEMBRE": 9, "OCTUBRE": 10, "NOVIEMBRE": 11, "DICIEMBRE": 12}
 
 RX_CUENTA = [
-    re.compile(r"(?<!\d)(00\d{2}[ -]\d{4}[ -]\d{10}[ -]\d{2})(?!\d)"),     # BBVA al pie: 0011 0999 0100099999 99
-    re.compile(r"(?<!\d)(\d{3}-\d{7,8}-\d-\d{2})(?!\d)"),                 # BCP 191-1234567-0-12
-    re.compile(r"(?<!\d)(\d{4}-\d{4}-\d{2}-?\d{8,10})(?!\d)"),            # BBVA 0011-0123-01-00012345
-    re.compile(r"(?<!\d)(\d{3}-\d{3}-\d{6,10}-?\d{0,2})(?!\d)"),          # varios
-    re.compile(r"(?<!\d)(\d{2}-\d{3}-\d{6})(?!\d)"),                      # Banco de la Nación 00-123-456789
-    re.compile(r"(?<!\d)(\d{3}-\d{7,10})(?!\d)"),                         # Scotiabank / Interbank
+    re.compile(r"(?<![\d-])(00\d{2}[ -]\d{4}[ -]\d{10}[ -]\d{2})(?![\d-])"),     # BBVA al pie: 0011 0999 0100099999 99
+    re.compile(r"(?<![\d-])(\d{3}-\d{7,8}-\d-\d{2})(?![\d-])"),                 # BCP 191-1234567-0-12
+    re.compile(r"(?<![\d-])(\d{4}-\d{4}-\d{2}-?\d{8,10})(?![\d-])"),            # BBVA 0011-0123-01-00012345
+    re.compile(r"(?<![\d-])(\d{3}-\d{3}-\d{6,10}-?\d{0,2})(?![\d-])"),          # varios
+    re.compile(r"(?<![\d-])(\d{2}-\d{3}-\d{6})(?![\d-])"),                      # Banco de la Nación 00-123-456789
+    re.compile(r"(?<![\d-])(\d{3}-\d{7,10})(?![\d-])"),                         # Scotiabank / Interbank
 ]
 RX_CCI = re.compile(r"(?<!\d)(\d{3}-?\d{3}-?\d{12}-?\d{2})(?!\d)")
 RX_RUC = re.compile(r"(?<!\d)((?:10|15|17|20)\d{9})(?!\d)")
@@ -197,6 +197,10 @@ def periodo_de(texto):
     m = re.search(r"(?:DEL|DESDE|PERIODO|DE)\s*:?\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\s*(?:AL|HASTA|A|-)\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})", t)
     if m:
         return _fecha(*m.group(1, 2, 3)), _fecha(*m.group(4, 5, 6))
+    # «Desde 01-ENE-2025 Al 31-ENE-2025» (Scotiabank; el OCR a veces lee «Al» como «AI» o «A1»)
+    m = re.search(r"(\d{1,2})[-/ ]([A-Z]{3})[-/ ]{1,2}(\d{4})\s*(?:AL|AI|A1|HASTA|-)\s*(\d{1,2})[-/ ]([A-Z]{3})[-/ ]{1,2}(\d{4})", t)
+    if m and MESES.get(m.group(2)) and MESES.get(m.group(5)):
+        return _fecha(m.group(1), MESES[m.group(2)], m.group(3)), _fecha(m.group(4), MESES[m.group(5)], m.group(6))
     m = re.search(r"(\d{1,2})\s*(?:DE\s*)?([A-Z]{3,10})\.?\s*(?:DE\s*)?(\d{4})\s*(?:AL|HASTA|-)\s*(\d{1,2})\s*(?:DE\s*)?([A-Z]{3,10})\.?\s*(?:DE\s*)?(\d{4})", t)
     if m:
         m1 = MESES_LARGOS.get(m.group(2)) or MESES.get(m.group(2)[:3])

@@ -137,7 +137,7 @@ function BK_tcCierre_(anios) {
     for (var m = 1; m <= 12; m++) {
       var k = y + ('0' + m).slice(-2);
       if (k > hoy) break;
-      if (!tc[k] || (k === hoy && tc[k].de !== 'a mano')) falta = true;
+      if (!tc[k] || (!tc[k].final && tc[k].de !== 'a mano')) falta = true;   // el mes en curso (o pedido en curso) se pide otra vez
     }
     if (!falta || BK_EN_ONEDIT_ || cache.get('BK_TC_' + y)) return;
     try {
@@ -166,6 +166,8 @@ function BK_tcBcrp_(anio) {
     var k = '20' + m[3] + ('0' + mes).slice(-2), dia = Number(m[1]);
     if (!out[k] || dia >= out[k].dia) out[k] = { c: c, v: ve, dia: dia, de: 'BCRP' };
   });
+  var hoy = Utilities.formatDate(new Date(), BK_.ZONA, 'yyyyMM');
+  Object.keys(out).forEach(function (k) { out[k].final = k < hoy; });   // un mes ya pasado no cambia más
   if (!Object.keys(out).length) throw new Error('sin datos');
   return out;
 }

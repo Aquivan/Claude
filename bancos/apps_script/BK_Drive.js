@@ -103,15 +103,19 @@ function BK_menuOrdenar() {
     var r = ui.alert('📂 Ordenar 📥 Entrada', 'Se moverían ' + p.mover.length + ' archivo(s):\n\n' + lista + (p.mover.length > 40 ? '\n… y ' + (p.mover.length - 40) + ' más' : '') +
       (p.quedan.length ? '\n\nSe quedan en Entrada ' + p.quedan.length + ' (sin leer o sin empresa).' : '') + '\n\n¿Mover? (se puede deshacer)', ui.ButtonSet.YES_NO);
     if (r !== ui.Button.YES) return;
-    var raiz = BK_carpetaRaiz_(), hecho = [];
-    p.mover.forEach(function (x) {
-      var dest = raiz;
-      x.destino.forEach(function (n) { dest = BK_subcarpeta_(dest, n); });
-      var a = DriveApp.getFileById(x.id), de = a.getParents().next().getId();
-      a.moveTo(dest);
-      hecho.push([x.id, de, dest.getId()]);
-    });
-    BK_props_().setProperty('BK_ULTIMO_ORDEN', JSON.stringify(hecho));
+    var raiz = BK_carpetaRaiz_(), hecho = [], fallas = 0;
+    try {
+      p.mover.forEach(function (x) {
+        try {
+          var dest = raiz;
+          x.destino.forEach(function (n) { dest = BK_subcarpeta_(dest, n); });
+          var a = DriveApp.getFileById(x.id), de = a.getParents().next().getId();
+          a.moveTo(dest);
+          hecho.push([x.id, de, dest.getId()]);
+        } catch (e1) { fallas++; }
+      });
+    } finally { BK_props_().setProperty('BK_ULTIMO_ORDEN', JSON.stringify(hecho)); }   // lo ya movido siempre se puede deshacer
+    if (fallas) BK_log_('📂 Ordenar Entrada', fallas + ' archivo(s) no se pudieron mover (se quedan en Entrada)');
     BK_log_('📂 Ordenar Entrada', hecho.length + ' archivo(s) movidos a su carpeta Empresa / Año / Banco');
     ui.alert('✅ Listo: ' + hecho.length + ' archivo(s) en su carpeta. «↩️ Deshacer el último ordenar» los regresa a 📥 Entrada.');
   } catch (e) { ui.alert('❌ ' + e.message); }

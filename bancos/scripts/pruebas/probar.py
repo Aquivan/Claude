@@ -87,6 +87,20 @@ def main():
           and all(p["cuadre"]["estado"] == "cuadra" and p["cuadre"]["n"] == v["n"] for p, v in zip(partes, vs)))
     malos += 0 if ok else 1
     print(("✅" if ok else "❌"), "dos meses en un PDF →", len(partes), "partes", [(p["periodo"], p["cuadre"]["estado"], p["cuadre"]["n"]) for p in partes])
+    # meses seguidos sin «PAGINA 1 DE n» y con «Saldo Final al …» arriba (saldo anterior) y abajo (cierre del mes)
+    datos, vs = hacer_ejemplos.pdf_saldo_final_al(3)
+    r = leer_estado(datos, "meses.pdf", {"ocr": False})
+    partes = r.get("partes") or []
+    ok = (len(partes) == 3 and [p["periodo"] for p in partes] == ["202601", "202602", "202603"]
+          and all(p["cuadre"]["estado"] == "cuadra" and p["cuadre"]["n"] == v["n"] for p, v in zip(partes, vs)))
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "«Saldo Final al» y meses por fecha de corte →", len(partes), "partes",
+          [(p["periodo"], p["cuadre"]["estado"], p["cuadre"]["n"]) for p in partes])
+    # pedido de duplicado: habla de «estado de cuenta» pero no lo es
+    r = leer_estado(hacer_ejemplos.pedido_duplicado(), "constancia.pdf", {"ocr": False})
+    ok = r["cuadre"]["estado"] == "otro_doc"
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "pedido de duplicado →", r["cuadre"]["estado"], r.get("tipo_doc"))
     # documentos que no son estados de cuenta: cronograma (PDF) y una tabla de depreciación (Excel con fecha y saldo)
     r = leer_estado(hacer_ejemplos.cronograma(), "documento.pdf", {"ocr": False})
     ok1 = r["cuadre"]["estado"] == "otro_doc" and not r["movimientos"]

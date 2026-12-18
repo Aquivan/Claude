@@ -26,7 +26,8 @@ function BK_menuRehacer() {
 /** Rehace todas las pestañas (después de cada vuelta del robot y con el menú). */
 function BK_rehacer_() {
   BK_hojaCfg_();
-  BK_marcarDup_();
+  var lock = LockService.getScriptLock();   // que no llegue un resultado del robot mientras se marcan los repetidos
+  if (lock.tryLock(60000)) { try { BK_marcarDup_(); } finally { lock.releaseLock(); } }
   BK_props_().deleteProperty('BK_SUCIO');
   var todos = BK_arch_(), M = BK_mov_(), A = BK_soloEstados_(todos);
   BK_vistaPanel_(A);

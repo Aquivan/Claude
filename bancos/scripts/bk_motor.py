@@ -238,6 +238,7 @@ RESUMEN = [
 ]
 
 
+RX_SALDO_FINAL_AL = re.compile(r"^SALDO FINAL AL \d{1,2} DE [A-Z]+")
 RX_FORMULA = re.compile(r"^[A-K](?: [+\-=] [A-K])+$")
 
 
@@ -281,15 +282,29 @@ def _resumenes(lins, cols, res):
     valores en la línea de abajo («SALDO ANTERIOR  TOTAL CARGOS ... » / «1,000.00  500.00 ...»)."""
     if _formula(lins, res):
         return res
+    # Scotiabank: el saldo anterior se escribe «Saldo Final al 31 de Diciembre…» (el cierre del mes pasado), arriba de los
+    # movimientos, y el del mes va al final con «Saldo Final al 31 de Enero…». Si hay dos, el primero es el saldo anterior.
+    cierres = [i for i, L in enumerate(lins) if RX_SALDO_FINAL_AL.match(plano(L["texto"]))]
+    previo = cierres[0] if len(cierres) >= 2 else -1
     for i, L in enumerate(lins):
         t = plano(L["texto"])
         etiquetas = []
         for k, rx in RESUMEN:
             for m in re.finditer(rx, t):
-                etiquetas.append((m.start(), k))
+                etiquetas.append((m.start(), "si" if (i == previo and k == "sf") else k))
         if not etiquetas:
             continue
         nums = [(w, monto(w["t"])) for w in L["w"] if monto(w["t"]) is not None]
+        if nums and len(etiquetas) == 1 and etiquetas[0][1] == "sf" and cols and len(nums) >= 3:
+            # «Saldo Final al 31 de Enero  [total cargos]  [total abonos]  [saldo]»: cada número en su columna
+            for w2, v2 in nums:
+                rol = _col_monto(w2, cols)
+                if rol == "cargo":
+                    res.setdefault("tc", abs(v2))
+                elif rol == "abono":
+                    res.setdefault("ta", abs(v2))
+            res.setdefault("sf", nums[-1][1])
+            continue
         if nums and len(etiquetas) == 1:
             k = etiquetas[0][1]
             w, v = nums[-1]
@@ -465,6 +480,11 @@ def movimientos(paginas):
                 if k_f:     # la fecha va primero en la lista: así se trata igual que la de la primera columna
                     fecha = p_f
                     fr = [fr[k_f]] + fr[:k_f] + fr[k_f + 1:]
+            if (fr and not fecha and not es_resumen and len(fr) > 1 and re.fullmatch(r"\d{1,2}[/.-]\d?", fr[0]["t"].strip())
+                    and any(c["rol"] == "fvalor" for c in cols) and fecha_partes(fr[1]["t"])
+                    and any(monto(w["t"]) is not None and _es_de_monto(w, cols, h) for w in L["w"])):
+                fecha = fecha_partes(fr[1]["t"])     # el OCR cortó la fecha («01/0»): vale la fecha valor de al lado
+                fr = fr[1:]
             if not fecha and es_resumen:
                 actual = None
                 if PARAR.search(t):

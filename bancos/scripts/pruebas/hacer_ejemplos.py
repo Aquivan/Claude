@@ -390,6 +390,71 @@ def cronograma():
     return buf.getvalue()
 
 
+MES_LARGO = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SETIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
+
+
+def pdf_saldo_final_al(meses=3):
+    """Varios meses seguidos en un PDF, sin «PAGINA 1 DE n»: cada mes se reconoce por la fecha de corte del encabezado.
+    El saldo anterior va arriba como «Saldo Final al 31 de Diciembre» y el del mes abajo con los totales en sus columnas."""
+    import calendar
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    si, vs = 4000.0, []
+    for k in range(meses):
+        mes = k + 1
+        movs, v = generar(20 + k, 18, mes=mes, si=si)
+        vs.append(v)
+        ult = calendar.monthrange(2026, mes)[1]
+        y = H - 50
+        c.setFont("Helvetica-Bold", 11)
+        c.drawString(40, y, "ESTADO DE CUENTA CORRIENTE")
+        c.setFont("Helvetica", 8)
+        c.drawString(40, y - 14, "EMPRESA DEMO S.A.C.     CUENTA 000-9999999    MONEDA SOLES")
+        c.drawString(40, y - 26, "Del 01-%s-2026 al %02d-%s-2026" % (MES[mes - 1], ult, MES[mes - 1]))
+        y -= 50
+        for x, t in [(40, "FECHA"), (90, "FECHA VALOR"), (160, "DESCRIPCION"), (400, "CARGOS"), (470, "ABONOS"), (540, "SALDO")]:
+            (c.drawRightString if x >= 400 else c.drawString)(x, y, t)
+        y -= 14
+        ant = MES_LARGO[(mes - 2) % 12]
+        c.drawString(160, y, "Saldo Final al %d de %s" % (calendar.monthrange(2026 if mes > 1 else 2025, (mes - 2) % 12 + 1)[1], ant.title()))
+        c.drawRightString(540, y, fmt(si))
+        for m in movs:
+            y -= 12
+            c.drawString(40, y, "%02d/%02d" % (m["d"], mes))
+            c.drawString(90, y, "%02d/%02d" % (m["d"], mes))
+            c.drawString(160, y, m["g"])
+            c.drawRightString(400 if m["cargo"] else 470, y, fmt(m["cargo"] or m["abono"]))
+            c.drawRightString(540, y, fmt(m["saldo"]))
+        y -= 14
+        c.drawString(160, y, "Saldo Final al %d de %s" % (ult, MES_LARGO[mes - 1].title()))
+        c.drawRightString(400, y, fmt(v["cargos"]))
+        c.drawRightString(470, y, fmt(v["abonos"]))
+        c.drawRightString(540, y, fmt(v["sf"]))
+        _pie(c, W)
+        c.showPage()
+        si = v["sf"]
+    c.save()
+    return buf.getvalue(), vs
+
+
+def pedido_duplicado():
+    """Constancia del banco por un pedido de duplicado: menciona «estado de cuenta» pero no lo es → «otro_doc»."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(150, H - 60, "PETICION DE DUPLICADO DE ESTADO DE CUENTA")
+    c.setFont("Helvetica", 9)
+    for i, t in enumerate(["Cliente: EMPRESA DEMO S.A.C.", "Cuenta: 0000-0000-0000000000", "Periodo solicitado: MARZO 2026",
+                           "Fecha de solicitud: 05/04/2026", "Comision: 0.00"]):
+        c.drawString(60, H - 100 - 14 * i, t)
+    _pie(c, W)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def hacer(carpeta):
     os.makedirs(carpeta, exist_ok=True)
     casos = []

@@ -216,6 +216,8 @@ def paginas_excel(datos, nombre):
         # en CSV los números llegan como texto: «1234.5» → con 2 decimales para que se reconozcan como monto
         filas = [[(("%.2f" % float(x.replace(",", ""))) if re.fullmatch(r"-?\d+(?:,\d{3})*\.\d{1,2}|-?\d+\.\d", x.strip()) else x) for x in f] for f in filas]
         return [_filas_a_pagina(filas)]
+    if nom.endswith((".xls", ".xlsx")) and datos.lstrip()[:1] == b"<":
+        return paginas_html(datos)              # muchos portales bancarios bajan «.xls» que en realidad es una página web
     if nom.endswith(".xls"):
         import xlrd
         libro = xlrd.open_workbook(file_contents=datos)
@@ -500,9 +502,31 @@ def _partir(pags):
         if RX_PAG1.search(arriba):
             inicios.append(k)
     if len(inicios) < 2:
+        inicios = _inicios_por_periodo(pags)
+    if len(inicios) < 2:
         return [pags]
     inicios[0] = 0
     return [pags[a:b] for a, b in zip(inicios, inicios[1:] + [len(pags)])]
+
+
+def _inicios_por_periodo(pags):
+    """Sin «PÁGINA 1 DE n»: un estado de cuenta nuevo empieza donde cambia la fecha de corte de la cabecera
+    (Banco de la Nación escaneado: «ESTADO DE CTA CTE AL: 31/01/2025», luego «AL: 28/02/2025»…). Una página sin fecha
+    sigue con la anterior. Se parte solo si TODAS las páginas con texto que traen fecha la traen distinta a la anterior
+    o igual (nunca por una fecha suelta de una página del medio)."""
+    cortes, inicios, previo = 0, [], None
+    for k, p in enumerate(pags):
+        if not p["words"]:
+            continue
+        _, hasta = periodo_de(_texto_cabecera(p, True))
+        if not hasta:
+            continue
+        cortes += 1
+        if hasta != previo:
+            inicios.append(k)
+            previo = hasta
+    con_texto = sum(1 for p in pags if p["words"])
+    return inicios if len(inicios) >= 2 and cortes >= con_texto * 0.8 else []
 
 
 def leer_estado(datos, nombre, opciones=None):
@@ -633,7 +657,8 @@ def _juntar(partes, npag, avisos):
     el saldo inicial del primero y el final del último. Los movimientos van dentro de cada parte."""
     rango = {"cuadra": 0, "sin_saldo": 1, "diferencia": 2}
     validas = [r for r in partes if r["cuadre"]["estado"] in rango] or partes
-    peor = max(validas, key=lambda r: rango.get(r["cuadre"]["estado"], -1) if r["cuadre"]["n"] else 3)
+    # el peor estado manda; una parte vacía solo desempata (no tapa un ⚠️ de otro mes)
+    peor = max(validas, key=lambda r: (rango.get(r["cuadre"]["estado"], -1), 1 if r["cuadre"]["n"] else 0))
     cu = {"estado": peor["cuadre"]["estado"], "n": sum(r["cuadre"]["n"] for r in partes),
           "saldo_inicial": partes[0]["cuadre"]["saldo_inicial"], "saldo_final": partes[-1]["cuadre"]["saldo_final"],
           "total_cargos": round(sum(r["cuadre"]["total_cargos"] or 0 for r in partes), 2),
@@ -653,6 +678,9 @@ RX_ES_EECC = re.compile(r"ESTADO DE (?:CUENTA|CTA)|MOVIMIENTOS? Y SALDO|MOVIMIEN
                         r"SALDO DISPONIBLE|SALDO CONTABLE|SALDO PREVIO|SALDO A LA FECHA")
 
 
+RX_NO_ES_EECC_FUERTE = re.compile(r"PETICION DE DUPLICADO|SOLICITUD DE DUPLICADO|DUPLICADO DE ESTADO DE CUENTA|ASUNTO\s*:?\s*SOLICITO|SOLICITO (?:EL |LOS |UN )?ESTADOS? DE CUENTA")
+
+
 def _texto_paginas(pags):
     return plano(" ".join(w["t"] for p in (pags or [])[:2] for w in sorted(p["words"], key=lambda w: (round(w["top"]), w["x0"]))))
 
@@ -665,9 +693,14 @@ def _clasificar(r, pags, nombre):
     por_nombre = tipo_documento(nombre)          # el nombre manda («Depreciacion 2026.xlsx», «Cronograma…»)
     if por_nombre and re.search(r"EECC|ESTADO.?DE.?CUENTA|EXTRACTO", plano(nombre)):
         por_nombre = ""
-    tipo = por_nombre or tipo_documento("", texto)
     cu = r["cuadre"]
+    if por_nombre == "solicitud o carta al banco" and es_eecc and cu["estado"] == "cuadra" and cu["n"]:
+        por_nombre = ""                          # «Anexo 2 BCP marzo.pdf» que sí es un estado de cuenta y cuadra
+    tipo = por_nombre or tipo_documento("", texto)
     vacio = not cu["n"] and cu["saldo_inicial"] is None and cu["saldo_final"] is None
+    if vacio and RX_NO_ES_EECC_FUERTE.search(texto):     # menciona «estado de cuenta» pero es otro papel (BBVA: pedido de duplicado)
+        tipo = tipo or "pedido de duplicado de estado de cuenta"
+        es_eecc = False
     if por_nombre or (tipo and not es_eecc) or (vacio and not es_eecc):
         tipo = tipo or "no se halló una tabla de movimientos"
         r["tipo_doc"] = tipo

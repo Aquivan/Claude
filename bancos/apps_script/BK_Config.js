@@ -177,9 +177,15 @@ function BK_plano_(s) {
 function BK_empresaPorNombre_(nombre) {
   var p = BK_plano_(nombre);
   if (!p) return null;
-  var l = BK_empresas_();
-  for (var i = 0; i < l.length; i++) { var q = BK_plano_(l[i].nombre); if (q && (q === p || q.indexOf(p) === 0 || p.indexOf(q) === 0)) return l[i]; }
-  return null;
+  var l = BK_empresas_(), mejor = null, largo = 0;
+  for (var i = 0; i < l.length; i++) {
+    var q = BK_plano_(l[i].nombre);
+    if (!q) continue;
+    if (q === p) return l[i];                              // primero el nombre exacto
+    var corto = q.length < p.length ? q : p, largo2 = q.length < p.length ? p : q;
+    if (largo2.indexOf(corto + ' ') === 0 && corto.length > largo) { mejor = l[i]; largo = corto.length; }   // si no, el más parecido, con palabra completa
+  }
+  return mejor;
 }
 
 /* ------------------------------------------------------------ 🩺 Registro */

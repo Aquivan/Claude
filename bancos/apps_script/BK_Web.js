@@ -41,7 +41,7 @@ function BK_tarea_(d) {
   if (t === 'bk_fin') return BK_fin_(d);
   if (t === 'estado') return BK_estado_();
   if (t === 'rehacer') { BK_rehacer_(); return BK_estado_(); }
-  if (t === 'libros') { var n = BK_rehacerLibros_(null); return { ok: true, libros: n }; }
+  if (t === 'libros') { var lr = BK_rehacerLibros_(null); return { ok: true, libros: lr.n, faltan: lr.faltan.length }; }
   if (t === 'releer') { BK_props_().setProperty('BK_RELEER', String(Date.now())); return { ok: true, res: 'en la próxima vuelta se vuelven a leer todos' }; }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }
@@ -112,12 +112,21 @@ function BK_fin_(d) {
 
 function BK_rehacerProgramado() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'BK_rehacerProgramado') ScriptApp.deleteTrigger(t); });
+  var t0 = Date.now();
   BK_rehacer_();
   if (BK_si_(BK_cfg_().libros)) {
     var lp = {};
     try { lp = JSON.parse(BK_props_().getProperty('BK_LIBROS_PEND') || '{}'); } catch (e) { lp = {}; }
     BK_props_().deleteProperty('BK_LIBROS_PEND');
-    if (Object.keys(lp).length) BK_rehacerLibros_(lp);
+    if (Object.keys(lp).length) {
+      var faltan = BK_rehacerLibros_(lp, t0).faltan;
+      if (faltan.length) {   // no alcanzó el tiempo: lo que falta, en otra vuelta (no se pierde)
+        var q = {};
+        faltan.forEach(function (k) { q[k] = 1; });
+        BK_props_().setProperty('BK_LIBROS_PEND', JSON.stringify(q));
+        ScriptApp.newTrigger('BK_rehacerProgramado').timeBased().after(2 * 60 * 1000).create();
+      }
+    }
   }
 }
 
