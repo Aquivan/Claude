@@ -23,7 +23,7 @@ var BK_AYUDA_ = [
   ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (arriba el consolidado de todas las cuentas de la empresa, por moneda y en soles; ' +
     'luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
     'una pestaña por cuenta con sus movimientos y subtotal de cada mes, y ⚠️ Por revisar. Se rehacen solos (⚙️ Config → libros) o con el menú.'],
-  ['7. 📂 Ordenar Entrada y repetidos', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. En la misma lista salen los 📑 repetidos (ver 10): la otra copia del mismo formato va a la papelera de Drive ' +
+  ['7. 📂 Ordenar Entrada y repetidos', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. La carpeta de una empresa se crea sola cuando llega su primer estado de cuenta (no se crean de antemano); las carpetas de empresa que están vacías (sin ningún archivo) salen en la lista para ir a la papelera. En la misma lista salen los 📑 repetidos (ver 10): la otra copia del mismo formato va a la papelera de Drive ' +
     'y el de otro formato a la subcarpeta «📑 Otros formatos» junto al principal. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa (y los saca de la papelera).'],
   ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa (los bancos suelen poner el RUC como contraseña: así se abren solos). Se guardan en el proyecto, no en la hoja.'],
   ['9. ¿Cómo lee el robot?', 'Primero el texto del PDF (exacto). Las páginas escaneadas, con OCR (RapidOCR, modelos PP-OCR de PaddleOCR) y enderezando si están torcidas. ' +

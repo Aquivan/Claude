@@ -3,7 +3,8 @@
  *
  *   🏦 Estados de cuenta/
  *     📥 Entrada/                 ← se suelta cualquier PDF / Excel / CSV, sin ordenar
- *     EMPRESA A/2026/BCP/…        ← o directamente en su lugar
+ *     EMPRESA A/2026/BCP/…        ← o directamente en su lugar (la carpeta de una empresa se crea sola con su primer
+ *                                   estado de cuenta; las de empresa vacías, 📂 Ordenar las ofrece mandar a la papelera)
  * El robot lee también lo que está en 📥 Entrada. «📂 Ordenar Entrada» propone a dónde va cada archivo ya leído
  * (empresa, año y banco que reconoció), muestra la lista y SOLO mueve si usted acepta; «↩️ Deshacer» los regresa.
  * 📑 El mismo estado de cuenta en dos archivos (BK_Mismos.js): en la misma lista, la otra copia del mismo formato va a la
@@ -20,15 +21,51 @@ function BK_carpetaRaiz_() {
   try { var ps = DriveApp.getFileById(BK_ss_().getId()).getParents(); padre = ps.hasNext() ? ps.next() : DriveApp.getRootFolder(); } catch (e) { padre = DriveApp.getRootFolder(); }
   var it = padre.getFoldersByName(BK_.RAIZ), raiz = it.hasNext() ? it.next() : padre.createFolder(BK_.RAIZ);
   BK_props_().setProperty('BK_CARPETA', raiz.getId());
-  BK_subcarpeta_(raiz, BK_.ENTRADA);
-  BK_empresas_().filter(function (e) { return e.activo; }).forEach(function (e) { BK_subcarpeta_(raiz, e.nombre); });
-  BK_log_('📁 Carpeta creada', BK_.RAIZ + ' con 📥 Entrada y una carpeta por empresa');
+  BK_subcarpeta_(raiz, BK_.ENTRADA);   // la carpeta de cada empresa se crea sola cuando llega su primer estado de cuenta (📂 Ordenar o libro)
+  BK_log_('📁 Carpeta creada', BK_.RAIZ + ' con 📥 Entrada (la carpeta de cada empresa aparece cuando llega su primer estado de cuenta)');
   return raiz;
 }
 
 function BK_subcarpeta_(padre, nombre) {
   var it = padre.getFoldersByName(nombre);
-  return it.hasNext() ? it.next() : padre.createFolder(nombre);
+  while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) return f; }   // una carpeta en la papelera no cuenta
+  return padre.createFolder(nombre);
+}
+
+/** ¿La carpeta no tiene ningún archivo (en ella ni en sus subcarpetas)? */
+function BK_carpetaVacia_(f, nivel) {
+  if ((nivel || 0) > 6) return false;
+  var fs = f.getFiles();
+  while (fs.hasNext()) if (!fs.next().isTrashed()) return false;
+  var ds = f.getFolders();
+  while (ds.hasNext()) { var d = ds.next(); if (!d.isTrashed() && !BK_carpetaVacia_(d, (nivel || 0) + 1)) return false; }
+  return true;
+}
+
+/** Carpetas de EMPRESA (nombre de una empresa del grupo) vacías, directamente en «🏦 Estados de cuenta». Otras carpetas no se tocan. */
+function BK_carpetasVacias_(salvo) {
+  var raiz = BK_carpetaRaiz_(), nombres = {}, out = [];
+  BK_empresas_().forEach(function (e) { nombres[BK_plano_(e.nombre)] = 1; });
+  var ds = raiz.getFolders();
+  while (ds.hasNext()) {
+    var d = ds.next();
+    if (d.isTrashed() || d.getName() === BK_.ENTRADA || !nombres[BK_plano_(d.getName())] || (salvo && salvo[d.getName()])) continue;
+    if (BK_carpetaVacia_(d, 0)) out.push({ id: d.getId(), nombre: d.getName() });
+  }
+  return out;
+}
+
+/** Tarea remota (con su aprobación): las carpetas de empresa vacías a la papelera. Devuelve solo cuántas. */
+function BK_vaciasPapelera_() {
+  var l = BK_carpetasVacias_(null), hecho = [];
+  l.forEach(function (c) { try { DriveApp.getFolderById(c.id).setTrashed(true); hecho.push([c.id, '', '', 'carpeta']); } catch (e) { /* sin permiso */ } });
+  if (hecho.length) {
+    var prev = [];
+    try { prev = JSON.parse(BK_props_().getProperty('BK_ULTIMO_ORDEN') || '[]'); } catch (e) { prev = []; }
+    BK_props_().setProperty('BK_ULTIMO_ORDEN', JSON.stringify(prev.concat(hecho)));
+    BK_log_('📁 Carpetas vacías', hecho.length + ' carpeta(s) de empresa sin archivos a la papelera («↩️ Deshacer el último ordenar» las recupera)');
+  }
+  return { ok: true, vacias: l.length, a_papelera: hecho.length };
 }
 
 /** Todos los archivos de la carpeta (recorre subcarpetas): [{id, nombre, ruta:[...], md5, modificado, carpetaId}] */
@@ -103,7 +140,11 @@ function BK_menuOrdenar() {
     var p = BK_propuestaOrden_(), plan = [];
     try { plan = BK_mismosPlan_(); } catch (e0) { console.warn('mismos plan: ' + e0.message); plan = []; }   // si falla, se ordena como antes
     var papel = plan.filter(function (x) { return x.accion === 'papelera'; }), otros = plan.filter(function (x) { return x.accion === 'mover'; });
-    if (!p.mover.length && !plan.length) { ui.alert('📂 No hay nada para ordenar en 📥 Entrada' + (p.quedan.length ? ' (hay ' + p.quedan.length + ' archivo(s) aún sin leer o sin empresa reconocida).' : '.')); return; }
+    var destinos = {};   // una carpeta de empresa que va a recibir archivos ahora no se manda a la papelera
+    p.mover.concat(otros).forEach(function (x) { if (x.destino) destinos[x.destino[0]] = 1; });
+    var vacias = [];
+    try { vacias = BK_carpetasVacias_(destinos); } catch (e4) { vacias = []; }
+    if (!p.mover.length && !plan.length && !vacias.length) { ui.alert('📂 No hay nada para ordenar en 📥 Entrada' + (p.quedan.length ? ' (hay ' + p.quedan.length + ' archivo(s) aún sin leer o sin empresa reconocida).' : '.')); return; }
     var lista = function (l, f) { return l.slice(0, 25).map(f).join('\n') + (l.length > 25 ? '\n… y ' + (l.length - 25) + ' más' : ''); };
     var txt = '';
     if (p.mover.length) txt += '📂 A su carpeta (' + p.mover.length + '):\n' + lista(p.mover, function (x) { return '• ' + x.nombre + '  →  ' + x.destino.join(' / '); }) + '\n\n';
@@ -111,7 +152,9 @@ function BK_menuOrdenar() {
       lista(otros, function (x) { return '• ' + x.nombre + '  (= ' + x.igualA + ')'; }) + '\n\n';
     if (papel.length) txt += '🗑️ Copias del MISMO estado de cuenta → a la PAPELERA de Drive (' + papel.length + '):\n' +
       lista(papel, function (x) { return '• ' + x.nombre + '  (= ' + x.igualA + ', se queda ese)'; }) + '\n\n';
-    if (p.quedan.length) txt += 'Se quedan en Entrada ' + p.quedan.length + ' (sin leer o sin empresa).\n\n';
+    if (vacias.length) txt += '📁 Carpetas de empresa VACÍAS (sin ningún archivo) → a la papelera; se vuelven a crear solas cuando llegue un estado de cuenta (' + vacias.length + '):\n' +
+      lista(vacias, function (x) { return '• ' + x.nombre; }) + '\n\n';
+        if (p.quedan.length) txt += 'Se quedan en Entrada ' + p.quedan.length + ' (sin leer o sin empresa).\n\n';
     var r = ui.alert('📂 Ordenar', txt + '¿Seguir? (se puede deshacer: la papelera de Drive guarda los archivos 30 días)', ui.ButtonSet.YES_NO);
     if (r !== ui.Button.YES) return;
     var raiz = BK_carpetaRaiz_(), hecho = [], fallas = 0, borrar = [];
@@ -140,6 +183,9 @@ function BK_menuOrdenar() {
           borrar.push(x.id);
         } catch (e3) { fallas++; }
       });
+      vacias.forEach(function (c) {
+        try { DriveApp.getFolderById(c.id).setTrashed(true); hecho.push([c.id, '', '', 'carpeta']); } catch (e5) { fallas++; }
+      });
     } finally { BK_props_().setProperty('BK_ULTIMO_ORDEN', JSON.stringify(hecho)); }   // lo ya hecho siempre se puede deshacer
     if (borrar.length) {   // lo que fue a la papelera sale de la hoja (ya no se sumaba); si se deshace, el robot lo vuelve a leer
       var lock = LockService.getScriptLock();
@@ -150,10 +196,10 @@ function BK_menuOrdenar() {
       } finally { lock.releaseLock(); }
       BK_props_().setProperty('BK_SUCIO', '1');
     }
-    var nm = hecho.filter(function (x) { return x[3] !== 'papelera'; }).length;
+    var nm = hecho.filter(function (x) { return !x[3]; }).length, nv = hecho.filter(function (x) { return x[3] === 'carpeta'; }).length;
     if (fallas) BK_log_('📂 Ordenar', fallas + ' archivo(s) no se pudieron mover ni enviar a la papelera (se quedan donde estaban)');
-    BK_log_('📂 Ordenar', nm + ' archivo(s) movidos a su carpeta' + (otros.length ? ' (con «' + BK_MIS_.CARPETA + '»)' : '') + (borrar.length ? ' · ' + borrar.length + ' copia(s) repetida(s) a la papelera' : ''));
-    ui.alert('✅ Listo: ' + nm + ' archivo(s) en su carpeta' + (borrar.length ? ' y ' + borrar.length + ' copia(s) repetida(s) en la papelera' : '') +
+    BK_log_('📂 Ordenar', nm + ' archivo(s) movidos a su carpeta' + (otros.length ? ' (con «' + BK_MIS_.CARPETA + '»)' : '') + (borrar.length ? ' · ' + borrar.length + ' copia(s) repetida(s) a la papelera' : '') + (nv ? ' · ' + nv + ' carpeta(s) de empresa vacía(s) a la papelera' : ''));
+    ui.alert('✅ Listo: ' + nm + ' archivo(s) en su carpeta' + (borrar.length ? ', ' + borrar.length + ' copia(s) repetida(s) en la papelera' : '') + (nv ? ', ' + nv + ' carpeta(s) vacía(s) en la papelera' : '') +
       '. «↩️ Deshacer el último ordenar» los regresa' + (borrar.length ? ' (y los saca de la papelera)' : '') + '.');
   } catch (e) { ui.alert('❌ ' + e.message); }
 }
@@ -166,6 +212,7 @@ function BK_menuDeshacerOrden() {
   var n = 0;
   l.forEach(function (x) {
     try {
+      if (x[3] === 'carpeta') { DriveApp.getFolderById(x[0]).setTrashed(false); n++; return; }
       var a = DriveApp.getFileById(x[0]);
       if (x[3] === 'papelera') { a.setTrashed(false); try { if (a.getParents().next().getId() !== x[1]) a.moveTo(DriveApp.getFolderById(x[1])); } catch (e1) {} }
       else a.moveTo(DriveApp.getFolderById(x[1]));

@@ -7,6 +7,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 1. Los estados de cuenta van en Drive, carpeta **«🏦 Estados de cuenta»** (menú 🏦 Bancos → 📁 Abrir la carpeta). Hay dos formas:
    - soltarlos en **📥 Entrada**, sin ordenar;
    - guardarlos en **Empresa / Año / Banco**.
+   - la carpeta de cada empresa **se crea sola cuando llega su primer estado de cuenta**; no se crean de antemano. Las carpetas de empresa vacías salen en **📂 Ordenar** para ir a la papelera (pregunta antes y se puede deshacer).
 2. El robot los lee **solo**, cada 2 horas de día. Para que lea al momento, use **📥 Leer ahora**, que necesita el token de GitHub (menú 🔑). Solo lee lo nuevo o lo que cambió.
 3. Cada archivo queda con un estado:
 
