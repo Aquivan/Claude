@@ -252,20 +252,20 @@ def rucs_de(texto):
 
 # ------------------------------------------------------------------ tipo de movimiento (para filtros y para el cruce)
 TIPOS = [
-    ("ITF", r"\bITF\b|IMPUESTO A LAS TRANSAC|IMP\.? TRANSAC"),
+    ("ITF", r"\bITF\b|I\.T\.F|IMPUESTO A LAS TRANSAC|IMP\.? TRANSAC|IMPUESTO A ?L ?OS (?:CREDITOS|DEBITOS)"),
     ("Detracción", r"DETRAC|\bSPOT\b|\bDET\.? ?(?:CTA|BN)"),
     ("Pago SUNAT", r"SUNAT|PAGO DE TRIBUT|PAGO TRIBUT|\bNPS\b|BOLETA DE PAGO|\bPDT\b|IMPUESTO RENTA|\bIGV\b"),
     ("Planilla / AFP / EsSalud", r"PLANILLA|HABERES|REMUNERAC|\bCTS\b|GRATIFIC|\bAFP\b|ESSALUD|ONP\b|PRIMA AFP|INTEGRA|PROFUTURO|HABITAT"),
-    ("Comisión / mantenimiento", r"COMIS|MANTENIM|MANTEN\.|PORTES|CARGO POR SERV|MEMBRESIA|CUOTA DE MANEJO|ENVIO DE ESTADO|GASTOS? BANC"),
+    ("Comisión / mantenimiento", r"COMIS|\bCOM\.|MANTENIM|MANTEN\.|\bMANT\b|PORTES?\b|EXTRACTO|CARGO POR SERV|MEMBRESIA|CUOTA DE MANEJO|ENVIO\.? ?(?:DE )?EST|GASTOS? BANC"),
     ("Interés", r"INTERES"),
-    ("Préstamo / leasing", r"PRESTAMO|CUOTA PREST|AMORTIZ|LEASING|PAGARE|DESEMBOLSO|FACTORING|DESCUENTO DE LETRA"),
-    ("Cheque", r"\bCHEQUE|\bCHQ\b|\bCH\.? ?(?:N|NRO|PAG|COBR)"),
+    ("Préstamo / leasing", r"PRESTAMO|\bPTMO|CUOTA PREST|AMORTIZ|LEASING|PAGARE|DESEMBOLSO|FACTORING|DESCUENTO DE LETRA|PAGO PRINCIPAL|\bVCT\b|IMPULSO MYPE|REACTIVA"),
+    ("Cheque", r"\bCHEQUE|\bCHEQ\.|\bCHQ\b|\bCH\.? ?(?:N|NRO|PAG|COBR)"),
     ("Tarjeta / POS", r"\bPOS\b|NIUBIZ|IZIPAY|VISANET|MASTERCARD|\bVISA\b|CULQI|OPENPAY|LIQ\.? ?VENTAS"),
     ("Yape / Plin", r"\bYAPE|\bPLIN\b"),
-    ("Pago a proveedores", r"PAGO PROV|PAGO A PROV|PAGOS MASIVOS|TELECREDITO|PAGO MASIVO"),
-    ("Transferencia", r"TRANSF|\bTRF\b|\bTRAN\.|\bTRANS\.|\bCCI\b|INTERBANC|\bTIN\b|\bTEF\b|BCO\.? ?\w+ ?A ?\w+|ABONO CTA|CARGO CTA"),
-    ("Depósito", r"DEPOSITO|\bDEP\.|DEP EFECT|EFECTIVO|VENTANILLA|AGENTE"),
-    ("Retiro", r"RETIRO|CAJERO|\bATM\b"),
+    ("Pago a proveedores", r"PAGO PROV|PAGO A PROV|PAGOS MASIVOS|TELECREDITO|PAGO MASIVO|ABONO PROVEEDOR|CARGO PROV|\bP\.? ?P\.? ?(?:GO)? ?:|PROVEEDORES"),
+    ("Retiro", r"RETIRO|\bRET\.? ?(?:VENTANILLA|CJ)|CAJERO|\bATM\b"),
+    ("Transferencia", r"TRANSF|TRANFER|\bTRF\b|\bTRAN\.|\bTRANS\.|\bTRAS\.? ?A\b|\bCCI\b|\bCCE\b|LBTR|INTERBANC|\bTIN\b|\bTEF\b|BCO\.? ?\w+ ?A ?\w+|ABONO CTA|CARGO CTA|^DE [A-Z]|^A \d"),
+    ("Depósito", r"DEPOSITO|\bDEP\.|DEP EFECT|EFECTIVO|EFEC\b|VENTANILLA|AGENTE"),
     ("Cambio de moneda", r"COMPRA ME|VENTA ME|COMPRA DE DOLARES|VENTA DE DOLARES|TIPO DE CAMBIO|\bT\.?C\.? ?\d"),
 ]
 

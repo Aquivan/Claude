@@ -146,11 +146,13 @@ function BK_cruFuentes_(cfg) {
       var D = BK_cruTabla_(sd.getSheetByName('📄 Declaraciones'), 1), d = D.col, vistos = {};
       D.filas.forEach(function (r) {
         var monto = BK_cruNum_(r[d['Importe pagado (banco)']]), fe = BK_cruFecha_(r[d['Fecha presentación']]), orden = String(r[d['N° orden']] || '');
+        var soloTotal = !(monto > 0);
+        if (soloTotal) monto = BK_cruNum_(r[d['Total pagado']]);   // sin «importe pagado (banco)»: se prueba con el total pagado (solo ✅ si el banco dice SUNAT)
         if (!(monto > 0) || !fe || vistos[orden]) return;
         if (orden) vistos[orden] = 1;
         F.dec.push({ clave: 'S|' + BK_cruRuc_(r[d['RUC']]) + '|' + orden, empresa_ruc: BK_cruRuc_(r[d['RUC']]), fecha: fe, monto: monto,
           banco: String(r[d['Banco']] || ''), operacion: String(r[d['N° operación']] || ''), form: String(r[d['Formulario']] || ''),
-          periodo: String(r[d['Periodo']] || ''), orden: orden });
+          periodo: String(r[d['Periodo']] || ''), orden: orden, soloTotal: soloTotal });
       });
       F.avisos.push('Declaraciones · Grupo: ' + F.dec.length + ' pagos');
     }
@@ -274,7 +276,7 @@ function BK_cruMotor_(M, F, o, elige) {
 
   // 2) pagos a SUNAT
   var decTxt = function (s) { return 'Pago SUNAT · ' + (s.form ? 'formulario ' + s.form + ' ' : '') + s.periodo + ' · orden ' + s.orden; };
-  var esSunat = function (y) { return y.tipo === 'Pago SUNAT' || /SUNAT|TRIBUT|IMPUEST|\bNPS\b|DETRAC|RENTA|\bIGV\b/.test(y.d); };
+  var esSunat = function (y) { return y.tipo === 'Pago SUNAT' || /SUNAT|TRIBUT|IMPUEST|\bNPS\b|DETRAC|RENTA|\bIGV\b/.test(y.d) || esBN(y); };   // de la cuenta de detracciones solo se pagan tributos
   (F.dec || []).slice().sort(function (a, b) { return a.fecha - b.fecha; }).forEach(function (s) {
     var op = String(s.operacion || '').replace(/\D/g, '').replace(/^0+/, '');
     if (op.length >= 4) {
@@ -310,7 +312,7 @@ function BK_cruMotor_(M, F, o, elige) {
   };
   var fuerte = function (x, fa) {
     if (x.ruc && x.ruc === fa.ruc) return true;
-    if (fa.ruc && x.d.indexOf(fa.ruc) >= 0) return true;
+    if (fa.ruc && fa.ruc.length === 11 && x.d.indexOf(fa.ruc) >= 0) return true;
     var sn = plano(fa.serie).replace(/ /g, '-'), num = (sn.match(/(\d+)$/) || [])[1];
     if (num && num.length >= 3 && new RegExp('\\b' + plano(fa.serie).split(' ')[0] + '\\W?0*' + num + '\\b').test(x.d)) return true;
     var ws = palabras(fa.nombre), dw = x.d.split(' ');
@@ -331,11 +333,38 @@ function BK_cruMotor_(M, F, o, elige) {
     var e = cs.filter(function (c) { return elige[x.clave] === c.fa.clave; })[0] || cs.filter(function (c) { return fuerte(x, c.fa); })[0];
     if (e) marcar(x, e.fa.clave, facTxt(e.fa, e.como));
   });
+  // «por monto y fecha» solo si es de a uno por ambos lados: el movimiento tiene una sola factura posible Y esa factura
+  // no le sirve a ningún otro movimiento (pagos que se repiten con el mismo monto quedan 🟡 para elegir)
+  var candDe = {}, usos = {};
   orden.forEach(function (x) {
-    var cs = candFac(x);
-    var unicas = {}; cs.forEach(function (c) { unicas[c.fa.clave] = c; });
-    var ks = Object.keys(unicas);
-    if (ks.length === 1 && x.c % 100 !== 0) { var c = unicas[ks[0]]; marcar(x, c.fa.clave, facTxt(c.fa, c.como), ' · por monto y fecha'); }
+    var u = {}; candFac(x).forEach(function (c) { u[c.fa.clave] = c; });
+    candDe[x.i] = u;
+    Object.keys(u).forEach(function (k) { usos[k] = (usos[k] || 0) + 1; });
+  });
+  orden.forEach(function (x) {
+    var u = candDe[x.i], ks = Object.keys(u);
+    if (ks.length === 1 && usos[ks[0]] === 1 && (x.c % 100 !== 0 || x.c >= 10000) && libre(x) && puede(ks[0], x)) {   // redondo: desde S/ 100
+      var c = u[ks[0]]; marcar(x, c.fa.clave, facTxt(c.fa, c.como), ' · por monto y fecha');
+    }
+  });
+  // pareja más cercana por ambos lados: el movimiento y su factura anterior más próxima se eligen uno al otro, sin empates
+  // (cobros que se repiten cada mes con el mismo monto: cada uno con la factura de su mes)
+  var mejor = {};
+  var cercanas = function (x) { return candFac(x).filter(function (c) { return dd(x.f, c.fa.fecha) >= 0; }); };
+  orden.forEach(function (x) {
+    if (!libre(x) || x.c % 100 === 0) return;
+    cercanas(x).forEach(function (c) {
+      var k = dd(x.f, c.fa.fecha), b = mejor[c.fa.clave];
+      if (!b || k < b.k) mejor[c.fa.clave] = { x: x, k: k, empate: false }; else if (k === b.k && b.x !== x) b.empate = true;
+    });
+  });
+  orden.forEach(function (x) {
+    if (!libre(x) || x.c % 100 === 0) return;
+    var cs = cercanas(x);
+    if (!cs.length) return;
+    var c = cs[0], b = mejor[c.fa.clave];
+    if (cs[1] && cs[1].fa.clave !== c.fa.clave && dd(x.f, cs[1].fa.fecha) === dd(x.f, c.fa.fecha)) return;   // dos facturas igual de cerca
+    if (b && b.x === x && !b.empate && puede(c.fa.clave, x)) marcar(x, c.fa.clave, facTxt(c.fa, c.como), ' · por monto y fecha');
   });
   orden.forEach(function (x) { candFac(x).slice(0, 6).forEach(function (c) { posible(x, c.fa.clave, facTxt(c.fa, c.como)); }); });
 

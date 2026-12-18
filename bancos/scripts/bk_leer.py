@@ -730,4 +730,9 @@ def _final(cab, mejor, npag, avisos, o, pags=None, nombre=""):
     r = dict(cab, banco_nombre=b[1], desde=desde, hasta=hasta, periodo=periodo, metodo=mejor["metodo"], paginas=npag,
              columnas=mejor.get("columnas", []), movimientos=movs, cuadre=mejor["cuadre"],
              avisos=avisos + mejor["cuadre"]["avisos"])
+    if cab.get("banco") == "NACION":
+        # cuenta de detracciones del Banco de la Nación: lo que entra son detracciones y lo que sale, pagos de tributos
+        for m in movs:
+            if m.get("tipo") in ("Otro", "Depósito", "Transferencia"):
+                m["tipo"] = "Detracción" if (m.get("abono") or 0) > 0 else "Pago SUNAT"
     return _clasificar(r, pags, nombre) if pags is not None else r

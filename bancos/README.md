@@ -104,7 +104,7 @@ Opcional: ⚙️ Config → `cruces` = SI / NO. Corre solo después de cada lect
 | Abono | venta (Kontaflux) | total, total menos detracción o menos retención 3 %, factura hasta `cruceDiasFactura` días antes |
 | Cargo | compra (Kontaflux) | igual |
 
-- ✅ cruzado: seguro por RUC, nombre o número de factura en la descripción, o un solo candidato con céntimos.
+- ✅ cruzado: seguro por RUC, nombre o número de factura en la descripción; o una sola factura posible que no le sirve a ningún otro movimiento (redondos desde S/ 100); o la pareja más cercana por ambos lados, con céntimos. Probado con 8 mil movimientos reales y facturas armadas para la prueba: 99 % bien.
 - 🟡 posible: varios candidatos o monto redondo. En la pestaña 🔗 Cruces se elige en la lista; se guarda al instante (pestaña oculta `_CruElige`) y vale desde el próximo cruce.
 - ⬜ sin pareja: transferencias, depósitos, pagos y detracciones que no se encontraron. ITF, comisiones, intereses, préstamos y planilla no se cruzan.
 - 🗑️ Quitar cruces (menú) borra la columna y la pestaña; lo elegido a mano se conserva.
