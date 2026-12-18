@@ -144,5 +144,8 @@ function BK_estado_() {
            repetidos: { copias: a.filter(function (x) { return /^copia:/.test(String(x.mismo || '')); }).length, otro_formato: a.filter(function (x) { return /^formato:/.test(String(x.mismo || '')); }).length },
            movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length,
            auto: (function () { try { return BK_autoEstado_(); } catch (e) { return null; } })(),
+           sin_empresa_por: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = (x.estado === 'otro_doc' ? 'no_eecc ' : '') + (x.banco || '?'); o[k] = (o[k] || 0) + 1; }); return o; })(),
+           ultimo_orden: (function () { try { var h = BK_ss_().getSheetByName('_Orden'); if (!h || h.getLastRow() < 2) return null; var v = h.getRange(2, 1, h.getLastRow() - 1, 6).getValues(), l = String(v[v.length - 1][0]), t = {};
+             v.forEach(function (r) { if (String(r[0]) === l) t[r[5] || 'mover'] = (t[r[5] || 'mover'] || 0) + 1; }); return { auto: /^auto/.test(l), cuando: String(v[v.length - 1][1]), acciones: t }; } catch (e) { return null; } })(),
            cruces: (function () { try { return JSON.parse(BK_props_().getProperty('BK_CRU_RES') || 'null'); } catch (e) { return null; } })() };
 }
