@@ -169,7 +169,8 @@ function CP_grpVista_(lib, datos) {
   if (String(h.getRange('A4').getFormula()).indexOf('SUMIF') < 0) h.getRange('A4').setFormula(fA4);   // pestaña de antes: totales sin 🟡
   // listas al día (las empresas y los años cambian)
   h.getRange('B3').setDataValidation(regla(empresas));
-  try { CP_grpVarias_(h, D, nombres); } catch (e) { console.warn('grupo varias: ' + e.message); }
+  CP_GRP_ERR_ = '';
+  try { CP_grpVarias_(h, D, nombres); } catch (e) { CP_GRP_ERR_ = String(e.message).slice(0, 160); console.warn('grupo varias: ' + e.message); }
   h.getRange('G3').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(listaAnios, true).setAllowInvalid(true).build());
   h.getRange('I3').setDataValidation(regla(meses));
   h.getRange('L3').setDataValidation(regla(sire));
@@ -179,6 +180,7 @@ function CP_grpVista_(lib, datos) {
 /* ============================================================ ☑ varias empresas */
 
 var CP_GRP_VARIAS_ = '☑ Varias (marcar en la fila 5)';
+var CP_GRP_ERR_ = '';   // último error al escribir la fórmula de la tabla (lo informa la tarea «grupo»)
 
 /** Fila 5: una casilla por empresa (hasta 8). Con «☑ Varias» arriba, la tabla muestra solo las marcadas. Las marcas se conservan
  *  al ponerse al día. También (re)escribe la fórmula de la tabla, así las pestañas ya hechas reciben la opción sin rearmarse. */

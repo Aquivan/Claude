@@ -204,7 +204,7 @@ function CP_tareaCorrer_(d) {
     var chk = function (lib) { var h = ss.getSheetByName(CP_GRP_[lib].vista); return h ? { varias: String(h.getRange('A7').getFormula()).indexOf('Varias') > 0,
       casillas: h.getRange(5, 1, 1, 24).getValues()[0].filter(function (v) { return v === true || v === false; }).length,
       periodoNoTexto: h.getRange(7, 2, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== '' && !/^\d{4}-\d{2}$/.test(String(v[0])); }).length,
-      productos: h.getRange(6, 8).getValue() === '📦 Productos', conProductos: h.getRange(7, 8, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== ''; }).length } : null; };
+      productos: h.getRange(6, 8).getValue() === '📦 Productos', a7: String(h.getRange('A7').getFormula()).length, s7: String(h.getRange('S7').getFormula()).length, r7: String(h.getRange('R7').getFormula()).length, nota: String(h.getRange('A1').getNote() || '').charAt(0), err: CP_GRP_ERR_, filas: h.getRange(7, 1, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== ''; }).length, v7: (function (x) { x = String(x); return x === '' ? 'vacío' : x.charAt(0) === '#' ? x.slice(0, 8) : /^Sin comprobantes/.test(x) ? 'sin' : 'dato'; })(h.getRange('A7').getValue()), conProductos: h.getRange(7, 8, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== ''; }).length } : null; };
     try { CP_log_('🔧 Tarea', 'grupo', 'compras ' + r1.filas + ' · ventas ' + r2.filas); } catch (x) {}
     return { ok: true, compras: r1.filas, ventas: r2.filas, completo: r1.completo && r2.completo, vistaCompras: chk('compra'), vistaVentas: chk('venta'), detCompras: r1.det, detVentas: r2.det };
   }
