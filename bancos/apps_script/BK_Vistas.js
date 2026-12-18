@@ -12,7 +12,7 @@
 var BK_FIL_ = {
   panel: { anio: 'B2', empresa: 'E2' },
   gen: { anio: 'B2', ver: 'E2', empresa: 'H2', detalle: 'M2' },
-  mov: { empresa: 'B3', banco: 'D3', cuenta: 'F3', anio: 'H3', mes: 'J3', tipo: 'L3', buscar: 'N3' }
+  mov: { empresa: 'B3', banco: 'D3', cuenta: 'F3', anio: 'H3', mes: 'J3', tipo: 'L3', buscar: 'N3', cruce: 'B4' }
 };
 var BK_VER_ = ['Saldo final', 'Abonos', 'Cargos', 'Neto (abonos − cargos)'];
 var BK_DET_ = ['Cada cuenta', 'Solo empresas'];
@@ -29,6 +29,8 @@ function BK_rehacer_() {
   var lock = LockService.getScriptLock();   // que no llegue un resultado del robot mientras se marcan los repetidos
   if (lock.tryLock(60000)) { try { BK_marcarDup_(); } finally { lock.releaseLock(); } }
   BK_props_().deleteProperty('BK_SUCIO');
+  // 🔗 segunda etapa (opcional): si falla, se anota y las pestañas se rehacen igual
+  try { if (BK_si_(BK_cfg_().cruces)) BK_cruzar_(); } catch (e) { BK_log_('⚠️ Cruces', String(e.message || e).slice(0, 300)); }
   var todos = BK_arch_(), M = BK_mov_(), A = BK_soloEstados_(todos);
   BK_vistaPanel_(A);
   BK_vistaGeneral_(A, M);
@@ -38,7 +40,7 @@ function BK_rehacer_() {
   var ss = BK_ss_();
   try { if (ss.getSheetByName(BK_.H_GRU)) BK_hojaGrupos_(false); } catch (e) { console.warn('grupos: ' + e.message); }   // empresas nuevas
   var pos = 0;
-  [BK_.H_PANEL, BK_.H_GEN, BK_.H_MOV, BK_.H_ARCH, BK_.H_CFG, BK_.H_GRU, BK_.H_REG, BK_.H_AYU].forEach(function (n) {
+  [BK_.H_PANEL, BK_.H_GEN, BK_.H_MOV, BK_.H_CRU, BK_.H_ARCH, BK_.H_CFG, BK_.H_GRU, BK_.H_REG, BK_.H_AYU].forEach(function (n) {
     var h = ss.getSheetByName(n);
     if (h) { ss.setActiveSheet(h); ss.moveActiveSheet(++pos); }
   });
@@ -401,7 +403,7 @@ function BK_vistaGeneral_(A, M) {
 /* ------------------------------------------------------------ 🔎 Movimientos (fórmula con filtros) */
 
 function BK_vistaMov_(M) {
-  var h = BK_hoja_(BK_.H_MOV), NC = 14;
+  var h = BK_hoja_(BK_.H_MOV), NC = 15;
   var uniq = function (k) { var s = {}; M.forEach(function (m) { if (m[k] !== '' && m[k] !== null) s[m[k]] = 1; }); return Object.keys(s).sort(); };
   var anios = {}; M.forEach(function (m) { if (m.fecha instanceof Date) anios[m.fecha.getFullYear()] = 1; });
   anios[new Date().getFullYear()] = 1;
@@ -417,14 +419,16 @@ function BK_vistaMov_(M) {
   BK_celdaFiltro_(h, 'K3', 'Tipo', BK_FIL_.mov.tipo, ['Todos'].concat(uniq('tipo')), 'Todos');
   BK_celdaFiltro_(h, 'M3', '🔎 Buscar', BK_FIL_.mov.buscar, null, '');
   h.getRange(BK_FIL_.mov.buscar).setNote('Escriba parte de la descripción, del N° de operación o del RUC. Vacío = todo.');
+  var OPC_CRU = ['Todos', '✅ Cruzados', '🟡 Por elegir', '⬜ Sin pareja', '— Sin cruce (ITF, comisiones…)'];
+  BK_celdaFiltro_(h, 'A4', '🔗 Cruce', BK_FIL_.mov.cruce, OPC_CRU, 'Todos');
   // totales de lo filtrado
-  h.getRange(5, 1, 1, NC).setValues([['Movimientos', '=COUNT(A8:A)', '', 'Abonos', '=SUM(I8:I)', '', 'Cargos', '=SUM(H8:H)', '', 'Neto', '=E5-H5', '', '', '']])
+  h.getRange(5, 1, 1, NC).setValues([['Movimientos', '=COUNT(A8:A)', '', 'Abonos', '=SUM(I8:I)', '', 'Cargos', '=SUM(H8:H)', '', 'Neto', '=E5-H5', '', '', '', '']])
     .setFontWeight('bold').setBackground(BK_.C.claro).setFontColor(BK_.C.tinta);
   h.getRange('B5').setNumberFormat('0'); h.getRange('E5').setNumberFormat('#,##0.00'); h.getRange('H5').setNumberFormat('#,##0.00'); h.getRange('K5').setNumberFormat('#,##0.00;[Red]-#,##0.00');
   h.getRange(6, 1, 1, NC).clear();
   h.getRange(6, 1, 1, NC).merge().setValue('Los montos se suman por separado aunque haya soles y dólares: filtre por cuenta o moneda para totales exactos. Repetidos entre estados de cuenta: no se muestran.')
     .setFontColor('#6b7280').setFontSize(8);
-  var tit = ['Fecha', 'Empresa', 'Banco', 'Cuenta', 'Mon.', 'Descripción', 'N° operación', 'Cargo', 'Abono', 'Saldo', 'Tipo', 'RUC', 'Avisos', 'Pág.'];
+  var tit = ['Fecha', 'Empresa', 'Banco', 'Cuenta', 'Mon.', 'Descripción', 'N° operación', 'Cargo', 'Abono', 'Saldo', 'Tipo', 'RUC', '🔗 Cruce', 'Avisos', 'Pág.'];
   h.getRange(7, 1, 1, NC).setValues([tit]).setFontWeight('bold').setBackground(BK_.C.titulo).setFontColor('#fff').setHorizontalAlignment('center');
   var n = Math.max(h.getMaxRows() - 7, 1);
   h.getRange(8, 1, n, NC).clearContent();
@@ -433,7 +437,7 @@ function BK_vistaMov_(M) {
   // 👥 grupos: la empresa del movimiento (por su RUC) está en la lista del grupo elegido
   var txt = function (t) { return '"' + String(t).replace(/"/g, '""') + '"'; };
   var enGrupo = grupos.map(function (g) { return '+($B$3=' + txt(g.etiqueta) + ')*ISNUMBER(MATCH(' + col('B') + ',{' + g.rucs.map(txt).join(',') + '},0))'; }).join('');
-  var f = '=IFERROR(SORT(FILTER({' + [col('G'), col('C'), col('D'), col('E'), col('F'), col('I'), col('J'), col('K'), col('L'), col('M'), col('O'), col('P'), col('R'), col('Q')].join(',') + '},' +
+  var f = '=IFERROR(SORT(FILTER({' + [col('G'), col('C'), col('D'), col('E'), col('F'), col('I'), col('J'), col('K'), col('L'), col('M'), col('O'), col('P'), col('U'), col('R'), col('Q')].join(',') + '},' +
     col('A') + '<>"",' + col('T') + '<>1,' +
     '(($B$3="Todas")+(' + col('C') + '=$B$3)' + enGrupo + ')>0,' +
     '(($D$3="Todos")+(' + col('D') + '=$D$3))>0,' +
@@ -441,20 +445,24 @@ function BK_vistaMov_(M) {
     '(($H$3="Todos")+(YEAR(' + col('G') + ')=VALUE($H$3&"")))>0,' +
     '(($J$3="Todos")+(MONTH(' + col('G') + ')=MATCH($J$3,{"' + BK_.MES.join('","') + '"},0)))>0,' +
     '(($L$3="Todos")+(' + col('O') + '=$L$3))>0,' +
-    '(($N$3="")+ISNUMBER(SEARCH($N$3,' + col('I') + '&" "&' + col('J') + '&" "&' + col('P') + ')))>0' +
+    '(($N$3="")+ISNUMBER(SEARCH($N$3,' + col('I') + '&" "&' + col('J') + '&" "&' + col('P') + ')))>0,' +
+    '(($B$4="Todos")+(($B$4="' + OPC_CRU[4] + '")*(' + col('U') + '=""))+(' + col('U') + '<>"")*(LEFT(' + col('U') + ',1)=LEFT($B$4,1)))>0' +
     '),1,TRUE),"Sin movimientos con estos filtros")';
   h.getRange('A8').setFormula(f);
   h.getRange(8, 1, n, 1).setNumberFormat('dd/mm/yyyy');
   h.getRange(8, 8, n, 3).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
   h.getRange(8, 7, n, 1).setNumberFormat('@');
-  h.getRange(8, 13, n, 1).setFontColor('#9b1c1c').setFontSize(8);
+  h.getRange(8, 14, n, 1).setFontColor('#9b1c1c').setFontSize(8);
+  h.getRange(8, 13, n, 1).setFontSize(8).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
   // banda alterna y fucsia en las filas con aviso
   var rango = h.getRange(8, 1, n, NC);
   h.setConditionalFormatRules([
-    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A8<>"",$M8<>"")').setBackground(BK_.C.fucsia).setRanges([rango]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A8<>"",$N8<>"")').setBackground(BK_.C.fucsia).setRanges([rango]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground(BK_.C.ok).setFontColor(BK_.C.okT).setRanges([h.getRange(8, 13, n, 1)]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🟡').setBackground(BK_.C.duda).setFontColor(BK_.C.dudaT).setRanges([h.getRange(8, 13, n, 1)]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A8<>"",ISEVEN(ROW()))').setBackground('#f7f9fc').setRanges([rango]).build()
   ]);
-  [86, 170, 110, 120, 44, 330, 110, 100, 100, 110, 150, 100, 200, 40].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+  [86, 170, 110, 120, 44, 330, 110, 100, 100, 110, 150, 100, 260, 200, 40].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
   h.setFrozenRows(7);
   h.setHiddenGridlines(true);
 }

@@ -38,6 +38,11 @@ var BK_AYUDA_ = [
   ['13. 💱 Total en soles', 'Para sumar cuentas en soles y en dólares, en 🏢 General (Ver = Saldo final) y en el 📅 Resumen de cada libro sale una fila «≈ … en S/»: los saldos en dólares se convierten con el tipo de cambio SBS ' +
     'del último día hábil de cada mes (lo publica el BCRP; ⚙️ Config → tcCierre = compra, lo usual para saldos en bancos, o venta). Debajo se ve el tipo de cambio usado. ' +
     'Para corregir uno: menú 💱 Tipo de cambio de cierre. Apagar: tcCierre = NO (se ven soles y dólares por separado, como antes).'],
+  ['14. 🔗 Cruces (segunda etapa)', 'Cada movimiento del banco se busca en otras hojas del grupo, que solo se leen: Detracciones · Grupo (lo que nos depositaron y lo que pagamos), ' +
+    'Declaraciones · Grupo (pagos a SUNAT, primero por N° de operación) y ⚡ Kontaflux (ventas cobradas y compras pagadas, por el total, el total menos la detracción o menos la retención 3 %). ' +
+    'En 🔎 Movimientos la columna «🔗 Cruce» dice ✅ con qué se cruzó, 🟡 si hay varias posibilidades o ⬜ si no tiene pareja (filtro «🔗 Cruce» en B4). ' +
+    'En la pestaña 🔗 Cruces: resumen por empresa y año, lo 🟡 por elegir (escoja en la lista «Elija»; se guarda solo) y lo que está en Detracciones o Declaraciones y no apareció en el banco. ' +
+    'Corre solo tras cada lectura y con el menú 🔗 Cruzar ahora. Las hojas se buscan solas en su Drive (o ponga su enlace en ⚙️ Config). Deshacer: menú 🗑️ Quitar cruces. Apagar: ⚙️ Config → cruces = NO.'],
   ['Palabras', 'OCR: leer texto de una imagen. ITF: impuesto a las transacciones financieras. Abono: entrada de dinero. Cargo: salida. Saldo final: con cuánto cerró el mes.']
 ];
 

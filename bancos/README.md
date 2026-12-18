@@ -24,7 +24,8 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
    |---|---|
    | 🏠 Panel | cuadro del año; ⬜ marca los meses que faltan |
    | 🏢 General | saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo, por moneda. «Detalle = Solo empresas» da el **consolidado por empresa** (todos sus bancos juntos). Con saldos, una fila «≈ en S/» suma soles y dólares con el tipo de cambio SBS de cierre de cada mes (BCRP). Amarillo = a la suma le falta el estado de cuenta de alguna cuenta |
-   | 🔎 Movimientos | todos los movimientos, con filtros |
+   | 🔎 Movimientos | todos los movimientos, con filtros (también por «🔗 Cruce») |
+   | 🔗 Cruces (opcional) | segunda etapa: resumen por empresa y año, lo 🟡 por elegir y lo que está en Detracciones o Declaraciones sin movimiento en el banco (ver abajo) |
    | 📂 Archivos | cada archivo leído, con su estado y un enlace |
    | ⚙️ Config | interruptores y cuentas conocidas |
    | 👥 Grupos (opcional) | usted elige qué empresas van juntas; cada grupo sale como «👥 Nombre» en el filtro Empresa del Panel, General y Movimientos, con su total. Se crea con el menú 👥 y se apaga con ⚙️ Config → grupos = NO |
@@ -33,7 +34,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 
 5. **Libro por empresa y año**, en su carpeta de Drive, con estas pestañas:
    - 📅 Resumen: arriba el **consolidado** de todas las cuentas de la empresa (por moneda y ≈ en soles); luego cada cuenta con saldo inicial, abonos, cargos, ITF, comisiones y saldo final, de enero a diciembre;
-   - una pestaña por cuenta, con los movimientos y el subtotal de cada mes;
+   - una pestaña por cuenta, con los movimientos, el subtotal de cada mes y su «🔗 Cruce»;
    - ⚠️ Por revisar.
 
 ## Partes
@@ -49,6 +50,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, meses separados por la fecha de corte con «Saldo Final al…», pedido de duplicado, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
 | Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
 | 👥 Grupos de empresas y 💱 tipo de cambio SBS de cierre (API pública del BCRP, series PD04639PD compra y PD04640PD venta) | `apps_script/BK_Grupos.js` |
+| 🔗 Cruces (segunda etapa): lee Detracciones · Grupo, Declaraciones · Grupo y Kontaflux; el motor (`BK_cruMotor_`) no usa hojas y se puede probar solo | `apps_script/BK_Cruces.js` |
 
 ## Formatos ya probados con estados de cuenta reales
 
@@ -90,10 +92,24 @@ Después se prueba con un PDF real puesto en la carpeta. Lo que el robot leyó q
 3. Abrir la hoja una vez y aceptar los permisos (menú 🏦 Bancos → 🔄 Rehacer pestañas). Así se crea la carpeta «🏦 Estados de cuenta».
 4. Poner los estados de cuenta en la carpeta. Después, usar 📥 Leer ahora o esperar la vuelta automática.
 
-## Pendiente (segunda etapa)
+## 🔗 Cruces (segunda etapa, sin vouchers)
 
-Cruzar cada movimiento con:
-- los vouchers (N° de operación, monto y fecha ±3 días);
-- las detracciones (cuenta del Banco de la Nación);
-- los pagos a SUNAT;
-- las facturas por cobrar y pagar.
+Opcional: ⚙️ Config → `cruces` = SI / NO. Corre solo después de cada lectura del robot y con el menú 🔗 Cruzar ahora. Las otras hojas **solo se leen**; se encuentran solas en Drive por su nombre, o con su enlace en ⚙️ Config (`hojaDetracciones`, `hojaDeclaraciones`, `hojaKontaflux`; `NO` = no usar esa).
+
+| Qué se cruza | Con qué | Cómo |
+|---|---|---|
+| Abono en la cuenta del Banco de la Nación | detracción que nos depositaron (Detracciones · Grupo) | empresa + monto + fecha ± `cruceDias` |
+| Cargo | detracción que pagamos | igual; si son varias del mismo día en un solo cargo, se suman |
+| Cargo | pago a SUNAT (Declaraciones · Grupo, «Importe pagado (banco)») | primero por N° de operación; si no, monto + fecha de presentación |
+| Abono | venta (Kontaflux) | total, total menos detracción o menos retención 3 %, factura hasta `cruceDiasFactura` días antes |
+| Cargo | compra (Kontaflux) | igual |
+
+- ✅ cruzado: seguro por RUC, nombre o número de factura en la descripción, o un solo candidato con céntimos.
+- 🟡 posible: varios candidatos o monto redondo. En la pestaña 🔗 Cruces se elige en la lista; se guarda al instante (pestaña oculta `_CruElige`) y vale desde el próximo cruce.
+- ⬜ sin pareja: transferencias, depósitos, pagos y detracciones que no se encontraron. ITF, comisiones, intereses, préstamos y planilla no se cruzan.
+- 🗑️ Quitar cruces (menú) borra la columna y la pestaña; lo elegido a mano se conserva.
+- Pagos a SUNAT con boleta NPS que no están en Declaraciones · Grupo quedan ⬜.
+
+## Pendiente
+
+Cruzar cada movimiento con los vouchers (N° de operación, monto y fecha ±3 días).

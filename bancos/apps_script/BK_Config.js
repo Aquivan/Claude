@@ -9,7 +9,7 @@
 var BK_ = {
   ZONA: 'America/Lima',
   H_PANEL: '🏠 Panel', H_GEN: '🏢 General', H_MOV: '🔎 Movimientos', H_ARCH: '📂 Archivos', H_CFG: '⚙️ Config',
-  H_REG: '🩺 Registro', H_AYU: '📖 Ayuda', H_GRU: '👥 Grupos', H_DARCH: '_Arch', H_DMOV: '_Mov',
+  H_REG: '🩺 Registro', H_AYU: '📖 Ayuda', H_GRU: '👥 Grupos', H_CRU: '🔗 Cruces', H_DARCH: '_Arch', H_DMOV: '_Mov',
   RAIZ: '🏦 Estados de cuenta', ENTRADA: '📥 Entrada',
   GH: { OWNER: 'Aquivan', REPO: 'Claude', RAMA: 'claude/python-codes-izve18', WORKFLOW: 'bancos-leer.yml' },
   MES: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'],
@@ -35,7 +35,13 @@ var BK_CFG_ = [
   ['libros', 'SI', 'Rehacer solos los libros «🏦 Bancos Empresa Año» en Drive cuando llegan movimientos nuevos.'],
   ['maxPorCorrida', '40', 'Archivos que lee el robot en cada vuelta (lo demás sigue en la siguiente).'],
   ['grupos', 'SI', 'Grupos de empresas que usted arma (menú 🏦 Bancos → 👥): salen como «👥 Nombre» en el filtro Empresa del Panel, General y Movimientos. NO = no se usan.'],
-  ['tcCierre', 'compra', 'Total en soles de los saldos: los dólares se convierten con el tipo de cambio SBS de cierre de cada mes (BCRP). compra (lo usual para saldos en bancos) o venta. NO = no convertir.']
+  ['tcCierre', 'compra', 'Total en soles de los saldos: los dólares se convierten con el tipo de cambio SBS de cierre de cada mes (BCRP). compra (lo usual para saldos en bancos) o venta. NO = no convertir.'],
+  ['cruces', 'SI', '🔗 Segunda etapa: cruzar cada movimiento con detracciones, pagos a SUNAT y facturas (solo LEE esas hojas). NO = apagado (no cambia nada).'],
+  ['hojaDetracciones', '', 'Hoja «Detracciones · Grupo» para los cruces (enlace o ID). Vacío = se busca sola en su Drive por el nombre. NO = no usarla.'],
+  ['hojaDeclaraciones', '', 'Hoja «Declaraciones · Grupo» (pagos a SUNAT) para los cruces (enlace o ID). Vacío = se busca sola. NO = no usarla.'],
+  ['hojaKontaflux', '', 'Hoja «⚡ Kontaflux» (compras y ventas del grupo) para los cruces (enlace o ID). Vacío = se busca sola. NO = no usarla.'],
+  ['cruceDias', '3', 'Días de diferencia permitidos entre el banco y la detracción o el pago a SUNAT.'],
+  ['cruceDiasFactura', '120', 'Hasta cuántos días después de la fecha de la factura se busca su cobro o pago en el banco.']
 ];
 
 function BK_ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
@@ -54,6 +60,9 @@ function onOpen() {
     .addItem('👥 Grupos de empresas (elegir cuáles van juntas)', 'BK_menuGrupos')
     .addItem('💱 Tipo de cambio de cierre (ver o corregir)', 'BK_menuTC')
     .addSeparator()
+    .addItem('🔗 Cruzar ahora (detracciones, pagos SUNAT y facturas)', 'BK_menuCruzar')
+    .addItem('🗑️ Quitar cruces (deshacer)', 'BK_menuQuitarCruces')
+    .addSeparator()
     .addItem('📂 Ordenar 📥 Entrada (muestra la lista antes de mover)', 'BK_menuOrdenar')
     .addItem('↩️ Deshacer el último ordenar', 'BK_menuDeshacerOrden')
     .addItem('🔁 Volver a leer TODO (después de mejorar el lector)', 'BK_menuReleer')
@@ -69,6 +78,7 @@ function onOpen() {
 var BK_EN_ONEDIT_ = false;   // en onEdit (activador simple) no se puede pedir nada a internet: el tipo de cambio sale de lo guardado
 function onEdit(e) {
   BK_EN_ONEDIT_ = true;
+  try { if (e && e.range && BK_cruEditar_(e)) return; } catch (x) { console.warn(x); }
   try { BK_vistaEditar_(e); } catch (x) { console.warn(x); }
 }
 

@@ -40,6 +40,7 @@ function BK_tarea_(d) {
   if (t === 'bk_resultado') return BK_resultado_(d);
   if (t === 'bk_fin') return BK_fin_(d);
   if (t === 'estado') return BK_estado_();
+  if (t === 'cruzar') { var cr = BK_cruzar_(); return { ok: cr.ok, cruzados: cr.ok_n, por_elegir: cr.posibles, sin_pareja: cr.sin, fuentes: cr.fuentes, error: cr.error }; }   // solo números
   if (t === 'rehacer') { BK_rehacer_(); return BK_estado_(); }
   if (t === 'libros') { var lr = BK_rehacerLibros_(null); return { ok: true, libros: lr.n, faltan: lr.faltan.length }; }
   if (t === 'releer') { BK_props_().setProperty('BK_RELEER', String(Date.now())); return { ok: true, res: 'en la próxima vuelta se vuelven a leer todos' }; }
@@ -135,5 +136,6 @@ function BK_estado_() {
   var a = BK_arch_(), por = {}, met = {}, bancos = {};
   a.forEach(function (x) { por[x.estado || '?'] = (por[x.estado || '?'] || 0) + 1; met[x.metodo || '-'] = (met[x.metodo || '-'] || 0) + 1; bancos[x.banco || '?'] = (bancos[x.banco || '?'] || 0) + 1; });
   return { ok: true, archivos: a.length, por_estado: por, por_metodo: met, por_banco: bancos, sin_empresa: a.filter(function (x) { return !x.empresa_ruc; }).length,
-           movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length };
+           movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length,
+           cruces: (function () { try { return JSON.parse(BK_props_().getProperty('BK_CRU_RES') || 'null'); } catch (e) { return null; } })() };
 }

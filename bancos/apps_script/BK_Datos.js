@@ -8,7 +8,7 @@
 var BK_ACOLS_ = ['id', 'nombre', 'ruta', 'huella', 'version', 'leido', 'empresa_ruc', 'empresa', 'asignado', 'banco', 'cuenta', 'moneda',
   'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta'];
 var BK_MCOLS_ = ['arch', 'empresa_ruc', 'empresa', 'banco', 'cuenta', 'moneda', 'fecha', 'fvalor', 'descripcion', 'operacion', 'cargo', 'abono',
-  'saldo', 'itf', 'tipo', 'ruc', 'pagina', 'avisos', 'periodo', 'dup'];
+  'saldo', 'itf', 'tipo', 'ruc', 'pagina', 'avisos', 'periodo', 'dup', 'cruce'];
 
 // columnas que son números o fechas; todas las demás se guardan como TEXTO (así una cuenta 000123… no pierde los ceros
 // ni «2026-03-01» se vuelve fecha, ni «202603» número)
@@ -24,6 +24,11 @@ function BK_hojaDatos_(nombre, cols) {
       h.getRange(1, i + 1, h.getMaxRows(), 1).setNumberFormat(BK_NUM_[c] ? '#,##0.00' : BK_FEC_[c] ? 'dd/mm/yyyy' : '@');
     });
     h.hideSheet();
+  } else if (String(h.getRange(1, cols.length).getValue()) !== cols[cols.length - 1]) {
+    // columnas nuevas de una versión posterior (p. ej. «cruce»): se agregan al final con su título y formato
+    if (h.getMaxColumns() < cols.length) h.insertColumnsAfter(h.getMaxColumns(), cols.length - h.getMaxColumns());
+    h.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+    cols.forEach(function (c, i) { if (!BK_NUM_[c] && !BK_FEC_[c]) h.getRange(1, i + 1, h.getMaxRows(), 1).setNumberFormat('@'); });
   }
   return h;
 }
