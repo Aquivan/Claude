@@ -1,0 +1,84 @@
+"""
+🏦 Bancos · Grupo — prueba del lector con estados de cuenta INVENTADOS (pruebas/hacer_ejemplos.py).
+Cada uno debe salir ✅ cuadra, con el mismo número de movimientos y los mismos totales que el generador.
+  python3 bancos/scripts/pruebas/probar.py           (sale con error si alguno falla)
+"""
+import os
+import sys
+import tempfile
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(AQUI))
+sys.path.insert(0, AQUI)
+
+import hacer_ejemplos  # noqa: E402
+from bk_leer import leer_estado  # noqa: E402
+from bk_motor import monto, fecha_partes  # noqa: E402
+from bk_bancos import detectar_banco, rol_titulo  # noqa: E402
+
+
+def unitarias():
+    assert monto("1,234.50") == 1234.5
+    assert monto("1.234,50") == 1234.5
+    assert monto("-50.00") == -50.0 and monto("50.00-") == -50.0 and monto("(50.00)") == -50.0
+    assert monto("S/ 1,000.00") == 1000.0 and monto("12.30 DB") == -12.3
+    assert monto("123456") is None and monto("2026") is None and monto("03/03") is None
+    assert fecha_partes("02MAR") == (2, 3, None) and fecha_partes("03-03") == (3, 3, None)
+    assert fecha_partes("03/03/2026") == (3, 3, 2026) and fecha_partes("2026-03-03") == (3, 3, 2026)
+    assert fecha_partes("1,234.50") is None
+    assert rol_titulo("FECHA VALOR") == "fvalor" and rol_titulo("F. OPER.") == "fecha" and rol_titulo("CARGOS / DEBE") == "cargo"
+    assert rol_titulo("Saldo contable") == "saldo" and rol_titulo("IMPORTE") == "monto" and rol_titulo("Nro. de operación") == "operacion"
+    assert detectar_banco("BANCO DE CREDITO DEL PERU ...")[0] == "BCP"
+    assert detectar_banco("Interbank cuenta")[0] == "INTERBANK"
+    assert detectar_banco("Banco de la Nación detracciones")[0] == "NACION"
+    print("✔ pruebas cortas")
+
+
+def main():
+    unitarias()
+    carpeta = tempfile.mkdtemp(prefix="bk_ejemplos_")
+    malos = 0
+    for archivo, v in hacer_ejemplos.hacer(carpeta):
+        datos = open(os.path.join(carpeta, archivo), "rb").read()
+        r = leer_estado(datos, archivo, {"ocr": True, "reintentar_ocr": False})
+        cu = r["cuadre"]
+        ok = (cu["estado"] == "cuadra" and cu["n"] == v["n"] and abs(cu["total_cargos"] - v["cargos"]) < 0.01
+              and abs(cu["total_abonos"] - v["abonos"]) < 0.01)
+        malos += 0 if ok else 1
+        print(("✅" if ok else "❌"), archivo, "| banco", r["banco"], "| método", r["metodo"], "| periodo", r["periodo"],
+              "| cuenta", ("sí" if r["cuenta"] else "no"), "| moneda", r["moneda"],
+              "| filas %d/%d" % (cu["n"], v["n"]), "| estado", cu["estado"], "| dif", cu["diferencia"], "| filas mal", cu["filas_mal"])
+        if not ok:
+            print("    columnas:", r["columnas"], "| avisos:", r["avisos"][:6])
+            print("    cargos %.2f/%.2f abonos %.2f/%.2f si %s/%s sf %s/%s" % (cu["total_cargos"], v["cargos"], cu["total_abonos"], v["abonos"],
+                                                                         cu["saldo_inicial"], v["si"], cu["saldo_final"], v["sf"]))
+            for m in r["movimientos"][:4]:
+                print("     ", m["fecha"], m["descripcion"][:40], m["cargo"], m["abono"], m["saldo"], m["avisos"])
+    # un estado con el saldo final mal escrito debe salir ⚠️ diferencia (la comprobación de contador avisa)
+    movs, v = hacer_ejemplos.generar(7, 20)
+    v2 = dict(v, sf=v["sf"] + 10)
+    r = leer_estado(hacer_ejemplos.pdf_tipo_a(movs, v2), "x.pdf", {"ocr": False})
+    ok = r["cuadre"]["estado"] == "diferencia" and abs(abs(r["cuadre"]["diferencia"]) - 10) < 0.01
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "saldo final mal escrito →", r["cuadre"]["estado"], r["cuadre"]["diferencia"])
+    # PDF con contraseña: se abre con la guardada; sin ella, error claro
+    import io
+    import pikepdf
+    pdf = pikepdf.open(io.BytesIO(hacer_ejemplos.pdf_tipo_c(movs, v)))
+    out = io.BytesIO()
+    pdf.save(out, encryption=pikepdf.Encryption(owner="dueno", user="clave123"))
+    r = leer_estado(out.getvalue(), "y.pdf", {"ocr": False, "contrasenas": ["otra", "clave123"]})
+    ok = r["cuadre"]["estado"] == "cuadra" and r["cuadre"]["n"] == v["n"]
+    try:
+        leer_estado(out.getvalue(), "y.pdf", {"ocr": False, "contrasenas": ["otra"]})
+        ok = False
+    except ValueError:
+        pass
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "PDF con contraseña")
+    print("RESULTADO:", "todo bien" if not malos else "%d con problemas" % malos)
+    sys.exit(1 if malos else 0)
+
+
+if __name__ == "__main__":
+    main()

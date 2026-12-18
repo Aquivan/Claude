@@ -1,0 +1,27 @@
+# 🏦 Bancos · Grupo — pruebas del lector con estados de cuenta INVENTADOS (sin datos reales).
+# Cada cambio en bancos/scripts/ se prueba solo: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV,
+# un saldo mal escrito (debe avisar) y un PDF con contraseña. Ver bancos/scripts/pruebas/probar.py.
+name: Bancos · pruebas del lector
+on:
+  push:
+    paths:
+      - 'bancos/scripts/**'
+      - '.github/workflows/bancos-pruebas.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: bancos/scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: bancos/scripts/requirements.txt
+      - run: pip install -q -r bancos/scripts/requirements.txt
+      - run: python3 bancos/scripts/pruebas/probar.py

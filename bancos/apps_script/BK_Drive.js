@@ -1,0 +1,137 @@
+/**
+ * 🏦 Bancos · Grupo — BK_Drive.js: la carpeta «🏦 Estados de cuenta» y su orden Empresa / Año / Banco.
+ *
+ *   🏦 Estados de cuenta/
+ *     📥 Entrada/                 ← se suelta cualquier PDF / Excel / CSV, sin ordenar
+ *     EMPRESA A/2026/BCP/…        ← o directamente en su lugar
+ * El robot lee también lo que está en 📥 Entrada. «📂 Ordenar Entrada» propone a dónde va cada archivo ya leído
+ * (empresa, año y banco que reconoció), muestra la lista y SOLO mueve si usted acepta; «↩️ Deshacer» los regresa.
+ */
+var BK_TIPOS_ = /\.(pdf|xlsx|xlsm|xls|csv|txt)$/i;
+
+function BK_carpetaRaiz_() {
+  var cfg = BK_cfg_(), id = String(cfg.carpeta || '').match(/[-\w]{25,}/);
+  if (id) { try { return DriveApp.getFolderById(id[0]); } catch (e) { throw new Error('No puedo abrir la carpeta de ⚙️ Config (revise el enlace y el permiso).'); } }
+  var guardada = BK_props_().getProperty('BK_CARPETA');
+  if (guardada) { try { var g = DriveApp.getFolderById(guardada); if (!g.isTrashed()) return g; } catch (e) { /* se crea otra */ } }
+  var padre;
+  try { var ps = DriveApp.getFileById(BK_ss_().getId()).getParents(); padre = ps.hasNext() ? ps.next() : DriveApp.getRootFolder(); } catch (e) { padre = DriveApp.getRootFolder(); }
+  var it = padre.getFoldersByName(BK_.RAIZ), raiz = it.hasNext() ? it.next() : padre.createFolder(BK_.RAIZ);
+  BK_props_().setProperty('BK_CARPETA', raiz.getId());
+  BK_subcarpeta_(raiz, BK_.ENTRADA);
+  BK_empresas_().filter(function (e) { return e.activo; }).forEach(function (e) { BK_subcarpeta_(raiz, e.nombre); });
+  BK_log_('📁 Carpeta creada', BK_.RAIZ + ' con 📥 Entrada y una carpeta por empresa');
+  return raiz;
+}
+
+function BK_subcarpeta_(padre, nombre) {
+  var it = padre.getFoldersByName(nombre);
+  return it.hasNext() ? it.next() : padre.createFolder(nombre);
+}
+
+/** Todos los archivos de la carpeta (recorre subcarpetas): [{id, nombre, ruta:[...], md5, modificado, carpetaId}] */
+function BK_listar_() {
+  var raiz = BK_carpetaRaiz_(), out = [];
+  (function recorrer(f, ruta, nivel) {
+    if (nivel > 5) return;
+    var fs = f.getFiles();
+    while (fs.hasNext()) {
+      var a = fs.next();
+      if (!BK_TIPOS_.test(a.getName()) || a.isTrashed()) continue;
+      out.push({ id: a.getId(), nombre: a.getName(), ruta: ruta.slice(), md5: BK_huella_(a), carpetaId: f.getId(),
+                 tam: a.getSize() });
+    }
+    var ds = f.getFolders();
+    while (ds.hasNext()) { var d = ds.next(); recorrer(d, ruta.concat([d.getName()]), nivel + 1); }
+  })(raiz, [], 0);
+  return out;
+}
+
+/** Huella para saber si un archivo cambió: tamaño + fecha de modificación (DriveApp no da el MD5). */
+function BK_huella_(a) { return a.getSize() + '-' + a.getLastUpdated().getTime(); }
+
+/** Lo que dice la ruta: {empresa, anio, banco} (cualquiera puede faltar). */
+function BK_deRuta_(ruta) {
+  var o = { empresa: null, anio: '', banco: '' };
+  (ruta || []).forEach(function (s) {
+    if (/^(19|20)\d{2}$/.test(String(s).trim())) { o.anio = String(s).trim(); return; }
+    var b = BK_bancoPorNombre_(s);
+    if (b) { o.banco = b; return; }
+    var e = BK_empresaPorNombre_(s) || BK_empresaPorRuc_(String(s).replace(/\D/g, ''));
+    if (e) o.empresa = e;
+  });
+  return o;
+}
+
+function BK_bancoPorNombre_(s) {
+  var p = BK_plano_(s);
+  for (var i = 0; i < BK_BANCOS_.length; i++) {
+    if (BK_BANCOS_[i][0] === 'OTRO') continue;
+    if (p === BK_plano_(BK_BANCOS_[i][1]) || p === BK_BANCOS_[i][0].replace(/_/g, ' ')) return BK_BANCOS_[i][0];
+  }
+  return '';
+}
+
+function BK_nombreBanco_(clave) {
+  for (var i = 0; i < BK_BANCOS_.length; i++) if (BK_BANCOS_[i][0] === clave) return BK_BANCOS_[i][1];
+  return clave || 'Otro banco';
+}
+
+/* ------------------------------------------------------------ 📂 Ordenar Entrada (con vista previa y deshacer) */
+
+/** Propuesta: archivos de 📥 Entrada ya leídos y con empresa reconocida → [{id, nombre, destino:'Empresa/2026/BCP'}] */
+function BK_propuestaOrden_() {
+  var raiz = BK_carpetaRaiz_(), entrada = BK_subcarpeta_(raiz, BK_.ENTRADA), arch = BK_archPorId_(), out = [], sin = [];
+  var fs = entrada.getFiles();
+  while (fs.hasNext()) {
+    var a = fs.next();
+    if (!BK_TIPOS_.test(a.getName())) continue;
+    var r = arch[a.getId()];
+    if (!r || !r.empresa_ruc || r.error) { sin.push(a.getName()); continue; }
+    var emp = BK_empresaPorRuc_(r.empresa_ruc), anio = String(r.periodo || '').slice(0, 4) || String(new Date().getFullYear());
+    out.push({ id: a.getId(), nombre: a.getName(), destino: [emp ? emp.nombre : r.empresa_ruc, anio, BK_nombreBanco_(r.banco)] });
+  }
+  return { mover: out, quedan: sin };
+}
+
+function BK_menuOrdenar() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var p = BK_propuestaOrden_();
+    if (!p.mover.length) { ui.alert('📂 No hay nada para ordenar en 📥 Entrada' + (p.quedan.length ? ' (hay ' + p.quedan.length + ' archivo(s) aún sin leer o sin empresa reconocida).' : '.')); return; }
+    var lista = p.mover.slice(0, 40).map(function (x) { return '• ' + x.nombre + '  →  ' + x.destino.join(' / '); }).join('\n');
+    var r = ui.alert('📂 Ordenar 📥 Entrada', 'Se moverían ' + p.mover.length + ' archivo(s):\n\n' + lista + (p.mover.length > 40 ? '\n… y ' + (p.mover.length - 40) + ' más' : '') +
+      (p.quedan.length ? '\n\nSe quedan en Entrada ' + p.quedan.length + ' (sin leer o sin empresa).' : '') + '\n\n¿Mover? (se puede deshacer)', ui.ButtonSet.YES_NO);
+    if (r !== ui.Button.YES) return;
+    var raiz = BK_carpetaRaiz_(), hecho = [];
+    p.mover.forEach(function (x) {
+      var dest = raiz;
+      x.destino.forEach(function (n) { dest = BK_subcarpeta_(dest, n); });
+      var a = DriveApp.getFileById(x.id), de = a.getParents().next().getId();
+      a.moveTo(dest);
+      hecho.push([x.id, de, dest.getId()]);
+    });
+    BK_props_().setProperty('BK_ULTIMO_ORDEN', JSON.stringify(hecho));
+    BK_log_('📂 Ordenar Entrada', hecho.length + ' archivo(s) movidos a su carpeta Empresa / Año / Banco');
+    ui.alert('✅ Listo: ' + hecho.length + ' archivo(s) en su carpeta. «↩️ Deshacer el último ordenar» los regresa a 📥 Entrada.');
+  } catch (e) { ui.alert('❌ ' + e.message); }
+}
+
+function BK_menuDeshacerOrden() {
+  var ui = SpreadsheetApp.getUi(), l = [];
+  try { l = JSON.parse(BK_props_().getProperty('BK_ULTIMO_ORDEN') || '[]'); } catch (e) { l = []; }
+  if (!l.length) { ui.alert('No hay un ordenar para deshacer.'); return; }
+  if (ui.alert('↩️ Regresar ' + l.length + ' archivo(s) a donde estaban?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  var n = 0;
+  l.forEach(function (x) { try { DriveApp.getFileById(x[0]).moveTo(DriveApp.getFolderById(x[1])); n++; } catch (e) { /* ya no existe */ } });
+  BK_props_().deleteProperty('BK_ULTIMO_ORDEN');
+  BK_log_('↩️ Deshacer ordenar', n + ' archivo(s) regresados');
+  ui.alert('✅ ' + n + ' archivo(s) regresados.');
+}
+
+function BK_menuCarpeta() {
+  var f = BK_carpetaRaiz_();
+  var html = HtmlService.createHtmlOutput('<p style="font-family:sans-serif">📁 <a href="' + f.getUrl() + '" target="_blank">Abrir «' + BK_.RAIZ + '»</a></p>' +
+    '<p style="font-family:sans-serif;color:#555;font-size:13px">Suelte los PDF en <b>📥 Entrada</b> o guárdelos en <b>Empresa / Año / Banco</b>.</p>').setWidth(380).setHeight(120);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Carpeta de estados de cuenta');
+}

@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""
+🏦 Bancos · Grupo — robot que lee los estados de cuenta (workflow «Bancos · leer estados de cuenta», bancos-leer.yml).
+
+  1) Pregunta a la hoja (puerta de tareas, con clave) qué archivos hay que leer: los nuevos o cambiados de la carpeta
+     «🏦 Estados de cuenta» de Drive. La hoja da también un permiso de Drive por una hora y las opciones (OCR, IA…).
+  2) Baja cada archivo de Drive, lo lee (bk_leer.py) y manda el resultado a la hoja, uno por uno.
+  3) Avisa a la hoja que terminó; la hoja rehace sus pestañas sola.
+
+El registro de GitHub es PÚBLICO: aquí solo se imprimen números y estados (nada de nombres, cuentas, montos ni archivos).
+Variables: BK_URL (aplicación web de la hoja), BK_CLAVE, BK_MAX (archivos por corrida), BK_SOLO_MIRAR=1 (no manda nada).
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+VERSION_LECTOR = "1"
+URL = os.environ.get("BK_URL", "")
+CLAVE = os.environ.get("BK_CLAVE", "")
+DRV = {"token": ""}
+
+
+def puerta(d, intentos=4):
+    """Llama a la puerta de tareas de la hoja (POST; Google redirige y la respuesta llega por GET)."""
+    cuerpo = json.dumps(dict(d, accion="tarea", clave=CLAVE)).encode()
+    for i in range(intentos):
+        try:
+            req = urllib.request.Request(URL, data=cuerpo, headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=360) as r:
+                t = r.read().decode("utf-8", "replace")
+            if t.strip().startswith("{"):
+                return json.loads(t)
+            raise RuntimeError("la hoja no respondió JSON" + (" (falta autorizar el proyecto: abra la hoja una vez)" if "utoriz" in t or "uthoriz" in t else ""))
+        except Exception as e:  # noqa: BLE001
+            if i == intentos - 1:
+                raise RuntimeError("puerta de la hoja: " + str(e)[:120])
+            time.sleep(5 * (i + 1))
+
+
+def bajar(fid, intentos=6):
+    url = "https://www.googleapis.com/drive/v3/files/%s?alt=media&supportsAllDrives=true" % fid
+    for i in range(intentos):
+        try:
+            req = urllib.request.Request(url, headers={"Authorization": "Bearer " + DRV["token"]})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                DRV["token"] = puerta({"tarea": "bk_token"})["token"]
+                print("::add-mask::" + DRV["token"])
+                continue
+            if e.code in (403, 429, 500, 502, 503, 504) and i < intentos - 1:
+                time.sleep(min(30, 2 ** i))
+                continue
+            raise
+    raise RuntimeError("Drive no respondió")
+
+
+def main():
+    if not URL or not CLAVE:
+        print("::error::Faltan BK_URL / BK_CLAVE")
+        sys.exit(1)
+    from bk_leer import leer_estado
+    maximo = int(os.environ.get("BK_MAX") or 40)
+    solo_mirar = os.environ.get("BK_SOLO_MIRAR") == "1"
+    p = puerta({"tarea": "bk_pendientes", "max": maximo, "version": VERSION_LECTOR})
+    if not p.get("ok"):
+        print("::error::La hoja respondió: " + str(p.get("error"))[:200])
+        sys.exit(1)
+    DRV["token"] = p.get("token") or ""
+    if DRV["token"]:
+        print("::add-mask::" + DRV["token"])
+    o = p.get("opciones") or {}
+    for c in o.get("contrasenas") or []:
+        print("::add-mask::" + str(c))
+    if o.get("ia_clave"):
+        print("::add-mask::" + o["ia_clave"])
+    archivos = p.get("archivos") or []
+    print("Archivos por leer: %d (quedan después: %d)" % (len(archivos), p.get("quedan", 0)))
+    cuenta = {"cuadra": 0, "diferencia": 0, "sin_saldo": 0, "error": 0}
+    movs_total = 0
+    inicio = time.time()
+    for k, a in enumerate(archivos, 1):
+        t0 = time.time()
+        try:
+            datos = bajar(a["id"])
+            r = leer_estado(datos, a.get("nombre") or "estado.pdf", o)
+            est = r["cuadre"]["estado"]
+            cuenta[est] += 1
+            movs_total += r["cuadre"]["n"]
+            print("  %d/%d · %s · %d mov. · %s · %d pág. · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
+                  "sin_saldo": "❓ sin saldo"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"], time.time() - t0))
+            envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "r": r}
+        except Exception as e:  # noqa: BLE001
+            cuenta["error"] += 1
+            tipo = "contraseña" if "contraseña" in str(e) else type(e).__name__
+            print("  %d/%d · ❌ no se pudo leer (%s)" % (k, len(archivos), tipo))
+            envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "error": str(e)[:300]}
+        if not solo_mirar:
+            res = puerta(envio)
+            if not res.get("ok"):
+                print("    la hoja no lo guardó: " + str(res.get("error"))[:120].replace(a.get("nombre", "§"), "…"))
+        if time.time() - inicio > 100 * 60:
+            print("Se corta por tiempo; lo que falta sigue en la próxima corrida.")
+            break
+    if not solo_mirar:
+        puerta({"tarea": "bk_fin", "cuenta": cuenta, "movimientos": movs_total})
+    print("RESUMEN: %d archivo(s) · ✅ %d cuadran · ⚠️ %d con diferencia · ❓ %d sin saldo · ❌ %d error · %d movimientos" % (
+        sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], movs_total))
+
+
+if __name__ == "__main__":
+    main()

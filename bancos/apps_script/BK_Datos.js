@@ -1,0 +1,154 @@
+/**
+ * 🏦 Bancos · Grupo — BK_Datos.js: lo que manda el robot queda en dos pestañas ocultas.
+ *   _Arch → un renglón por archivo leído (banco, cuenta, periodo, saldos, ✅/⚠️/❓, avisos).
+ *   _Mov  → un renglón por movimiento (fecha, descripción, N° de operación, cargo, abono, saldo, tipo…).
+ * Al volver a leer un archivo, sus renglones se reemplazan (no se duplican). Si dos estados de cuenta de la misma
+ * cuenta se cruzan en fechas, los movimientos repetidos se marcan (columna dup) y no se suman dos veces.
+ */
+var BK_ACOLS_ = ['id', 'nombre', 'ruta', 'huella', 'version', 'leido', 'empresa_ruc', 'empresa', 'asignado', 'banco', 'cuenta', 'moneda',
+  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta'];
+var BK_MCOLS_ = ['arch', 'empresa_ruc', 'empresa', 'banco', 'cuenta', 'moneda', 'fecha', 'fvalor', 'descripcion', 'operacion', 'cargo', 'abono',
+  'saldo', 'itf', 'tipo', 'ruc', 'pagina', 'avisos', 'periodo', 'dup'];
+
+// columnas que son números o fechas; todas las demás se guardan como TEXTO (así una cuenta 000123… no pierde los ceros
+// ni «2026-03-01» se vuelve fecha, ni «202603» número)
+var BK_NUM_ = { paginas: 1, n: 1, si: 1, sf: 1, tc: 1, ta: 1, titf: 1, dif: 1, cargo: 1, abono: 1, saldo: 1, itf: 1, pagina: 1, dup: 1 };
+var BK_FEC_ = { fecha: 1, fvalor: 1 };
+
+function BK_hojaDatos_(nombre, cols) {
+  var ss = BK_ss_(), h = ss.getSheetByName(nombre);
+  if (!h) {
+    h = ss.insertSheet(nombre);
+    h.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+    cols.forEach(function (c, i) {
+      h.getRange(1, i + 1, h.getMaxRows(), 1).setNumberFormat(BK_NUM_[c] ? '#,##0.00' : BK_FEC_[c] ? 'dd/mm/yyyy' : '@');
+    });
+    h.hideSheet();
+  }
+  return h;
+}
+
+function BK_leerTabla_(nombre, cols) {
+  var h = BK_hojaDatos_(nombre, cols), n = h.getLastRow() - 1;
+  if (n < 1) return [];
+  return h.getRange(2, 1, n, cols.length).getValues().map(function (f) {
+    var o = {};
+    cols.forEach(function (c, i) { o[c] = f[i]; });
+    return o;
+  });
+}
+
+function BK_arch_() { return BK_leerTabla_(BK_.H_DARCH, BK_ACOLS_).filter(function (a) { return a.id; }); }
+function BK_mov_() { return BK_leerTabla_(BK_.H_DMOV, BK_MCOLS_).filter(function (m) { return m.arch; }); }
+function BK_archPorId_() { var o = {}; BK_arch_().forEach(function (a) { o[a.id] = a; }); return o; }
+
+function BK_fecha_(iso) {
+  var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : '';
+}
+
+/** Borra los renglones de un archivo (están juntos: se borran por bloques, de abajo hacia arriba). */
+function BK_borrarDe_(h, id) {
+  var n = h.getLastRow() - 1;
+  if (n < 1) return;
+  var col = h.getRange(2, 1, n, 1).getValues(), bloques = [], ini = -1;
+  for (var i = 0; i <= n; i++) {
+    var es = i < n && String(col[i][0]) === String(id);
+    if (es && ini < 0) ini = i;
+    if (!es && ini >= 0) { bloques.push([ini + 2, i - ini]); ini = -1; }
+  }
+  for (var k = bloques.length - 1; k >= 0; k--) h.deleteRows(bloques[k][0], bloques[k][1]);
+}
+
+/** ¿A qué empresa pertenece? 1) la carpeta Empresa/… 2) una cuenta ya conocida 3) el RUC que trae la cabecera. */
+function BK_empresaDe_(info, r) {
+  var ruta = BK_deRuta_(info.ruta || []);
+  if (ruta.empresa) return { e: ruta.empresa, por: 'carpeta' };
+  var c = BK_cuentas_()[BK_normCuenta_(r.cuenta)];
+  if (c && c.ruc) { var e1 = BK_empresaPorRuc_(c.ruc); return { e: e1 || { ruc: c.ruc, nombre: c.ruc }, por: 'cuenta' }; }
+  var rucs = r.rucs || [];
+  for (var i = 0; i < rucs.length; i++) { var e2 = BK_empresaPorRuc_(rucs[i]); if (e2) return { e: e2, por: 'RUC' }; }
+  return { e: null, por: '' };
+}
+
+/** Guarda lo que mandó el robot de UN archivo. d = {id, md5, version, r | error} */
+function BK_guardarResultado_(d) {
+  var pend = BK_pendInfo_()[d.id] || {};
+  var info = { nombre: pend.nombre || '', ruta: pend.ruta || [], huella: pend.huella || d.md5 || '', carpeta: pend.carpeta || '' };
+  if (!info.nombre) { try { var f = DriveApp.getFileById(d.id); info.nombre = f.getName(); info.huella = BK_huella_(f); } catch (e) { /* sin acceso */ } }
+  var hA = BK_hojaDatos_(BK_.H_DARCH, BK_ACOLS_), hM = BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    BK_borrarDe_(hA, d.id);
+    BK_borrarDe_(hM, d.id);
+    var a = { id: d.id, nombre: info.nombre, ruta: (info.ruta || []).join(' / '), huella: info.huella, version: d.version || '', leido: BK_ahora_(), carpeta: info.carpeta };
+    if (d.error || !d.r) {
+      a.estado = 'error';
+      a.error = String(d.error || 'sin resultado').slice(0, 300);
+      var rr = BK_deRuta_(info.ruta);
+      if (rr.empresa) { a.empresa_ruc = rr.empresa.ruc; a.empresa = rr.empresa.nombre; a.asignado = 'carpeta'; }
+      a.banco = rr.banco || '';
+    } else {
+      var r = d.r, cu = r.cuadre || {}, emp = BK_empresaDe_(info, r);
+      var rutaBanco = BK_deRuta_(info.ruta).banco;
+      a.empresa_ruc = emp.e ? emp.e.ruc : ''; a.empresa = emp.e ? emp.e.nombre : ''; a.asignado = emp.por;
+      a.banco = (r.banco === 'OTRO' && rutaBanco) ? rutaBanco : r.banco;
+      a.cuenta = r.cuenta || ''; a.moneda = r.moneda || ''; a.desde = r.desde || ''; a.hasta = r.hasta || ''; a.periodo = r.periodo || '';
+      a.metodo = r.metodo || ''; a.paginas = r.paginas || 0; a.n = cu.n || 0; a.estado = cu.estado || '';
+      a.si = cu.saldo_inicial; a.sf = cu.saldo_final; a.tc = cu.total_cargos; a.ta = cu.total_abonos; a.titf = cu.total_itf;
+      a.dif = cu.diferencia; a.pag_error = cu.pagina_error || ''; a.avisos = (r.avisos || []).join(' · ').slice(0, 900);
+      if (a.empresa_ruc && a.cuenta) BK_guardarCuenta_(a.cuenta, a.empresa_ruc, BK_nombreBanco_(a.banco), a.moneda);
+      var filas = (r.movimientos || []).map(function (m) {
+        var o = { arch: d.id, empresa_ruc: a.empresa_ruc, empresa: a.empresa, banco: BK_nombreBanco_(a.banco), cuenta: a.cuenta, moneda: a.moneda,
+                  fecha: BK_fecha_(m.fecha), fvalor: BK_fecha_(m.fvalor), descripcion: m.descripcion || '', operacion: m.operacion || '',
+                  cargo: m.cargo || 0, abono: m.abono || 0, saldo: m.saldo === null || m.saldo === undefined ? '' : m.saldo, itf: m.itf || '',
+                  tipo: m.tipo || '', ruc: m.ruc || '', pagina: m.pagina || '', avisos: (m.avisos || []).join(' · '),
+                  periodo: m.fecha ? String(m.fecha).slice(0, 7).replace('-', '') : a.periodo, dup: '' };
+        return BK_MCOLS_.map(function (c) { return o[c] === undefined || o[c] === null ? '' : o[c]; });
+      });
+      if (filas.length) hM.getRange(hM.getLastRow() + 1, 1, filas.length, BK_MCOLS_.length).setValues(filas);
+    }
+    hA.getRange(hA.getLastRow() + 1, 1, 1, BK_ACOLS_.length).setValues([BK_ACOLS_.map(function (c) { return a[c] === undefined || a[c] === null ? '' : a[c]; })]);
+  } finally { lock.releaseLock(); }
+  BK_props_().setProperty('BK_SUCIO', '1');
+  return { ok: true, estado: a.estado, empresa: a.empresa_ruc ? 'sí' : 'no' };
+}
+
+/** Marca los movimientos repetidos entre estados de cuenta de la misma cuenta que se cruzan en fechas. */
+function BK_marcarDup_() {
+  var h = BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_), n = h.getLastRow() - 1;
+  if (n < 1) return 0;
+  var v = h.getRange(2, 1, n, BK_MCOLS_.length).getValues(), I = {};
+  BK_MCOLS_.forEach(function (c, i) { I[c] = i; });
+  var arch = BK_archPorId_(), orden = {};
+  Object.keys(arch).forEach(function (id) { orden[id] = String(arch[id].desde || '') + '|' + String(arch[id].leido || ''); });
+  var idx = v.map(function (f, i) { return i; }).sort(function (a, b) {
+    var x = orden[v[a][I.arch]] || '', y = orden[v[b][I.arch]] || '';
+    return x < y ? -1 : x > y ? 1 : a - b;
+  });
+  var global = {}, local = {}, actual = null, cambios = 0, dup = v.map(function () { return ['']; });
+  idx.forEach(function (i) {
+    var f = v[i];
+    if (f[I.arch] !== actual) {
+      Object.keys(local).forEach(function (k) { global[k] = Math.max(global[k] || 0, local[k]); });
+      local = {}; actual = f[I.arch];
+    }
+    var fe = f[I.fecha] instanceof Date ? f[I.fecha].getTime() : String(f[I.fecha]);
+    var k = [f[I.empresa_ruc], f[I.banco], f[I.cuenta] || f[I.moneda], fe, f[I.cargo], f[I.abono], f[I.saldo], String(f[I.operacion])].join('|');
+    local[k] = (local[k] || 0) + 1;
+    if (local[k] <= (global[k] || 0)) { dup[i] = [1]; cambios++; }
+  });
+  h.getRange(2, I.dup + 1, n, 1).setValues(dup);
+  return cambios;
+}
+
+/* ------------------------------------------------------------ lo pendiente que se le entregó al robot */
+
+function BK_pendInfo_() {
+  try { return JSON.parse(CacheService.getScriptCache().get('BK_PEND') || '{}'); } catch (e) { return {}; }
+}
+function BK_guardarPendInfo_(o) {
+  var s = JSON.stringify(o);
+  if (s.length < 95000) CacheService.getScriptCache().put('BK_PEND', s, 6 * 3600);
+}

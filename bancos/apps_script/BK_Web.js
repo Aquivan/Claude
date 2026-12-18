@@ -1,0 +1,129 @@
+/**
+ * 🏦 Bancos · Grupo — BK_Web.js: aplicación web de la hoja (la usa el robot de GitHub) y tareas de mantenimiento.
+ *
+ * Puerta de tareas (doPost, accion = 'tarea'): exige una clave; el repositorio público guarda SOLO su huella SHA-256
+ * (BK_TAREA_SHA_, la escribe el workflow de despliegue en BK_Despliegue.js). Tareas del robot:
+ *   bk_contar     → cuántos archivos hay por leer (sin permisos; para no instalar nada si no hay trabajo)
+ *   bk_pendientes → archivos nuevos o cambiados + permiso de Drive por una hora + opciones (OCR, IA, contraseñas)
+ *   bk_token      → otro permiso de Drive (si el anterior venció)
+ *   bk_resultado  → lo leído de UN archivo (o su error)
+ *   bk_fin        → terminó la vuelta: la hoja rehace sus pestañas en 1 minuto
+ * Tareas de mantenimiento (también para revisar desde GitHub): ping, estado, rehacer, libros, releer.
+ * Lo que devuelve NO lleva nombres, cuentas ni montos (los registros de GitHub son públicos).
+ */
+function doGet() { return ContentService.createTextOutput('🏦 Bancos · Grupo: aplicación web activa.'); }
+
+function doPost(e) {
+  var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
+  var d;
+  try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
+  if (d.accion !== 'tarea') return salida({ ok: false, error: 'acción desconocida' });
+  if (!BK_tareaAuth_(d.clave)) return salida({ ok: false, error: 'clave incorrecta' });
+  try { return salida(BK_tarea_(d)); } catch (x) { BK_log_('❌ Tarea ' + d.tarea, x.message); return salida({ ok: false, error: String(x.message || x).slice(0, 300) }); }
+}
+
+function BK_tareaSha_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); }).join('');
+}
+function BK_tareaAuth_(clave) {
+  if (typeof BK_TAREA_SHA_ === 'undefined' || !BK_TAREA_SHA_ || !clave) return false;
+  return BK_tareaSha_(clave) === String(BK_TAREA_SHA_);
+}
+
+function BK_tarea_(d) {
+  var t = String(d.tarea || '');
+  if (t === 'ping') return { ok: true, pong: true, proyecto: 'bancos', empresas: BK_empresas_().length };
+  if (t === 'bk_contar') { var c = BK_porLeer_(d.version); return { ok: true, n: c.length, automatico: BK_si_(BK_cfg_().automatico) }; }
+  if (t === 'bk_pendientes') return BK_pendientes_(d);
+  if (t === 'bk_token') return { ok: true, token: ScriptApp.getOAuthToken() };
+  if (t === 'bk_resultado') return BK_resultado_(d);
+  if (t === 'bk_fin') return BK_fin_(d);
+  if (t === 'estado') return BK_estado_();
+  if (t === 'rehacer') { BK_rehacer_(); return BK_estado_(); }
+  if (t === 'libros') { var n = BK_rehacerLibros_(null); return { ok: true, libros: n }; }
+  if (t === 'releer') { BK_props_().setProperty('BK_RELEER', String(Date.now())); return { ok: true, res: 'en la próxima vuelta se vuelven a leer todos' }; }
+  return { ok: false, error: 'tarea desconocida: ' + t };
+}
+
+/** Archivos que hay que leer: nuevos, cambiados, de una versión anterior del lector o pedidos con «Volver a leer TODO». */
+function BK_porLeer_(version) {
+  var arch = BK_archPorId_(), releer = Number(BK_props_().getProperty('BK_RELEER') || 0);
+  return BK_listar_().filter(function (f) {
+    var a = arch[f.id];
+    if (!a) return true;
+    if (String(a.huella) !== String(f.md5)) return true;
+    if (version && String(a.version) !== String(version)) return true;
+    if (releer && a.leido && BK_ms_(a.leido) < releer) return true;
+    return false;
+  });
+}
+
+/** «2026-12-18 10:30» (hora de Lima) o fecha → milisegundos. */
+function BK_ms_(v) {
+  if (v instanceof Date) return v.getTime();
+  var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] + 5, +m[5]) : 0;
+}
+
+function BK_pendientes_(d) {
+  var cfg = BK_cfg_(), max = Math.max(1, Math.min(200, parseInt(d.max, 10) || parseInt(cfg.maxPorCorrida, 10) || 40));
+  var l = BK_porLeer_(d.version);
+  // primero lo de 📥 Entrada y lo más chico (se ve antes en la hoja)
+  l.sort(function (a, b) { var ea = a.ruta[0] === BK_.ENTRADA ? 0 : 1, eb = b.ruta[0] === BK_.ENTRADA ? 0 : 1; return ea - eb || a.tam - b.tam; });
+  var va = l.slice(0, max), info = {};
+  va.forEach(function (f) { info[f.id] = { nombre: f.nombre, ruta: f.ruta, huella: f.md5, carpeta: f.carpetaId }; });
+  BK_guardarPendInfo_(info);
+  var claves = BK_contrasenas_().concat(BK_empresas_().map(function (e) { return e.ruc; }));
+  var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves };
+  if (BK_si_(cfg.ia) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_clave = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }
+  if (va.length) BK_log_('🤖 Robot leyendo', va.length + ' archivo(s)' + (l.length > va.length ? ' (quedan ' + (l.length - va.length) + ' para la siguiente vuelta)' : ''));
+  return { ok: true, token: ScriptApp.getOAuthToken(), archivos: va.map(function (f) { return { id: f.id, nombre: f.nombre, md5: f.md5 }; }),
+           quedan: l.length - va.length, opciones: op };
+}
+
+function BK_resultado_(d) {
+  var r = BK_guardarResultado_(d);
+  var p = BK_pendInfo_()[d.id] || {};
+  if (d.error) BK_log_('❌ No se pudo leer', (p.nombre || d.id) + ': ' + String(d.error).slice(0, 200));
+  else {
+    var cu = d.r.cuadre || {};
+    BK_log_({ cuadra: '✅ Cuadra', diferencia: '⚠️ Diferencia', sin_saldo: '❓ Sin saldo' }[cu.estado] || cu.estado,
+      (p.nombre || d.id) + ' · ' + BK_nombreBanco_(d.r.banco) + ' · ' + (d.r.periodo || '¿periodo?') + ' · ' + cu.n + ' mov. · ' + d.r.metodo +
+      ' · columnas: ' + (d.r.columnas || []).join(', ') + (cu.estado === 'diferencia' ? ' · dif ' + cu.diferencia + (cu.pagina_error ? ' (pág. ' + cu.pagina_error + ')' : '') : '') +
+      (r.empresa === 'no' ? ' · ⚠️ sin empresa reconocida' : ''));
+    var lp = {};
+    try { lp = JSON.parse(BK_props_().getProperty('BK_LIBROS_PEND') || '{}'); } catch (e) { lp = {}; }
+    var a = BK_archPorId_()[d.id];
+    if (a && a.empresa_ruc && a.periodo) { lp[a.empresa_ruc + '|' + String(a.periodo).slice(0, 4)] = 1; BK_props_().setProperty('BK_LIBROS_PEND', JSON.stringify(lp)); }
+  }
+  return { ok: true, estado: r.estado };
+}
+
+function BK_fin_(d) {
+  var c = d.cuenta || {};
+  BK_log_('🤖 Robot terminó', '✅ ' + (c.cuadra || 0) + ' cuadran · ⚠️ ' + (c.diferencia || 0) + ' con diferencia · ❓ ' + (c.sin_saldo || 0) +
+    ' sin saldo · ❌ ' + (c.error || 0) + ' error · ' + (d.movimientos || 0) + ' movimientos');
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'BK_rehacerProgramado') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('BK_rehacerProgramado').timeBased().after(60 * 1000).create();
+  return { ok: true };
+}
+
+function BK_rehacerProgramado() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'BK_rehacerProgramado') ScriptApp.deleteTrigger(t); });
+  BK_rehacer_();
+  if (BK_si_(BK_cfg_().libros)) {
+    var lp = {};
+    try { lp = JSON.parse(BK_props_().getProperty('BK_LIBROS_PEND') || '{}'); } catch (e) { lp = {}; }
+    BK_props_().deleteProperty('BK_LIBROS_PEND');
+    if (Object.keys(lp).length) BK_rehacerLibros_(lp);
+  }
+}
+
+/** Resumen para la tarea «estado»: solo números. */
+function BK_estado_() {
+  var a = BK_arch_(), por = {}, met = {}, bancos = {};
+  a.forEach(function (x) { por[x.estado || '?'] = (por[x.estado || '?'] || 0) + 1; met[x.metodo || '-'] = (met[x.metodo || '-'] || 0) + 1; bancos[x.banco || '?'] = (bancos[x.banco || '?'] || 0) + 1; });
+  return { ok: true, archivos: a.length, por_estado: por, por_metodo: met, por_banco: bancos, sin_empresa: a.filter(function (x) { return !x.empresa_ruc; }).length,
+           movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length };
+}

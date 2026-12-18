@@ -1,0 +1,113 @@
+# 🏦 Bancos · Grupo — leer los estados de cuenta (PDF con texto, escaneados, Excel o CSV) de la carpeta de Drive.
+# Pasa solo cada 2 horas de día (si en ⚙️ Config de la hoja automatico = SI) y cuando la hoja lo pide (📥 Leer ahora).
+# Primero pregunta a la hoja si hay algo nuevo: si no hay, termina en segundos sin instalar nada.
+# El registro es PÚBLICO: solo muestra números y estados (nada de nombres, cuentas, montos ni archivos).
+# Ver bancos/scripts/bk_robot.py y bancos/README.md.
+name: Bancos · leer estados de cuenta
+run-name: "Bancos · leer${{ inputs.motivo && format(' · {0}', inputs.motivo) || '' }}"
+on:
+  schedule:
+    - cron: '23 12,14,16,18,20,22,0 * * *'   # 7:23 a 19:23 hora de Lima, cada 2 horas
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: "Quién lo pide (hoja, releer, prueba)"
+        required: false
+        default: "a mano"
+      max:
+        description: "Archivos por vuelta (vacío = lo de ⚙️ Config)"
+        required: false
+        default: ""
+      solo_mirar:
+        description: "1 = lee pero NO manda nada a la hoja (prueba)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: bancos-leer
+  cancel-in-progress: false
+
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            bancos/scripts
+            bancos/apps_script/.clasp.json
+          sparse-checkout-cone-mode: false
+
+      - name: Dirección de la hoja (aplicación web) y clave de su puerta
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
+          [ -f bancos/apps_script/.clasp.json ] || { echo "La hoja de Bancos aún no está creada (deploy-bancos.yml → crear-proyecto)."; echo "BK_NADA=1" >> "$GITHUB_ENV"; exit 0; }
+          npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
+          cd bancos/apps_script
+          ID=""
+          for i in 1 2 3; do
+            ID=$(clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('Bancos')]
+          print(b[0]['deploymentId'] if b else '')")
+            [ -n "$ID" ] && break; sleep $((i*15))
+          done
+          rm -f "$HOME/.clasprc.json"
+          [ -n "$ID" ] || { echo "::error::No encontré la aplicación web de la hoja de Bancos"; exit 1; }
+          echo "::add-mask::$ID"
+          CLAVE=$(python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"
+          echo "BK_URL=https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_ENV"
+          echo "BK_CLAVE=$CLAVE" >> "$GITHUB_ENV"
+
+      - name: ¿Hay algo nuevo para leer?
+        if: env.BK_NADA != '1'
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          sys.path.insert(0, "bancos/scripts")
+          import bk_robot
+          bk_robot.URL, bk_robot.CLAVE = os.environ["BK_URL"], os.environ["BK_CLAVE"]
+          r = bk_robot.puerta({"tarea": "bk_contar", "version": bk_robot.VERSION_LECTOR})
+          if not r.get("ok"):
+              print("::error::La hoja respondió: " + str(r.get("error"))[:200]); sys.exit(1)
+          n = int(r.get("n") or 0)
+          auto = r.get("automatico", True)
+          print("Archivos nuevos o cambiados: %d" % n)
+          nada = n == 0 or (os.environ["EVENTO"] == "schedule" and not auto)
+          if os.environ["EVENTO"] == "schedule" and not auto:
+              print("La vuelta automática está apagada en ⚙️ Config (automatico = NO).")
+          open(os.environ["GITHUB_ENV"], "a").write("BK_NADA=%d\n" % (1 if nada else 0))
+          PY
+
+      - uses: actions/setup-python@v5
+        if: env.BK_NADA != '1'
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: bancos/scripts/requirements.txt
+
+      - name: Instalar el lector (pdfplumber, OCR RapidOCR, pikepdf…)
+        if: env.BK_NADA != '1'
+        run: pip install -q -r bancos/scripts/requirements.txt
+
+      - name: Leer los estados de cuenta y mandarlos a la hoja
+        if: env.BK_NADA != '1'
+        env:
+          BK_MAX: ${{ inputs.max }}
+          BK_SOLO_MIRAR: ${{ inputs.solo_mirar }}
+        run: python3 bancos/scripts/bk_robot.py
+
+      - name: Limpiar credenciales
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"

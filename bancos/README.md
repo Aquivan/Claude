@@ -1,0 +1,77 @@
+# 🏦 Bancos · Grupo
+
+Lee los **estados de cuenta de todos los bancos** de todas las empresas del grupo y comprueba, como lo haría un contador, que cada uno cuadre. Sirven PDF con texto, PDF escaneados, Excel y CSV. El resultado va a una hoja propia, **«🏦 Bancos · Grupo»**, y a un libro por empresa y año en Drive.
+
+## Cómo se usa (para el usuario)
+
+1. Los estados de cuenta van en Drive, carpeta **«🏦 Estados de cuenta»** (menú 🏦 Bancos → 📁 Abrir la carpeta). Hay dos formas:
+   - soltarlos en **📥 Entrada**, sin ordenar;
+   - guardarlos en **Empresa / Año / Banco**.
+2. El robot los lee **solo**, cada 2 horas de día. Para que lea al momento, use **📥 Leer ahora**, que necesita el token de GitHub (menú 🔑). Solo lee lo nuevo o lo que cambió.
+3. Cada archivo queda con un estado:
+
+   | Estado | Qué significa |
+   |---|---|
+   | ✅ Cuadra | saldo anterior + abonos − cargos = saldo final, el saldo fila por fila coincide y los totales del banco también |
+   | ⚠️ Diferencia | algo no cuadra; dice cuánto y en qué página |
+   | ❓ Sin saldo | el banco no trae saldos para comprobar |
+   | ❌ No se pudo leer | por ejemplo, una contraseña que no está guardada |
+
+4. Pestañas de la hoja:
+
+   | Pestaña | Qué tiene |
+   |---|---|
+   | 🏠 Panel | cuadro del año; ⬜ marca los meses que faltan |
+   | 🏢 General | saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo, por moneda |
+   | 🔎 Movimientos | todos los movimientos, con filtros |
+   | 📂 Archivos | cada archivo leído, con su estado y un enlace |
+   | ⚙️ Config | interruptores y cuentas conocidas |
+   | 🩺 Registro | qué hizo el robot con cada archivo |
+   | 📖 Ayuda | explicación en palabras simples |
+
+5. **Libro por empresa y año**, en su carpeta de Drive, con estas pestañas:
+   - 📅 Resumen: saldo inicial, abonos, cargos, ITF, comisiones y saldo final, de enero a diciembre;
+   - una pestaña por cuenta, con los movimientos y el subtotal de cada mes;
+   - ⚠️ Por revisar.
+
+## Partes
+
+| Qué | Dónde |
+|---|---|
+| Catálogo de bancos: cómo se reconoce cada banco, títulos de columna, cuenta, moneda, periodo, tipo de movimiento | `scripts/bk_bancos.py` |
+| Motor: palabras con su posición → columnas por sus títulos → movimientos. Es el mismo para PDF, OCR y Excel | `scripts/bk_motor.py` |
+| Fechas, cargo/abono, corrección con el saldo y **cuadre** | `scripts/bk_cuadre.py` |
+| Abrir y leer un archivo: contraseña (pikepdf), texto (pdfplumber), OCR (RapidOCR con modelos PP-OCR, y OpenCV para enderezar), Excel/CSV, Docling (opcional) | `scripts/bk_leer.py` |
+| IA de respaldo (Gemini, apagada por defecto); lo que lee pasa por el mismo cuadre | `scripts/bk_ia.py` |
+| Robot: pregunta a la hoja qué leer, baja de Drive, lee y manda a la hoja | `scripts/bk_robot.py`, workflow `bancos-leer.yml` |
+| Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, saldo mal escrito y PDF con contraseña | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
+| Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
+
+## Agregar un banco nuevo
+
+Se agrega una línea en `BANCOS` (`scripts/bk_bancos.py`) y en `BK_BANCOS_` (`apps_script/BK_Config.js`), con el nombre y los textos que siempre trae su cabecera.
+
+Si sus títulos de columna usan una palabra que no está en `TITULOS`, se suma ahí.
+
+Después se prueba con un PDF real puesto en la carpeta. Lo que el robot leyó queda en 🩺 Registro: banco, método y columnas encontradas.
+
+## Privacidad (el repositorio es público)
+
+- Los archivos no se guardan en GitHub. El robot los baja de Drive con un permiso de una hora que le da la hoja, los lee en memoria y manda el resultado directo a la hoja.
+- El registro de GitHub solo muestra números y estados, por ejemplo «3/10 · ✅ cuadra · 45 mov. · texto». No aparecen nombres, cuentas, montos ni nombres de archivo.
+- Las contraseñas de los PDF, la clave de IA y el token de GitHub van en las propiedades del proyecto de la hoja, nunca en la hoja ni en el repositorio.
+
+## Primera vez (instalación)
+
+1. Correr `deploy-bancos.yml` con `accion = crear-proyecto`: crea la hoja y guarda `apps_script/.clasp.json`.
+2. Correr `deploy-bancos.yml` con `accion = subir`: sube el código y publica la aplicación web.
+3. Abrir la hoja una vez y aceptar los permisos (menú 🏦 Bancos → 🔄 Rehacer pestañas). Así se crea la carpeta «🏦 Estados de cuenta».
+4. Poner los estados de cuenta en la carpeta. Después, usar 📥 Leer ahora o esperar la vuelta automática.
+
+## Pendiente (segunda etapa)
+
+Cruzar cada movimiento con:
+- los vouchers (N° de operación, monto y fecha ±3 días);
+- las detracciones (cuenta del Banco de la Nación);
+- los pagos a SUNAT;
+- las facturas por cobrar y pagar.
