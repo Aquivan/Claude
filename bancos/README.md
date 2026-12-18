@@ -23,15 +23,16 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
    | Pestaña | Qué tiene |
    |---|---|
    | 🏠 Panel | cuadro del año; ⬜ marca los meses que faltan |
-   | 🏢 General | saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo, por moneda |
+   | 🏢 General | saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo, por moneda. «Detalle = Solo empresas» da el **consolidado por empresa** (todos sus bancos juntos). Con saldos, una fila «≈ en S/» suma soles y dólares con el tipo de cambio SBS de cierre de cada mes (BCRP). Amarillo = a la suma le falta el estado de cuenta de alguna cuenta |
    | 🔎 Movimientos | todos los movimientos, con filtros |
    | 📂 Archivos | cada archivo leído, con su estado y un enlace |
    | ⚙️ Config | interruptores y cuentas conocidas |
+   | 👥 Grupos (opcional) | usted elige qué empresas van juntas; cada grupo sale como «👥 Nombre» en el filtro Empresa del Panel, General y Movimientos, con su total. Se crea con el menú 👥 y se apaga con ⚙️ Config → grupos = NO |
    | 🩺 Registro | qué hizo el robot con cada archivo |
    | 📖 Ayuda | explicación en palabras simples |
 
 5. **Libro por empresa y año**, en su carpeta de Drive, con estas pestañas:
-   - 📅 Resumen: saldo inicial, abonos, cargos, ITF, comisiones y saldo final, de enero a diciembre;
+   - 📅 Resumen: arriba el **consolidado** de todas las cuentas de la empresa (por moneda y ≈ en soles); luego cada cuenta con saldo inicial, abonos, cargos, ITF, comisiones y saldo final, de enero a diciembre;
    - una pestaña por cuenta, con los movimientos y el subtotal de cada mes;
    - ⚠️ Por revisar.
 
@@ -47,6 +48,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Robot: pregunta a la hoja qué leer, baja de Drive, lee y manda a la hoja | `scripts/bk_robot.py`, workflow `bancos-leer.yml` |
 | Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
 | Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
+| 👥 Grupos de empresas y 💱 tipo de cambio SBS de cierre (API pública del BCRP, series PD04639PD compra y PD04640PD venta) | `apps_script/BK_Grupos.js` |
 
 ## Formatos ya probados con estados de cuenta reales
 

@@ -2,7 +2,8 @@
  * 🏦 Bancos · Grupo — BK_Libros.js: un libro por empresa y año en Drive, dentro de su carpeta.
  *   🏦 Estados de cuenta / EMPRESA / 2026 / «🏦 Bancos EMPRESA 2026»
  * Pestañas:
- *   📅 Resumen      → cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre.
+ *   📅 Resumen      → primero el consolidado de la empresa (todas sus cuentas juntas, por moneda, y el total en soles con el
+ *                     tipo de cambio de cierre) y luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final.
  *   BCP S/ ••1234…  → una por cuenta: los movimientos del año con el subtotal de cada mes (fucsia = con aviso).
  *   ⚠️ Por revisar  → solo lo que no cuadró, no se pudo leer o tiene avisos.
  * Se rehacen solos cuando llegan movimientos nuevos (⚙️ Config → libros = SI) o con el menú.
@@ -64,9 +65,10 @@ function BK_libroResumen_(ss, emp, anio, cuentas, Me) {
   var nombre = '📅 Resumen ' + anio, h = BK_hojaDe_(ss, nombre, 1), NC = 15;
   h.getRange(1, 1, 1, NC).merge().setValue('🏦 ' + emp.nombre + ' — bancos ' + anio).setBackground(BK_.C.titulo).setFontColor('#fff').setFontWeight('bold').setFontSize(14);
   h.getRange(2, 1, 1, NC).merge().setValue('Actualizado ' + BK_ahora_() + ' desde la hoja «🏦 Bancos · Grupo». Vacío = falta el estado de cuenta de ese mes.').setFontColor('#6b7280').setFontSize(9);
-  var f = 4, filas = [], estilos = [];
-  cuentas.forEach(function (c) {
-    filas.push([BK_nombreCuenta_(c) + '   (cuenta ' + c.cuenta + ')'].concat(BK_.MES).concat(['Año', ''])); estilos.push('tit');
+  var f = 4, filas = [], estilos = [], notas = [];
+  var num = function (x) { return x === '' || x === null || x === undefined ? null : Number(x); };
+  // lo de cada cuenta, mes a mes
+  var datos = cuentas.map(function (c) {
     var porMes = {};
     c.arch.forEach(function (a) { var m = Number(String(a.periodo).slice(4, 6)); if (!porMes[m] || String(a.hasta) > String(porMes[m].hasta)) porMes[m] = a; });
     var mov = {};
@@ -78,13 +80,58 @@ function BK_libroResumen_(ss, emp, anio, cuentas, Me) {
       else if (m.itf) x.itf = BK_r2_(x.itf + Number(m.itf));
       if (m.tipo === 'Comisión / mantenimiento') x.com = BK_r2_(x.com + (Number(m.cargo) || 0));
     });
-    var linea = function (tit, fn, total) {
-      var fila = ['   ' + tit], suma = 0, ult = '';
-      for (var m = 1; m <= 12; m++) { var v = fn(m); fila.push(v === null || v === undefined ? '' : v); if (v !== null && v !== undefined && v !== '') { suma = BK_r2_(suma + Number(v)); ult = v; } }
-      fila.push(total === 'suma' ? suma : total === 'ult' ? ult : total === 'pri' ? (fila.slice(1, 13).filter(function (x) { return x !== ''; })[0] || '') : '');
-      fila.push('');
-      return fila;
-    };
+    return { c: c, porMes: porMes, mov: mov };
+  });
+  var linea = function (tit, fn, total, faltas) {
+    var fila = ['   ' + tit], nota = [''], suma = 0, ult = '';
+    for (var m = 1; m <= 12; m++) {
+      var v = fn(m);
+      fila.push(v === null || v === undefined ? '' : v);
+      nota.push(faltas ? BK_notaFalta_(faltas[m]) : '');
+      if (v !== null && v !== undefined && v !== '') { suma = BK_r2_(suma + Number(v)); ult = v; }
+    }
+    fila.push(total === 'suma' ? suma : total === 'ult' ? ult : total === 'pri' ? (fila.slice(1, 13).filter(function (x) { return x !== ''; })[0] || '') : '');
+    fila.push(''); nota.push(''); nota.push('');
+    notas.push(nota);
+    return fila;
+  };
+  var vacia = function (estilo) { filas.push(new Array(NC).fill('')); estilos.push(estilo || 'blanco'); notas.push(new Array(NC).fill('')); };
+
+  // 🏢 consolidado: todas las cuentas de la empresa juntas (por moneda) y, si hay dólares, el total en soles
+  if (datos.length > 1) {
+    filas.push(['🏢 Todas las cuentas de ' + emp.nombre + ' (consolidado)'].concat(BK_.MES).concat(['Año', ''])); estilos.push('tit'); notas.push(new Array(NC).fill(''));
+    var mons = {};
+    datos.forEach(function (d) { mons[d.c.moneda || 'PEN'] = 1; });
+    var sf = {}, tipoTc = BK_tcTipo_(), tc = null;
+    Object.keys(mons).sort().forEach(function (mon) {      // PEN y luego USD
+      var ds = datos.filter(function (d) { return (d.c.moneda || 'PEN') === mon; }), sm = BK_mon_(mon);
+      var serie = function (fn) {
+        return BK_sumarCuentas_(ds.map(function (d) { var v = [null]; for (var m = 1; m <= 12; m++) v.push(fn(d, m)); return { nombre: BK_nombreCuenta_(d.c), vals: v }; }));
+      };
+      var si = serie(function (d, m) { return d.porMes[m] ? num(d.porMes[m].si) : null; });
+      var ab = serie(function (d, m) { return d.mov[m] ? d.mov[m].ab : d.porMes[m] ? 0 : null; });
+      var ca = serie(function (d, m) { return d.mov[m] ? d.mov[m].ca : d.porMes[m] ? 0 : null; });
+      sf[mon] = serie(function (d, m) { return d.porMes[m] ? num(d.porMes[m].sf) : null; });
+      filas.push(linea('Saldo inicial ' + sm, function (m) { return si.v[m]; }, 'pri', si.falta)); estilos.push('n');
+      filas.push(linea('Abonos ' + sm, function (m) { return ab.v[m]; }, 'suma', ab.falta)); estilos.push('n');
+      filas.push(linea('Cargos ' + sm, function (m) { return ca.v[m]; }, 'suma', ca.falta)); estilos.push('n');
+      filas.push(linea('Saldo final ' + sm + ' (' + ds.length + (ds.length === 1 ? ' cuenta)' : ' cuentas)'), function (m) { return sf[mon].v[m]; }, 'ult', sf[mon].falta)); estilos.push('sf');
+    });
+    if (tipoTc && sf.USD) {
+      try { tc = BK_tcCierre_([anio]); } catch (e) { tc = null; }
+      if (tc) {
+        var tcMes = function (m) { return BK_tcDe_(tc, anio + ('0' + m).slice(-2), tipoTc); };
+        var cv = BK_enSoles_(sf.PEN ? sf.PEN.v : null, sf.USD.v, tcMes);
+        filas.push(linea('≈ Saldo final total en S/ (US$ al tipo de cambio de cierre)', function (m) { return cv.v[m]; }, 'ult')); estilos.push('conv');
+        filas.push(linea('💱 Tipo de cambio SBS de cierre (' + tipoTc + ')', tcMes, '')); estilos.push('tc');
+      }
+    }
+    vacia();
+  }
+
+  datos.forEach(function (d) {
+    var c = d.c, porMes = d.porMes, mov = d.mov;
+    filas.push([BK_nombreCuenta_(c) + '   (cuenta ' + c.cuenta + ')'].concat(BK_.MES).concat(['Año', ''])); estilos.push('tit'); notas.push(new Array(NC).fill(''));
     filas.push(linea('Saldo inicial', function (m) { return porMes[m] ? porMes[m].si : null; }, 'pri')); estilos.push('n');
     filas.push(linea('Abonos (entradas)', function (m) { return mov[m] ? mov[m].ab : null; }, 'suma')); estilos.push('n');
     filas.push(linea('Cargos (salidas)', function (m) { return mov[m] ? mov[m].ca : null; }, 'suma')); estilos.push('n');
@@ -92,21 +139,27 @@ function BK_libroResumen_(ss, emp, anio, cuentas, Me) {
     filas.push(linea('   de ellos comisiones', function (m) { return mov[m] ? mov[m].com : null; }, 'suma')); estilos.push('d');
     filas.push(linea('Saldo final', function (m) { return porMes[m] ? porMes[m].sf : null; }, 'ult')); estilos.push('sf');
     filas.push(linea('Estado', function (m) { return porMes[m] ? (BK_EST_[porMes[m].estado] || ['?'])[0] : null; }, '')); estilos.push('est');
-    filas.push(new Array(NC).fill('')); estilos.push('blanco');
+    vacia();
   });
   if (!filas.length) { h.getRange(f, 1).setValue('Sin estados de cuenta en ' + anio + '.'); return nombre; }
   var r = h.getRange(f, 1, filas.length, NC);
   r.setValues(filas);
-  h.getRange(f, 2, filas.length, 13).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
+  r.setNumberFormats(estilos.map(function (s) { return new Array(NC).fill(s === 'tc' ? '0.000;-0.000;""' : '#,##0.00;[Red]-#,##0.00;""'); }));
+  r.setNotes(notas);
+  r.setBackgrounds(notas.map(function (n, i) {
+    var base = estilos[i] === 'tit' ? BK_.C.banda : estilos[i] === 'sf' ? BK_.C.claro : estilos[i] === 'conv' ? '#ecfdf5' : '#ffffff';
+    return n.map(function (x, j) { return x && j >= 1 && j <= 12 ? BK_.C.duda : base; });
+  }));
   estilos.forEach(function (s, i) {
     var fila = h.getRange(f + i, 1, 1, NC);
-    if (s === 'tit') fila.setBackground(BK_.C.banda).setFontColor('#fff').setFontWeight('bold').setHorizontalAlignment('center');
-    if (s === 'sf') fila.setFontWeight('bold').setBackground(BK_.C.claro);
-    if (s === 'd') fila.setFontColor('#6b7280').setFontSize(9);
+    if (s === 'tit') fila.setFontColor('#fff').setFontWeight('bold').setHorizontalAlignment('center');
+    if (s === 'sf') fila.setFontWeight('bold');
+    if (s === 'conv') fila.setFontWeight('bold').setFontStyle('italic').setFontColor('#065f46');
+    if (s === 'd' || s === 'tc') fila.setFontColor('#6b7280').setFontSize(9);
     if (s === 'est') h.getRange(f + i, 2, 1, 12).setHorizontalAlignment('center');
   });
   h.getRange(f, 1, filas.length, 1).setHorizontalAlignment('left');
-  h.setColumnWidth(1, 260);
+  h.setColumnWidth(1, 300);
   for (var k = 2; k <= 13; k++) h.setColumnWidth(k, 92);
   h.setColumnWidth(14, 110); h.setColumnWidth(15, 20);
   h.setFrozenColumns(1);

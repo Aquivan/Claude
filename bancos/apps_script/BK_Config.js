@@ -9,7 +9,7 @@
 var BK_ = {
   ZONA: 'America/Lima',
   H_PANEL: '🏠 Panel', H_GEN: '🏢 General', H_MOV: '🔎 Movimientos', H_ARCH: '📂 Archivos', H_CFG: '⚙️ Config',
-  H_REG: '🩺 Registro', H_AYU: '📖 Ayuda', H_DARCH: '_Arch', H_DMOV: '_Mov',
+  H_REG: '🩺 Registro', H_AYU: '📖 Ayuda', H_GRU: '👥 Grupos', H_DARCH: '_Arch', H_DMOV: '_Mov',
   RAIZ: '🏦 Estados de cuenta', ENTRADA: '📥 Entrada',
   GH: { OWNER: 'Aquivan', REPO: 'Claude', RAMA: 'claude/python-codes-izve18', WORKFLOW: 'bancos-leer.yml' },
   MES: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'],
@@ -33,7 +33,9 @@ var BK_CFG_ = [
   ['ia', 'NO', 'Último respaldo: la IA (Gemini) lee el PDF si nada cuadra. Necesita la clave (menú 🏦 Bancos → 🔑).'],
   ['iaModelo', 'gemini-2.5-flash', 'Modelo de IA de respaldo.'],
   ['libros', 'SI', 'Rehacer solos los libros «🏦 Bancos Empresa Año» en Drive cuando llegan movimientos nuevos.'],
-  ['maxPorCorrida', '40', 'Archivos que lee el robot en cada vuelta (lo demás sigue en la siguiente).']
+  ['maxPorCorrida', '40', 'Archivos que lee el robot en cada vuelta (lo demás sigue en la siguiente).'],
+  ['grupos', 'SI', 'Grupos de empresas que usted arma (menú 🏦 Bancos → 👥): salen como «👥 Nombre» en el filtro Empresa del Panel, General y Movimientos. NO = no se usan.'],
+  ['tcCierre', 'compra', 'Total en soles de los saldos: los dólares se convierten con el tipo de cambio SBS de cierre de cada mes (BCRP). compra (lo usual para saldos en bancos) o venta. NO = no convertir.']
 ];
 
 function BK_ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
@@ -49,6 +51,9 @@ function onOpen() {
     .addItem('🔄 Rehacer pestañas', 'BK_menuRehacer')
     .addItem('📚 Rehacer libros por empresa y año (Drive)', 'BK_menuLibros')
     .addSeparator()
+    .addItem('👥 Grupos de empresas (elegir cuáles van juntas)', 'BK_menuGrupos')
+    .addItem('💱 Tipo de cambio de cierre (ver o corregir)', 'BK_menuTC')
+    .addSeparator()
     .addItem('📂 Ordenar 📥 Entrada (muestra la lista antes de mover)', 'BK_menuOrdenar')
     .addItem('↩️ Deshacer el último ordenar', 'BK_menuDeshacerOrden')
     .addItem('🔁 Volver a leer TODO (después de mejorar el lector)', 'BK_menuReleer')
@@ -61,7 +66,9 @@ function onOpen() {
     .addToUi();
 }
 
+var BK_EN_ONEDIT_ = false;   // en onEdit (activador simple) no se puede pedir nada a internet: el tipo de cambio sale de lo guardado
 function onEdit(e) {
+  BK_EN_ONEDIT_ = true;
   try { BK_vistaEditar_(e); } catch (x) { console.warn(x); }
 }
 
@@ -82,8 +89,28 @@ function BK_hojaCfg_() {
       .setFontColor('#6b7280').setFontStyle('italic');
     h.setFrozenRows(1);
   }
-  // (una opción nueva que no esté en la pestaña usa su valor por defecto: BK_cfg_)
+  BK_cfgNuevas_(h);
   return h;
+}
+
+/** Opciones nuevas (de una versión posterior) que aún no están en la pestaña: se agregan al final de la lista, sin tocar lo demás. */
+function BK_cfgNuevas_(h) {
+  var p = BK_props_();
+  if (p.getProperty('BK_CFG_N') === String(BK_CFG_.length)) return;
+  try {
+    var v = h.getRange(2, 1, BK_CFG_.length + 2, 1).getValues().map(function (f) { return String(f[0]); });
+    var n = 0;
+    while (n < v.length && v[n] && v[n].indexOf('Cuentas conocidas') < 0) n++;   // opciones que hay hoy
+    var hay = {};
+    v.slice(0, n).forEach(function (k) { hay[k] = 1; });
+    var faltan = BK_CFG_.filter(function (o) { return !hay[o[0]]; });
+    if (faltan.length) {
+      h.insertRowsAfter(1 + n, faltan.length);
+      h.getRange(2 + n, 1, faltan.length, 3).setValues(faltan).setFontWeight('normal').setFontColor('#000000').setBackground(null);
+      h.getRange(2 + n, 2, faltan.length, 1).setBackground('#fffbe6');
+    }
+    p.setProperty('BK_CFG_N', String(BK_CFG_.length));
+  } catch (e) { console.warn('config: ' + e.message); }
 }
 
 function BK_cfg_() {

@@ -11,10 +11,11 @@
  */
 var BK_FIL_ = {
   panel: { anio: 'B2', empresa: 'E2' },
-  gen: { anio: 'B2', ver: 'E2', empresa: 'H2' },
+  gen: { anio: 'B2', ver: 'E2', empresa: 'H2', detalle: 'M2' },
   mov: { empresa: 'B3', banco: 'D3', cuenta: 'F3', anio: 'H3', mes: 'J3', tipo: 'L3', buscar: 'N3' }
 };
 var BK_VER_ = ['Saldo final', 'Abonos', 'Cargos', 'Neto (abonos − cargos)'];
+var BK_DET_ = ['Cada cuenta', 'Solo empresas'];
 var BK_EST_ = { cuadra: ['✅', 'ok'], diferencia: ['⚠️', 'mal'], sin_saldo: ['❓', 'duda'], error: ['❌', 'mal'], otro_doc: ['⏭️', 'gris'] };
 
 function BK_menuRehacer() {
@@ -34,9 +35,11 @@ function BK_rehacer_() {
   BK_vistaArchivos_(todos);
   BK_hojaAyuda_();
   var ss = BK_ss_();
-  [BK_.H_PANEL, BK_.H_GEN, BK_.H_MOV, BK_.H_ARCH, BK_.H_CFG, BK_.H_REG, BK_.H_AYU].forEach(function (n, i) {
+  try { if (ss.getSheetByName(BK_.H_GRU)) BK_hojaGrupos_(false); } catch (e) { console.warn('grupos: ' + e.message); }   // empresas nuevas
+  var pos = 0;
+  [BK_.H_PANEL, BK_.H_GEN, BK_.H_MOV, BK_.H_ARCH, BK_.H_CFG, BK_.H_GRU, BK_.H_REG, BK_.H_AYU].forEach(function (n) {
     var h = ss.getSheetByName(n);
-    if (h) { ss.setActiveSheet(h); ss.moveActiveSheet(i + 1); }
+    if (h) { ss.setActiveSheet(h); ss.moveActiveSheet(++pos); }
   });
   var p = ss.getSheetByName(BK_.H_PANEL);
   if (p) ss.setActiveSheet(p);
@@ -49,7 +52,7 @@ function BK_vistaEditar_(e) {
   if (!e || !e.range) return;
   var h = e.range.getSheet(), n = h.getName(), a1 = e.range.getA1Notation();
   if (n === BK_.H_PANEL && (a1 === BK_FIL_.panel.anio || a1 === BK_FIL_.panel.empresa)) BK_vistaPanel_(BK_soloEstados_(BK_arch_()));
-  if (n === BK_.H_GEN && (a1 === BK_FIL_.gen.anio || a1 === BK_FIL_.gen.ver || a1 === BK_FIL_.gen.empresa)) BK_vistaGeneral_(BK_soloEstados_(BK_arch_()), BK_mov_());
+  if (n === BK_.H_GEN && (a1 === BK_FIL_.gen.anio || a1 === BK_FIL_.gen.ver || a1 === BK_FIL_.gen.empresa || a1 === BK_FIL_.gen.detalle)) BK_vistaGeneral_(BK_soloEstados_(BK_arch_()), BK_mov_());
 }
 
 /* ------------------------------------------------------------ ayudas comunes */
@@ -123,7 +126,7 @@ function BK_mon_(m) { return m === 'USD' ? 'US$' : 'S/'; }
 
 function BK_vistaPanel_(A) {
   var h = BK_hoja_(BK_.H_PANEL), NC = 17;
-  var anios = BK_anios_(A), emps = ['Todas'].concat(BK_empresas_().map(function (e) { return e.nombre; }));
+  var grupos = BK_grupos_(), anios = BK_anios_(A), emps = BK_opcionesEmpresa_(grupos);
   BK_limpiar_(h, 3);
   BK_banda_(h, 1, NC, '🏦 Bancos · Grupo — estados de cuenta de todas las empresas');
   BK_celdaFiltro_(h, 'A2', 'Año', BK_FIL_.panel.anio, anios, anios[0]);
@@ -131,7 +134,7 @@ function BK_vistaPanel_(A) {
   h.getRange('E2:G2').merge();
   h.getRange('H2:Q2').merge().setValue('Actualizado ' + BK_ahora_() + ' · cambie las celdas amarillas para filtrar').setFontColor('#6b7280').setFontSize(9);
   var anio = String(BK_filtro_(h, BK_FIL_.panel.anio, anios[0])), emp = String(BK_filtro_(h, BK_FIL_.panel.empresa, 'Todas'));
-  var As = A.filter(function (a) { return emp === 'Todas' || a.empresa === emp; });
+  var As = A.filter(BK_filtroEmpresa_(emp, grupos));
   var Ay = As.filter(function (a) { return String(a.periodo).slice(0, 4) === anio; });
   var cuentas = BK_cuentasDe_(As);
   var cnt = function (est) { return Ay.filter(function (a) { return a.estado === est; }).length; };
@@ -216,18 +219,62 @@ function BK_num_(v) { return v === '' || v === null || v === undefined ? '—' :
 
 /* ------------------------------------------------------------ 🏢 General */
 
+/**
+ * Suma mes a mes varias cuentas (vals[1..12]; null = esa cuenta no tiene ese mes).
+ * → {v: [13] (null si ninguna tiene el mes), falta: [13] ([nombres] de las cuentas que ya venían y faltan ese mes)}.
+ * Así un subtotal al que le falta una cuenta no pasa por completo: se marca y dice cuál falta.
+ */
+function BK_sumarCuentas_(items) {
+  var v = new Array(13).fill(null), falta = [];
+  for (var i = 0; i < 13; i++) falta.push([]);
+  var hay = function (x) { return x !== null && x !== undefined && x !== ''; };
+  items.forEach(function (it) {
+    var primero = 13;
+    for (var m = 1; m <= 12; m++) if (hay(it.vals[m])) { primero = m; break; }
+    for (var k = 1; k <= 12; k++) {
+      if (hay(it.vals[k])) {
+        v[k] = BK_r2_((v[k] || 0) + Number(it.vals[k]));
+        if (it.falta && it.falta[k] && it.falta[k].length) falta[k] = falta[k].concat(it.falta[k]);   // un subtotal que ya venía incompleto
+      } else if (k > primero) falta[k].push(it.nombre);
+    }
+  });
+  for (var j = 1; j <= 12; j++) if (v[j] === null) falta[j] = [];
+  return { v: v, falta: falta };
+}
+
+/** Soles + dólares × tipo de cambio de cierre de cada mes. → {v: [13], sinTc: [13] (true = falta el tipo de cambio)} */
+function BK_enSoles_(pen, usd, tcMes) {
+  var v = new Array(13).fill(null), sinTc = new Array(13).fill(false);
+  for (var m = 1; m <= 12; m++) {
+    var p = pen ? pen[m] : null, u = usd ? usd[m] : null;
+    if (p === null && u === null) continue;
+    if (u !== null) { var t = tcMes(m); if (t === null) { sinTc[m] = true; continue; } v[m] = BK_r2_((p || 0) + u * t); }
+    else v[m] = p;
+  }
+  return { v: v, sinTc: sinTc };
+}
+
+function BK_notaFalta_(lista) {
+  if (!lista || !lista.length) return '';
+  var u = lista.filter(function (x, i) { return lista.indexOf(x) === i; });
+  return '⚠️ Suma incompleta: falta el estado de cuenta de ' + u.slice(0, 6).join(', ') + (u.length > 6 ? ' y ' + (u.length - 6) + ' más' : '') + '.';
+}
+
 function BK_vistaGeneral_(A, M) {
   var h = BK_hoja_(BK_.H_GEN), NC = 17;
-  var anios = BK_anios_(A), emps = ['Todas'].concat(BK_empresas_().map(function (e) { return e.nombre; }));
+  var grupos = BK_grupos_(), anios = BK_anios_(A), emps = BK_opcionesEmpresa_(grupos);
   BK_limpiar_(h, 3);
   BK_banda_(h, 1, NC, '🏢 General — todas las empresas y bancos, mes por mes');
   BK_celdaFiltro_(h, 'A2', 'Año', BK_FIL_.gen.anio, anios, anios[0]);
   BK_celdaFiltro_(h, 'D2', 'Ver', BK_FIL_.gen.ver, BK_VER_, BK_VER_[0]);
   BK_celdaFiltro_(h, 'G2', 'Empresa', BK_FIL_.gen.empresa, emps, 'Todas');
   h.getRange('H2:J2').merge();
+  BK_celdaFiltro_(h, 'L2', 'Detalle', BK_FIL_.gen.detalle, BK_DET_, BK_DET_[0]);
+  h.getRange('M2:O2').merge();
   var anio = String(BK_filtro_(h, BK_FIL_.gen.anio, anios[0])), ver = String(BK_filtro_(h, BK_FIL_.gen.ver, BK_VER_[0])), emp = String(BK_filtro_(h, BK_FIL_.gen.empresa, 'Todas'));
+  var soloEmp = String(BK_filtro_(h, BK_FIL_.gen.detalle, BK_DET_[0])) === BK_DET_[1];
   var saldo = ver === BK_VER_[0];
-  var cuentas = BK_cuentasDe_(A.filter(function (a) { return emp === 'Todas' || a.empresa === emp; }));
+  var cuentas = BK_cuentasDe_(A.filter(BK_filtroEmpresa_(emp, grupos)));
   // flujos del año por cuenta y mes (sin repetidos)
   var flujo = {};
   M.forEach(function (m) {
@@ -238,70 +285,112 @@ function BK_vistaGeneral_(A, M) {
     y[0] = BK_r2_(y[0] + (Number(m.abono) || 0)); y[1] = BK_r2_(y[1] + (Number(m.cargo) || 0));
   });
   var valor = function (c, mes) {
-    if (saldo) {
-      var mejor = null;
-      c.arch.forEach(function (a) {
-        if (String(a.periodo) !== anio + ('0' + mes).slice(-2) || a.sf === '' || a.sf === null) return;
-        if (!mejor || String(a.hasta) > String(mejor.hasta)) mejor = a;
-      });
-      return mejor ? Number(mejor.sf) : null;
-    }
+    var per = anio + ('0' + mes).slice(-2), mejor = null, hay = false;
+    c.arch.forEach(function (a) {
+      if (String(a.periodo) !== per) return;
+      hay = true;
+      if (saldo && (a.sf === '' || a.sf === null)) return;
+      if (!mejor || String(a.hasta) > String(mejor.hasta)) mejor = a;
+    });
+    if (saldo) return mejor ? Number(mejor.sf) : null;
     var y = (flujo[c.k] || {})[mes];
-    if (!y) return null;
-    return ver === 'Abonos' ? y[0] : ver === 'Cargos' ? y[1] : y[0] - y[1];
+    if (!y) return hay ? 0 : null;              // hay estado de cuenta pero sin movimientos ese mes: 0, no «falta»
+    return ver === 'Abonos' ? y[0] : ver === 'Cargos' ? y[1] : BK_r2_(y[0] - y[1]);
   };
+  // tipo de cambio de cierre: solo para sumar saldos (soles + dólares)
+  var tipoTc = saldo ? BK_tcTipo_() : '', tc = null;
+  if (tipoTc && cuentas.some(function (c) { return c.moneda === 'USD'; })) { try { tc = BK_tcCierre_([anio]); } catch (e) { tc = null; } }
+  var tcMes = function (m) { return tc ? BK_tcDe_(tc, anio + ('0' + m).slice(-2), tipoTc) : null; };
+
   var f = 4;
-  var tit = ['Empresa / Banco', 'Cuenta', 'Mon.'].concat(BK_.MES).concat([saldo ? 'Último' : 'Total año', '']);
+  var tit = ['Empresa / Banco', soloEmp ? 'Cuentas' : 'Cuenta', 'Mon.'].concat(BK_.MES).concat([saldo ? 'Último' : 'Total año', '']);
   h.getRange(f, 1, 1, NC).setValues([tit.slice(0, NC)]).setFontWeight('bold').setBackground(BK_.C.titulo).setFontColor('#fff').setHorizontalAlignment('center');
   f++;
-  var filas = [], estilos = [], grupo = {}, totalG = {};
+  var filas = [], estilos = [], notas = [];
+  var poner = function (cab, vals, estilo, faltas, sinTc) {
+    var fila = cab.slice(), nota = ['', '', ''], ult = null, tot = 0, alguno = false;
+    for (var m = 1; m <= 12; m++) {
+      var v = vals[m];
+      fila.push(v === null || v === undefined ? '' : v);
+      nota.push(sinTc && sinTc[m] ? '💱 Falta el tipo de cambio de ' + BK_.MES[m - 1] + ' (menú 🏦 Bancos → 💱).' : BK_notaFalta_(faltas && faltas[m]));
+      if (v !== null && v !== undefined) { alguno = true; ult = v; tot = BK_r2_(tot + v); }
+    }
+    fila.push(saldo ? (ult === null ? '' : ult) : (alguno ? tot : '')); fila.push('');
+    nota.push(''); nota.push('');
+    filas.push(fila); estilos.push(estilo); notas.push(nota);
+  };
   var porEmp = {};
   cuentas.forEach(function (c) { (porEmp[c.empresa] = porEmp[c.empresa] || []).push(c); });
+  var totMon = {};   // moneda → [{nombre, vals, falta}] subtotales de cada empresa
   Object.keys(porEmp).sort().forEach(function (e) {
-    filas.push([e].concat(new Array(NC - 1).fill('')));
-    estilos.push('emp');
-    var sub = {};
+    if (!soloEmp) { filas.push([e].concat(new Array(NC - 1).fill(''))); estilos.push('emp'); notas.push(new Array(NC).fill('')); }
+    var porMon = {};
     porEmp[e].forEach(function (c) {
-      var fila = ['   ' + c.banco, BK_tapaCuenta_(c.cuenta), BK_mon_(c.moneda)], ult = null, tot = 0, alguno = false;
-      for (var m = 1; m <= 12; m++) {
-        var v = valor(c, m);
-        fila.push(v === null ? '' : v);
-        if (v !== null) { alguno = true; ult = v; tot += v; var s = sub[c.moneda] || (sub[c.moneda] = new Array(13).fill(null)); s[m] = BK_r2_((s[m] || 0) + v); }
-      }
-      fila.push(saldo ? (ult === null ? '' : ult) : (alguno ? tot : ''));
-      fila.push('');
-      filas.push(fila); estilos.push('cta');
+      var vals = [null];
+      for (var m = 1; m <= 12; m++) vals.push(valor(c, m));
+      var nombre = c.banco + ' ' + BK_mon_(c.moneda) + ' ' + BK_tapaCuenta_(c.cuenta);
+      (porMon[c.moneda] = porMon[c.moneda] || []).push({ nombre: nombre, vals: vals });
+      if (!soloEmp) poner(['   ' + c.banco, BK_tapaCuenta_(c.cuenta), BK_mon_(c.moneda)], vals, 'cta');
     });
-    Object.keys(sub).sort().forEach(function (mon) {
-      var s = sub[mon], fila = ['   Subtotal ' + e, '', BK_mon_(mon)], ult = null, tot = 0;
-      for (var m = 1; m <= 12; m++) { fila.push(s[m] === null ? '' : s[m]); if (s[m] !== null) { ult = s[m]; tot += s[m]; } var g = totalG[mon] || (totalG[mon] = new Array(13).fill(null)); if (s[m] !== null) g[m] = BK_r2_((g[m] || 0) + s[m]); }
-      fila.push(saldo ? (ult === null ? '' : ult) : tot); fila.push('');
-      filas.push(fila); estilos.push('sub');
+    var subs = {};
+    Object.keys(porMon).sort().forEach(function (mon) {
+      var s = BK_sumarCuentas_(porMon[mon]);
+      subs[mon] = s;
+      (totMon[mon] = totMon[mon] || []).push({ nombre: e, vals: s.v, falta: s.falta.map(function (l) { return l.map(function (x) { return x + ' (' + e + ')'; }); }) });
+      var n = porMon[mon].length;
+      poner(soloEmp ? [e, n + (n === 1 ? ' cuenta' : ' cuentas'), BK_mon_(mon)] : ['   Subtotal ' + e, '', BK_mon_(mon)], s.v, soloEmp ? 'empsub' : 'sub', s.falta);
     });
+    if (tipoTc && subs.USD) {
+      var cv = BK_enSoles_(subs.PEN ? subs.PEN.v : null, subs.USD.v, tcMes);
+      poner([soloEmp ? '   ≈ ' + e + ' en S/' : '   ≈ Total ' + e + ' en S/', '', 'S/'], cv.v, 'conv', null, cv.sinTc);
+    }
   });
-  Object.keys(totalG).sort().forEach(function (mon) {
-    var g = totalG[mon], fila = ['TOTAL GRUPO', '', BK_mon_(mon)], ult = null, tot = 0;
-    for (var m = 1; m <= 12; m++) { fila.push(g[m] === null ? '' : g[m]); if (g[m] !== null) { ult = g[m]; tot += g[m]; } }
-    fila.push(saldo ? (ult === null ? '' : ult) : tot); fila.push('');
-    filas.push(fila); estilos.push('tot');
-  });
+  // total: todas las empresas o el 👥 grupo elegido (con una sola empresa el subtotal ya es el total)
+  var rotulo = emp === 'Todas' ? 'TOTAL GRUPO' : emp.indexOf('👥 ') === 0 ? 'TOTAL ' + emp : '';
+  if (rotulo && Object.keys(porEmp).length) {
+    var tots = {};
+    Object.keys(totMon).sort().forEach(function (mon) {
+      tots[mon] = BK_sumarCuentas_(totMon[mon]);
+      poner([rotulo, '', BK_mon_(mon)], tots[mon].v, 'tot', tots[mon].falta);
+    });
+    if (tipoTc && tots.USD) {
+      var ct = BK_enSoles_(tots.PEN ? tots.PEN.v : null, tots.USD.v, tcMes);
+      poner(['≈ ' + rotulo + ' en S/', '', 'S/'], ct.v, 'totconv', null, ct.sinTc);
+    }
+  }
+  if (tc) {
+    var tcs = [null];
+    for (var m = 1; m <= 12; m++) tcs.push(tcMes(m));
+    poner(['   💱 Tipo de cambio SBS de cierre (' + tipoTc + ')', '', 'S/'], tcs, 'tc');
+    filas[filas.length - 1][15] = '';
+  }
   if (!filas.length) {
     h.getRange(f, 1, 1, NC).merge().setValue('Sin datos para ' + anio + '.').setFontColor('#6b7280').setFontStyle('italic');
   } else {
     var r = h.getRange(f, 1, filas.length, NC);
     r.setValues(filas);
-    h.getRange(f, 4, filas.length, 13).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
-    var fondos = estilos.map(function (s) { var c = s === 'emp' ? BK_.C.claro : s === 'sub' ? '#eef2f7' : s === 'tot' ? BK_.C.titulo : '#fff'; return new Array(NC).fill(c); });
-    var colores = estilos.map(function (s) { return new Array(NC).fill(s === 'tot' ? '#ffffff' : BK_.C.tinta); });
-    var pesos = estilos.map(function (s) { return new Array(NC).fill(s === 'cta' ? 'normal' : 'bold'); });
-    r.setBackgrounds(fondos).setFontColors(colores).setFontWeights(pesos);
-    estilos.forEach(function (s, i) { if (s === 'emp') h.getRange(f + i, 1, 1, 3).merge(); });
+    var fmt = estilos.map(function (s) { return new Array(NC).fill(s === 'tc' ? '0.000;-0.000;""' : '#,##0.00;[Red]-#,##0.00;""'); });
+    r.setNumberFormats(fmt);
+    var fondoDe = { emp: BK_.C.claro, sub: '#eef2f7', empsub: '#eef2f7', conv: '#ecfdf5', tot: BK_.C.titulo, totconv: '#065f46', tc: '#ffffff', cta: '#ffffff' };
+    var fondos = estilos.map(function (s, i) {
+      return notas[i].map(function (n, j) { return n && j >= 3 && j <= 14 && s !== 'tot' && s !== 'totconv' ? BK_.C.duda : (fondoDe[s] || '#fff'); });
+    });
+    var colores = estilos.map(function (s) { return new Array(NC).fill(s === 'tot' || s === 'totconv' ? '#ffffff' : s === 'tc' ? '#6b7280' : s === 'conv' ? '#065f46' : BK_.C.tinta); });
+    var pesos = estilos.map(function (s) { return new Array(NC).fill(s === 'cta' || s === 'tc' ? 'normal' : 'bold'); });
+    r.setBackgrounds(fondos).setFontColors(colores).setFontWeights(pesos).setNotes(notas);
+    estilos.forEach(function (s, i) {
+      if (s === 'emp') h.getRange(f + i, 1, 1, 3).merge();
+      if (s === 'tc' || s === 'conv' || s === 'totconv') h.getRange(f + i, 1, 1, NC).setFontStyle('italic');
+      if (s === 'tc') h.getRange(f + i, 1, 1, NC).setFontSize(9);
+    });
     h.getRange(f, 16, filas.length, 1).setFontWeight('bold');
     r.setBorder(true, true, true, true, false, true, BK_.C.borde, SpreadsheetApp.BorderStyle.SOLID);
   }
-  h.getRange(3, 1, 1, NC).merge().setValue(saldo ? 'Saldo con que cerró cada mes según el estado de cuenta (vacío = falta ese mes).'
-    : ver + ' de cada mes, sumando los movimientos (sin contar dos veces los que se repiten entre estados de cuenta).').setFontColor('#6b7280').setFontSize(9);
-  h.setColumnWidth(1, 230); h.setColumnWidth(2, 70); h.setColumnWidth(3, 44);
+  h.getRange(3, 1, 1, NC).merge().setValue((saldo ? 'Saldo con que cerró cada mes según el estado de cuenta (vacío = falta ese mes).'
+    : ver + ' de cada mes, sumando los movimientos (sin contar dos veces los que se repiten entre estados de cuenta).') +
+    (tc ? ' ≈ en S/: los dólares convertidos con el tipo de cambio SBS de cierre de cada mes (' + tipoTc + ').' : '') +
+    ' Amarillo = suma incompleta (pase el mouse para ver qué cuenta falta).').setFontColor('#6b7280').setFontSize(9);
+  h.setColumnWidth(1, 250); h.setColumnWidth(2, 76); h.setColumnWidth(3, 44);
   for (var k = 4; k <= 15; k++) h.setColumnWidth(k, 92);
   h.setColumnWidth(16, 110); h.setColumnWidth(17, 20);
   h.setFrozenRows(4); h.setFrozenColumns(1);
@@ -318,7 +407,8 @@ function BK_vistaMov_(M) {
   h.getRange(1, 1, 7, h.getMaxColumns()).breakApart();
   BK_banda_(h, 1, NC, '🔎 Movimientos — filtre con las celdas amarillas (se actualiza al instante)');
   h.getRange(2, 1, 1, NC).clear();
-  BK_celdaFiltro_(h, 'A3', 'Empresa', BK_FIL_.mov.empresa, ['Todas'].concat(uniq('empresa')), 'Todas');
+  var grupos = BK_grupos_();
+  BK_celdaFiltro_(h, 'A3', 'Empresa', BK_FIL_.mov.empresa, ['Todas'].concat(grupos.map(function (g) { return g.etiqueta; })).concat(uniq('empresa')), 'Todas');
   BK_celdaFiltro_(h, 'C3', 'Banco', BK_FIL_.mov.banco, ['Todos'].concat(uniq('banco')), 'Todos');
   BK_celdaFiltro_(h, 'E3', 'Cuenta', BK_FIL_.mov.cuenta, ['Todas'].concat(uniq('cuenta')), 'Todas');
   BK_celdaFiltro_(h, 'G3', 'Año', BK_FIL_.mov.anio, ['Todos'].concat(Object.keys(anios).sort().reverse()), String(new Date().getFullYear()));
@@ -339,9 +429,12 @@ function BK_vistaMov_(M) {
   h.getRange(8, 1, n, NC).clearContent();
   var D = "'" + BK_.H_DMOV + "'!";
   var col = function (c) { return D + c + '2:' + c; };
+  // 👥 grupos: la empresa del movimiento (por su RUC) está en la lista del grupo elegido
+  var txt = function (t) { return '"' + String(t).replace(/"/g, '""') + '"'; };
+  var enGrupo = grupos.map(function (g) { return '+($B$3=' + txt(g.etiqueta) + ')*ISNUMBER(MATCH(' + col('B') + ',{' + g.rucs.map(txt).join(',') + '},0))'; }).join('');
   var f = '=IFERROR(SORT(FILTER({' + [col('G'), col('C'), col('D'), col('E'), col('F'), col('I'), col('J'), col('K'), col('L'), col('M'), col('O'), col('P'), col('R'), col('Q')].join(',') + '},' +
     col('A') + '<>"",' + col('T') + '<>1,' +
-    '(($B$3="Todas")+(' + col('C') + '=$B$3))>0,' +
+    '(($B$3="Todas")+(' + col('C') + '=$B$3)' + enGrupo + ')>0,' +
     '(($D$3="Todos")+(' + col('D') + '=$D$3))>0,' +
     '(($F$3="Todas")+(' + col('E') + '=$F$3))>0,' +
     '(($H$3="Todos")+(YEAR(' + col('G') + ')=VALUE($H$3&"")))>0,' +

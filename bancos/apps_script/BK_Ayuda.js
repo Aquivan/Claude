@@ -17,8 +17,11 @@ var BK_AYUDA_ = [
     '❌ No se pudo leer (por ejemplo, contraseña). ⬜ Falta el estado de cuenta de ese mes. ' +
     '⏭️ No es estado de cuenta: cronogramas, cartas, estados financieros, informes… que estaban en la carpeta. Solo se listan en 📂 Archivos (al final) y no se suman a nada.'],
   ['5. Pestañas', '🏠 Panel: tarjetas y el cuadro del año (qué meses faltan o no cuadran). 🏢 General: saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo (por moneda). ' +
+    'En 🏢 General, «Detalle = Solo empresas» muestra el CONSOLIDADO: una fila por empresa con todos sus bancos y cuentas juntos. ' +
+    'Si a una suma le falta el estado de cuenta de alguna cuenta ese mes, la celda sale en amarillo y al pasar el mouse dice cuál falta. ' +
     '🔎 Movimientos: todos los movimientos con filtros. 📂 Archivos: cada archivo leído con su estado y enlace. 🩺 Registro: qué hizo el robot con cada archivo.'],
-  ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
+  ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (arriba el consolidado de todas las cuentas de la empresa, por moneda y en soles; ' +
+    'luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
     'una pestaña por cuenta con sus movimientos y subtotal de cada mes, y ⚠️ Por revisar. Se rehacen solos (⚙️ Config → libros) o con el menú.'],
   ['7. 📂 Ordenar Entrada', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa.'],
   ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa. Se guardan en el proyecto, no en la hoja.'],
@@ -28,6 +31,12 @@ var BK_AYUDA_ = [
     'Ya probado con estados de cuenta reales de BCP (PDF y .zip), BBVA, BanBif, Banco de la Nación (también escaneados) e Interbank.'],
   ['10. Repetidos', 'Si dos estados de cuenta de la misma cuenta se cruzan en fechas, los movimientos repetidos se marcan y no se suman dos veces.'],
   ['11. ¿Es seguro?', 'Los archivos no salen de su Drive salvo hacia el robot mientras los lee. En GitHub (público) solo quedan números como «3 archivos, cuadran 3»: nada de nombres, cuentas ni montos.'],
+  ['12. 👥 Grupos de empresas (opcional)', 'Para ver juntas solo algunas empresas: menú 🏦 Bancos → 👥 Grupos de empresas. Escriba el nombre del grupo en la celda amarilla y marque ☑ sus empresas; luego 🔄 Rehacer pestañas. ' +
+    'El grupo sale como «👥 Nombre» en el filtro Empresa del 🏠 Panel, del 🏢 General (con su TOTAL) y de 🔎 Movimientos. Una empresa puede estar en varios grupos. ' +
+    'Quitar un grupo: borre su nombre. Apagar: ⚙️ Config → grupos = NO. No cambia ningún dato: solo es una forma de mirar.'],
+  ['13. 💱 Total en soles', 'Para sumar cuentas en soles y en dólares, en 🏢 General (Ver = Saldo final) y en el 📅 Resumen de cada libro sale una fila «≈ … en S/»: los saldos en dólares se convierten con el tipo de cambio SBS ' +
+    'del último día hábil de cada mes (lo publica el BCRP; ⚙️ Config → tcCierre = compra, lo usual para saldos en bancos, o venta). Debajo se ve el tipo de cambio usado. ' +
+    'Para corregir uno: menú 💱 Tipo de cambio de cierre. Apagar: tcCierre = NO (se ven soles y dólares por separado, como antes).'],
   ['Palabras', 'OCR: leer texto de una imagen. ITF: impuesto a las transacciones financieras. Abono: entrada de dinero. Cargo: salida. Saldo final: con cuánto cerró el mes.']
 ];
 
