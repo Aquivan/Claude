@@ -77,8 +77,15 @@ def main():
         ok = False
     except ValueError:
         pass
+    # la contraseña es el RUC de una empresa del grupo → el estado de cuenta es de ella (si la cabecera no trae otro RUC)
+    out2 = io.BytesIO()
+    pikepdf.open(io.BytesIO(hacer_ejemplos.pdf_tipo_c(movs, v))).save(out2, encryption=pikepdf.Encryption(owner="dueno", user="20444444444"))
+    emp = [{"ruc": "20444444444", "nombre": "EMPRESA INVENTADA SAC"}]
+    r2 = leer_estado(out2.getvalue(), "z.pdf", {"ocr": False, "contrasenas": ["otra", "20444444444"], "empresas": emp})
+    r3 = leer_estado(hacer_ejemplos.pdf_tipo_c(movs, v), "z.pdf", {"ocr": False, "empresas": emp})   # sin contraseña: no se inventa la empresa
+    ok = ok and (r2["rucs"][:1] == ["20444444444"] or (r3["rucs"] and r2["rucs"] == r3["rucs"])) and "20444444444" not in (r3["rucs"] or [])
     malos += 0 if ok else 1
-    print(("✅" if ok else "❌"), "PDF con contraseña")
+    print(("✅" if ok else "❌"), "PDF con contraseña (y su RUC dice la empresa) →", r2["rucs"], "/ sin contraseña", r3["rucs"])
     # dos meses en un solo PDF: se separan y cada uno cuadra
     datos, vs = hacer_ejemplos.varios_meses()
     r = leer_estado(datos, "varios.pdf", {"ocr": False})

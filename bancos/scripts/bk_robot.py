@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "5"
+VERSION_LECTOR = "6"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}

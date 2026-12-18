@@ -46,6 +46,8 @@ def abrir_pdf(datos, contrasenas=()):
             with pikepdf.open(io.BytesIO(datos), password=str(c)) as p:
                 out = io.BytesIO()
                 p.save(out)
+                global _CLAVE_USADA
+                _CLAVE_USADA = str(c)
                 return out.getvalue(), True
         except pikepdf.PasswordError:
             continue
@@ -415,6 +417,7 @@ def _anio_nombre(nombre):
 # Empresas del grupo que manda la hoja (ruc + nombre) para reconocer de quién es un estado de cuenta que no trae el RUC
 # arriba (BanBif pone solo el nombre). Nunca se imprimen.
 _EMPRESAS = []
+_CLAVE_USADA = ""      # la contraseña que abrió el PDF: si es el RUC de una empresa del grupo, el estado de cuenta es de ella
 _SUFIJOS = re.compile(r"\b(?:E ?I ?R ?L|S ?A ?C|S ?A ?A|S ?R ?L|S ?A|SOCIEDAD ANONIMA(?: CERRADA| ABIERTA)?|EMPRESA INDIVIDUAL DE RESPONSABILIDAD LIMITADA|SOCIEDAD COMERCIAL DE RESPONSABILIDAD LIMITADA)\b")
 
 
@@ -449,6 +452,14 @@ def rucs_por_nombre(arriba, empresas):
     return []
 
 
+def _ruc_por_clave():
+    """El banco puso como contraseña el RUC del cliente: si abrió con el RUC de una empresa del grupo, es de esa empresa."""
+    c = re.sub(r"\D", "", _CLAVE_USADA or "")
+    if len(c) == 11 and any(re.sub(r"\D", "", str(e.get("ruc") or "")) == c for e in _EMPRESAS):
+        return [c]
+    return []
+
+
 def _cabecera(paginas, nombre):
     arriba = "\n".join(_texto_cabecera(p, k == 0) for k, p in enumerate(paginas[:2]) if p["words"])
     todo = "\n".join(" ".join(w["t"] for w in sorted(p["words"], key=lambda w: (round(w["top"]), w["x0"]))) for p in paginas[:2])
@@ -478,7 +489,7 @@ def _cabecera(paginas, nombre):
         corte = max(largas) if largas else _anio_nombre(nombre)
     return {"banco": banco[0], "banco_nombre": banco[1], "cuenta": cuenta,
             "moneda": moneda_de(arriba) if arriba.strip() else moneda_de(todo), "desde": desde, "hasta": hasta, "corte": corte,
-            "rucs": rucs_de(arriba) or rucs_por_nombre(arriba, _EMPRESAS)}
+            "rucs": rucs_de(arriba) or _ruc_por_clave() or rucs_por_nombre(arriba, _EMPRESAS)}
 
 
 def _intento(paginas, cab, metodo):
@@ -570,8 +581,9 @@ def leer_estado(datos, nombre, opciones=None):
     """Lee un archivo. Si trae varios estados de cuenta (varios meses), devuelve además «partes»: uno por estado de
     cuenta, cada uno con su propio cuadre; el resultado general junta los totales."""
     o = opciones or {}
-    global _EMPRESAS
+    global _EMPRESAS, _CLAVE_USADA
     _EMPRESAS = o.get("empresas") or []
+    _CLAVE_USADA = ""
     avisos = []
     nom = nombre.lower()
     if nom.endswith(".zip"):
