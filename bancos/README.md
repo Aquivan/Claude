@@ -8,7 +8,12 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
    - soltarlos en **📥 Entrada**, sin ordenar;
    - guardarlos en **Empresa / Año / Banco**.
    - la carpeta de cada empresa **se crea sola cuando llega su primer estado de cuenta**; no se crean de antemano. Las carpetas de empresa vacías salen en **📂 Ordenar** para ir a la papelera (pregunta antes y se puede deshacer).
-2. El robot los lee **solo**, cada 2 horas de día. Para que lea al momento, use **📥 Leer ahora**, que necesita el token de GitHub (menú 🔑). Solo lee lo nuevo o lo que cambió.
+2. **Todo pasa solo** (cada parte se apaga en ⚙️ Config):
+   - ⏰ el robot revisa la carpeta cada **cadaHoras** (1, 2, 3, 4, 6, 8, 12 o 24; por defecto 2) dentro del **horario** (por defecto 7-19, hora de Lima). En GitHub pasa cada hora y la hoja le dice si toca;
+   - 👀 con el token de GitHub guardado (menú 🔑), la hoja mira la carpeta **cada 15 minutos** y, apenas termina de subirse algo nuevo, llama al robot sin esperar (**vigilar**);
+   - si hay muchos archivos, el robot sigue **tanda tras tanda** hasta terminar (o pide otra vuelta);
+   - al terminar, las pestañas se ponen al día y **📂 se ordena solo** (**ordenarAuto**): queda en 🩺 Registro y «↩️ Deshacer el último ordenar» lo regresa;
+   - al momento: **📥 Leer ahora**. Solo se lee lo nuevo o lo que cambió.
 3. Cada archivo queda con un estado:
 
    | Estado | Qué significa |
@@ -58,6 +63,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, meses separados por la fecha de corte con «Saldo Final al…», pedido de duplicado, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
 | Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
 | 👥 Grupos de empresas y 💱 tipo de cambio SBS de cierre (API pública del BCRP, series PD04639PD compra y PD04640PD venta) | `apps_script/BK_Grupos.js` |
+| ⏰ Lo automático: cada cuántas horas y en qué horario, 👀 vigilante de cada 15 minutos, 📂 ordenar solo y seguir leyendo lo que quedó | `apps_script/BK_Auto.js` |
 | 📑 El mismo estado de cuenta en dos archivos: el motor (`BK_mismosMotor_`) no usa hojas y se puede probar solo; la papelera y «📑 Otros formatos» van con 📂 Ordenar | `apps_script/BK_Mismos.js`, `apps_script/BK_Drive.js` |
 | 🔗 Cruces (segunda etapa): lee Detracciones · Grupo, Declaraciones · Grupo y Kontaflux; el motor (`BK_cruMotor_`) no usa hojas y se puede probar solo | `apps_script/BK_Cruces.js` |
 

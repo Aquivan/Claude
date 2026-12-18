@@ -26,7 +26,11 @@ var BK_BANCOS_ = [['BCP', 'BCP'], ['BBVA', 'BBVA'], ['INTERBANK', 'Interbank'], 
 // ⚙️ Config: [clave, valor por defecto, qué es]
 var BK_CFG_ = [
   ['carpeta', '', 'Carpeta «🏦 Estados de cuenta» en Drive (enlace o ID). Vacío = se crea sola junto a esta hoja.'],
-  ['automatico', 'SI', 'SI = el robot revisa la carpeta solo cada 2 horas (de día) y lee lo nuevo. NO = solo con 📥 Leer ahora.'],
+  ['automatico', 'SI', 'SI = el robot revisa la carpeta solo (cada «cadaHoras», dentro del «horario») y lee lo nuevo. NO = solo con 📥 Leer ahora.'],
+  ['cadaHoras', '2', '⏰ Cada cuántas horas revisa el robot la carpeta: 1, 2, 3, 4, 6, 8, 12 o 24.'],
+  ['horario', '7-19', '⏰ Entre qué horas trabaja lo automático (hora de Lima), ej. 7-19. 0-24 = todo el día.'],
+  ['vigilar', 'SI', '👀 Con el token de GitHub guardado (menú 🔑): la hoja mira la carpeta cada 15 minutos y, si llegó algo nuevo, llama al robot al momento sin esperar las horas. NO = solo a las horas.'],
+  ['ordenarAuto', 'SI', '📂 Después de cada lectura, ordenar solo (sin preguntar): de 📥 Entrada a Empresa / Año / Banco, la otra copia del mismo estado de cuenta a la papelera y el de otro formato a «📑 Otros formatos». Queda en 🩺 Registro y se deshace con ↩️. NO = solo con el menú 📂 Ordenar.'],
   ['ocr', 'SI', 'Leer PDF escaneados con OCR (RapidOCR, modelos PP-OCR de PaddleOCR).'],
   ['reintentarOcr', 'SI', 'Si un PDF con texto no cuadra, probar también leyéndolo con OCR.'],
   ['docling', 'NO', 'Respaldo pesado (Docling) para formatos raros que no cuadran. Tarda más.'],
@@ -223,7 +227,8 @@ function BK_menuToken() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   var t = String(r.getResponseText() || '').trim();
   if (t) BK_props_().setProperty('BK_GITHUB_TOKEN', t); else BK_props_().deleteProperty('BK_GITHUB_TOKEN');
-  ui.alert(t ? '✅ Token guardado.' : 'Token borrado.');
+  var vig = BK_asegurarVigilante_();   // 👀 con token: mira la carpeta cada 15 minutos (⚙️ Config → vigilar)
+  ui.alert(t ? '✅ Token guardado.' + (vig ? ' 👀 La hoja ahora mira la carpeta cada 15 minutos y llama al robot apenas llega algo nuevo.' : '') : 'Token borrado.');
 }
 
 function BK_menuClaveIA() {

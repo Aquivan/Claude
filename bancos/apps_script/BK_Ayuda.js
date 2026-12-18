@@ -8,8 +8,10 @@ var BK_AYUDA_ = [
   ['1. ¿Dónde pongo los estados de cuenta?', 'En Drive, carpeta «🏦 Estados de cuenta» (menú 🏦 Bancos → 📁 Abrir la carpeta). Dos formas: ' +
     'a) soltarlos en «📥 Entrada», sin ordenar; b) guardarlos en Empresa / Año / Banco (ej. EMPRESA A / 2026 / BCP). Sirven PDF con texto, PDF escaneados, Excel (.xlsx, .xls), CSV, la página web del banco (.htm) y los .zip que manda el BCP (se lee lo de adentro). ' +
     'Un PDF con varios meses seguidos (enero a agosto en un solo archivo) se separa solo: cada mes sale en su renglón y con su cuadre.'],
-  ['2. ¿Cuándo se leen?', 'Solo: el robot revisa la carpeta cada 2 horas de día (⚙️ Config → automatico). Al momento: menú 🏦 Bancos → 📥 Leer ahora (necesita el token de GitHub, menú 🔑). ' +
-    'Solo se leen los archivos nuevos o cambiados; si no hay nada nuevo, no gasta nada.'],
+  ['2. ¿Cuándo se leen? (todo solo)', 'No hay que hacer nada: suelte los archivos en 📥 Entrada. ⏰ El robot revisa la carpeta cada «cadaHoras» (⚙️ Config: 1, 2, 3, 4, 6, 8, 12 o 24; por defecto 2) ' +
+    'dentro del «horario» (por defecto 7-19, hora de Lima; 0-24 = todo el día). 👀 Si guarda el token de GitHub (menú 🔑), además la hoja mira la carpeta cada 15 minutos y, apenas termina de subirse algo nuevo, ' +
+    'llama al robot sin esperar las horas (⚙️ Config → vigilar). Si hay muchos archivos, el robot sigue tanda tras tanda hasta terminar. Al terminar, las pestañas se ponen al día y 📂 se ordena solo (ver 7). ' +
+    'Al momento: menú 📥 Leer ahora. Solo se leen los archivos nuevos o cambiados; si no hay nada nuevo, no gasta nada. Apagar lo automático: ⚙️ Config → automatico = NO.'],
   ['3. ¿Cómo sabe de qué empresa es?', 'Por la carpeta (Empresa / …). Si está en 📥 Entrada: por el número de cuenta (si ya se leyó antes) o por el RUC que trae el estado de cuenta. ' +
     'Las cuentas quedan en ⚙️ Config → «🏦 Cuentas conocidas»; si una quedó en otra empresa, corrija ahí y use 🔁 Volver a leer TODO.'],
   ['4. ¿Qué significa ✅ ⚠️ ❓ ❌ ⬜?', '✅ Cuadra: saldo anterior + abonos − cargos = saldo final, el saldo fila por fila coincide y los totales del banco también. ' +
@@ -23,7 +25,7 @@ var BK_AYUDA_ = [
   ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (arriba el consolidado de todas las cuentas de la empresa, por moneda y en soles; ' +
     'luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
     'una pestaña por cuenta con sus movimientos y subtotal de cada mes, y ⚠️ Por revisar. Se rehacen solos (⚙️ Config → libros) o con el menú.'],
-  ['7. 📂 Ordenar Entrada y repetidos', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. La carpeta de una empresa se crea sola cuando llega su primer estado de cuenta (no se crean de antemano); las carpetas de empresa que están vacías (sin ningún archivo) salen en la lista para ir a la papelera. En la misma lista salen los 📑 repetidos (ver 10): la otra copia del mismo formato va a la papelera de Drive ' +
+  ['7. 📂 Ordenar Entrada y repetidos', 'Se hace SOLO después de cada lectura (⚙️ Config → ordenarAuto = SI): queda anotado en 🩺 Registro con cada archivo y a dónde fue, y «↩️ Deshacer el último ordenar» lo regresa. Con el menú se hace al momento. Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. La carpeta de una empresa se crea sola cuando llega su primer estado de cuenta (no se crean de antemano); las carpetas de empresa que están vacías (sin ningún archivo) salen en la lista para ir a la papelera. En la misma lista salen los 📑 repetidos (ver 10): la otra copia del mismo formato va a la papelera de Drive ' +
     'y el de otro formato a la subcarpeta «📑 Otros formatos» junto al principal. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa (y los saca de la papelera).'],
   ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa (los bancos suelen poner el RUC como contraseña: así se abren solos). Se guardan en el proyecto, no en la hoja.'],
   ['9. ¿Cómo lee el robot?', 'Primero el texto del PDF (exacto). Las páginas escaneadas, con OCR (RapidOCR, modelos PP-OCR de PaddleOCR) y enderezando si están torcidas. ' +

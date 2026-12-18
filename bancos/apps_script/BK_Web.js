@@ -34,7 +34,7 @@ function BK_tareaAuth_(clave) {
 function BK_tarea_(d) {
   var t = String(d.tarea || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'bancos', empresas: BK_empresas_().length };
-  if (t === 'bk_contar') { var c = BK_porLeer_(d.version); return { ok: true, n: c.length, automatico: BK_si_(BK_cfg_().automatico) }; }
+  if (t === 'bk_contar') { var c = BK_porLeer_(d.version); return { ok: true, n: c.length, automatico: BK_tocaAuto_(d.evento || '') }; }   // ⏰ la vuelta de cada hora trabaja solo cuando toca (BK_Auto.js)
   if (t === 'bk_pendientes') return BK_pendientes_(d);
   if (t === 'bk_token') return { ok: true, token: ScriptApp.getOAuthToken() };
   if (t === 'bk_resultado') return BK_resultado_(d);
@@ -105,6 +105,8 @@ function BK_resultado_(d) {
 
 function BK_fin_(d) {
   var c = d.cuenta || {};
+  BK_props_().setProperty('BK_ROBOT_FIN', String(Date.now()));
+  BK_props_().setProperty('BK_QUEDAN', String(Number(d.quedan) || 0));   // si quedaron archivos, tras rehacer se pide otra vuelta
   BK_log_('🤖 Robot terminó', '✅ ' + (c.cuadra || 0) + ' cuadran · ⚠️ ' + (c.diferencia || 0) + ' con diferencia · ❓ ' + (c.sin_saldo || 0) +
     ' sin saldo · ❌ ' + (c.error || 0) + ' error · ⏭️ ' + (c.otro_doc || 0) + ' no son estados de cuenta · ' + (d.movimientos || 0) + ' movimientos');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'BK_rehacerProgramado') ScriptApp.deleteTrigger(t); });
@@ -116,6 +118,7 @@ function BK_rehacerProgramado() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'BK_rehacerProgramado') ScriptApp.deleteTrigger(t); });
   var t0 = Date.now();
   BK_rehacer_();
+  BK_despuesDeLeer_();   // 📂 ordenar solo y seguir leyendo lo que quedó (opcional; si falla, no traba nada)
   if (BK_si_(BK_cfg_().libros)) {
     var lp = {};
     try { lp = JSON.parse(BK_props_().getProperty('BK_LIBROS_PEND') || '{}'); } catch (e) { lp = {}; }
@@ -139,5 +142,6 @@ function BK_estado_() {
   return { ok: true, archivos: a.length, por_estado: por, por_metodo: met, por_banco: bancos, sin_empresa: a.filter(function (x) { return !x.empresa_ruc; }).length,
            repetidos: { copias: a.filter(function (x) { return /^copia:/.test(String(x.mismo || '')); }).length, otro_formato: a.filter(function (x) { return /^formato:/.test(String(x.mismo || '')); }).length },
            movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length,
+           auto: (function () { try { return BK_autoEstado_(); } catch (e) { return null; } })(),
            cruces: (function () { try { return JSON.parse(BK_props_().getProperty('BK_CRU_RES') || 'null'); } catch (e) { return null; } })() };
 }

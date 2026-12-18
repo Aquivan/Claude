@@ -1,5 +1,6 @@
 # 🏦 Bancos · Grupo — leer los estados de cuenta (PDF con texto, escaneados, Excel o CSV) de la carpeta de Drive.
-# Pasa solo cada 2 horas de día (si en ⚙️ Config de la hoja automatico = SI) y cuando la hoja lo pide (📥 Leer ahora).
+# Pasa cada hora y trabaja solo cuando toca según ⚙️ Config de la hoja (automatico, cadaHoras, horario), y cuando la hoja
+# lo pide (📥 Leer ahora, el 👀 vigilante o «quedaron archivos»).
 # Primero pregunta a la hoja si hay algo nuevo: si no hay, termina en segundos sin instalar nada.
 # El registro es PÚBLICO: solo muestra números y estados (nada de nombres, cuentas, montos ni archivos).
 # Ver bancos/scripts/bk_robot.py y bancos/README.md.
@@ -7,7 +8,7 @@ name: Bancos · leer estados de cuenta
 run-name: "Bancos · leer${{ inputs.motivo && format(' · {0}', inputs.motivo) || '' }}"
 on:
   schedule:
-    - cron: '23 12,14,16,18,20,22,0 * * *'   # 7:23 a 19:23 hora de Lima, cada 2 horas
+    - cron: '23 * * * *'   # cada hora; la hoja dice si toca trabajar (⚙️ Config → cadaHoras y horario, hora de Lima)
   workflow_dispatch:
     inputs:
       motivo:
@@ -78,7 +79,7 @@ jobs:
           sys.path.insert(0, "bancos/scripts")
           import bk_robot
           bk_robot.URL, bk_robot.CLAVE = os.environ["BK_URL"], os.environ["BK_CLAVE"]
-          r = bk_robot.puerta({"tarea": "bk_contar", "version": bk_robot.VERSION_LECTOR})
+          r = bk_robot.puerta({"tarea": "bk_contar", "version": bk_robot.VERSION_LECTOR, "evento": os.environ["EVENTO"]})
           if not r.get("ok"):
               print("::error::La hoja respondió: " + str(r.get("error"))[:200]); sys.exit(1)
           n = int(r.get("n") or 0)
@@ -86,7 +87,7 @@ jobs:
           print("Archivos nuevos o cambiados: %d" % n)
           nada = n == 0 or (os.environ["EVENTO"] == "schedule" and not auto)
           if os.environ["EVENTO"] == "schedule" and not auto:
-              print("La vuelta automática está apagada en ⚙️ Config (automatico = NO).")
+              print("La vuelta automática no toca ahora (⚙️ Config: automatico, cadaHoras u horario).")
           open(os.environ["GITHUB_ENV"], "a").write("BK_NADA=%d\n" % (1 if nada else 0))
           PY
 

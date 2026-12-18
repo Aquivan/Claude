@@ -29,6 +29,7 @@ function BK_rehacer_() {
   var lock = LockService.getScriptLock();   // que no llegue un resultado del robot mientras se marcan los repetidos
   if (lock.tryLock(60000)) { try { BK_marcarDup_(); } finally { lock.releaseLock(); } }
   BK_props_().deleteProperty('BK_SUCIO');
+  BK_asegurarVigilante_();   // 👀 pone o quita el vigilante según ⚙️ Config y el token
   // 🔗 segunda etapa (opcional): si falla, se anota y las pestañas se rehacen igual
   try { if (BK_si_(BK_cfg_().cruces)) BK_cruzar_(); } catch (e) { BK_log_('⚠️ Cruces', String(e.message || e).slice(0, 300)); }
   var todos = BK_arch_(), M = BK_mov_(), A = BK_soloEstados_(todos);

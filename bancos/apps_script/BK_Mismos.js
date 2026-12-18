@@ -6,7 +6,7 @@
  *     y casi los mismos movimientos (fecha, cargo y abono; el 90 % o más de los dos lados). Así un mes suelto y un
  *     trimestre que lo incluye NO son «el mismo»: esos los cuida la marca de repetidos de cada movimiento.
  *   · De cada grupo queda UNO como principal: el que ✅ cuadra; si empatan, el leído con texto (no OCR), luego el PDF
- *     (documento oficial del banco), luego el de más movimientos y por último el que se subió primero.
+ *     (documento oficial del banco), luego el de más movimientos, luego el nombre sin «(1)» / «copia» y por último el que se subió primero.
  *   · Los demás se marcan en _Arch (columna «mismo»): no se suman en ningún lado (sus movimientos quedan como repetidos)
  *     y en 📂 Archivos salen «📑 Repetido».
  *   · En Drive (solo con 📂 Ordenar, que muestra la lista y pregunta antes): si es del MISMO formato (otra copia) va a la
@@ -74,7 +74,8 @@ function BK_mismosMotor_(A, M) {
   Object.keys(jefe).forEach(function (id) { (clusters[raiz(id)] = clusters[raiz(id)] || []).push(id); });
   var puntos = function (id) {
     var a = F[id].a;
-    return [{ cuadra: 3, sin_saldo: 1 }[a.estado] || 0, /ocr|ia/i.test(String(a.metodo)) ? 0 : 1, BK_formatoDe_(a.nombre) === 'pdf' ? 1 : 0, F[id].n];
+    var copia = /\(\d+\)|\bcopia\b|\bcopy\b|\bcopy of\b|- copia/i.test(String(a.nombre)) ? 0 : 1;   // «x (1).pdf», «Copia de x»: se prefiere el original
+    return [{ cuadra: 3, sin_saldo: 1 }[a.estado] || 0, /ocr|ia/i.test(String(a.metodo)) ? 0 : 1, BK_formatoDe_(a.nombre) === 'pdf' ? 1 : 0, F[id].n, copia];
   };
   var out = {};
   Object.keys(clusters).forEach(function (r) {

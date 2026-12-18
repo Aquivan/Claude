@@ -68,52 +68,66 @@ def main():
     from bk_leer import leer_estado
     maximo = int(os.environ.get("BK_MAX") or 40)
     solo_mirar = os.environ.get("BK_SOLO_MIRAR") == "1"
-    p = puerta({"tarea": "bk_pendientes", "max": maximo, "version": VERSION_LECTOR})
-    if not p.get("ok"):
-        print("::error::La hoja respondió: " + str(p.get("error"))[:200])
-        sys.exit(1)
-    DRV["token"] = p.get("token") or ""
-    if DRV["token"]:
-        print("::add-mask::" + DRV["token"])
-    o = p.get("opciones") or {}
-    for c in o.get("contrasenas") or []:
-        print("::add-mask::" + str(c))
-    if o.get("ia_clave"):
-        print("::add-mask::" + o["ia_clave"])
-    archivos = p.get("archivos") or []
-    print("Archivos por leer: %d (quedan después: %d)" % (len(archivos), p.get("quedan", 0)))
     cuenta = {"cuadra": 0, "diferencia": 0, "sin_saldo": 0, "error": 0, "otro_doc": 0}
     movs_total = 0
     inicio = time.time()
-    for k, a in enumerate(archivos, 1):
-        t0 = time.time()
-        try:
-            datos = bajar(a["id"])
-            r = leer_estado(datos, a.get("nombre") or "estado.pdf", o)
-            est = r["cuadre"]["estado"]
-            cuenta[est] += 1
-            movs_total += r["cuadre"]["n"]
-            print("  %d/%d · %s · %d mov. · %s · %d pág.%s · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
-                  "sin_saldo": "❓ sin saldo", "otro_doc": "⏭️ no es estado de cuenta"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"],
-                  " · %d estados de cuenta" % len(r["partes"]) if r.get("partes") else "", time.time() - t0))
-            envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "r": r}
-        except Exception as e:  # noqa: BLE001
-            cuenta["error"] += 1
-            tipo = "contraseña" if "contraseña" in str(e) else type(e).__name__
-            print("  %d/%d · ❌ no se pudo leer (%s)" % (k, len(archivos), tipo))
-            envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "error": str(e)[:300]}
-        if not solo_mirar:
+    vistos = set()
+    quedan = 0
+    tanda = 0
+    # tandas de «maximo» archivos: si quedan más y hay tiempo, pide la siguiente tanda (no espera a la próxima corrida)
+    while True:
+        tanda += 1
+        p = puerta({"tarea": "bk_pendientes", "max": maximo, "version": VERSION_LECTOR})
+        if not p.get("ok"):
+            print("::error::La hoja respondió: " + str(p.get("error"))[:200])
+            sys.exit(1)
+        DRV["token"] = p.get("token") or ""
+        if DRV["token"]:
+            print("::add-mask::" + DRV["token"])
+        o = p.get("opciones") or {}
+        for c in o.get("contrasenas") or []:
+            print("::add-mask::" + str(c))
+        if o.get("ia_clave"):
+            print("::add-mask::" + o["ia_clave"])
+        archivos = [a for a in (p.get("archivos") or []) if a["id"] not in vistos]   # uno que la hoja no guardó no se repite en esta corrida
+        quedan = int(p.get("quedan", 0) or 0)
+        print("Tanda %d · archivos por leer: %d (quedan después: %d)" % (tanda, len(archivos), quedan))
+        if not archivos:
+            break
+        cortado = False
+        for k, a in enumerate(archivos, 1):
+            vistos.add(a["id"])
+            t0 = time.time()
             try:
-                res = puerta(envio)
-                if not res.get("ok"):
-                    print("    la hoja no lo guardó (se vuelve a intentar en la próxima corrida)")
-            except Exception as e:  # noqa: BLE001  — un envío fallido no corta el resto de la corrida
-                print("    no se pudo enviar a la hoja (%s); sigue con el siguiente" % type(e).__name__)
-        if time.time() - inicio > 100 * 60:
-            print("Se corta por tiempo; lo que falta sigue en la próxima corrida.")
+                datos = bajar(a["id"])
+                r = leer_estado(datos, a.get("nombre") or "estado.pdf", o)
+                est = r["cuadre"]["estado"]
+                cuenta[est] += 1
+                movs_total += r["cuadre"]["n"]
+                print("  %d/%d · %s · %d mov. · %s · %d pág.%s · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
+                      "sin_saldo": "❓ sin saldo", "otro_doc": "⏭️ no es estado de cuenta"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"],
+                      " · %d estados de cuenta" % len(r["partes"]) if r.get("partes") else "", time.time() - t0))
+                envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "r": r}
+            except Exception as e:  # noqa: BLE001
+                cuenta["error"] += 1
+                tipo = "contraseña" if "contraseña" in str(e) else type(e).__name__
+                print("  %d/%d · ❌ no se pudo leer (%s)" % (k, len(archivos), tipo))
+                envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "error": str(e)[:300]}
+            if not solo_mirar:
+                try:
+                    res = puerta(envio)
+                    if not res.get("ok"):
+                        print("    la hoja no lo guardó (se vuelve a intentar en la próxima corrida)")
+                except Exception as e:  # noqa: BLE001  — un envío fallido no corta el resto de la corrida
+                    print("    no se pudo enviar a la hoja (%s); sigue con el siguiente" % type(e).__name__)
+            if time.time() - inicio > 100 * 60:
+                print("Se corta por tiempo; lo que falta sigue en la próxima corrida.")
+                cortado = True
+                break
+        if cortado or solo_mirar or quedan <= 0 or tanda >= 20:
             break
     if not solo_mirar:
-        puerta({"tarea": "bk_fin", "cuenta": cuenta, "movimientos": movs_total})
+        puerta({"tarea": "bk_fin", "cuenta": cuenta, "movimientos": movs_total, "quedan": quedan})
     print("RESUMEN: %d archivo(s) · ✅ %d cuadran · ⚠️ %d con diferencia · ❓ %d sin saldo · ❌ %d error · ⏭️ %d no son estados de cuenta · %d movimientos" % (
         sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], cuenta["otro_doc"], movs_total))
 

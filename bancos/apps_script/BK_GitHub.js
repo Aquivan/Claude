@@ -1,12 +1,12 @@
 /**
  * 🏦 Bancos · Grupo — BK_GitHub.js: pedir al robot que lea YA lo nuevo (sin esperar la vuelta automática).
- * El robot de GitHub (bancos-leer.yml) además pasa solo cada 2 horas de día (⚙️ Config → automatico) y, si no hay
+ * El robot de GitHub (bancos-leer.yml) además pasa solo cada hora y trabaja cuando toca (⚙️ Config → cadaHoras y horario) y, si no hay
  * nada nuevo, termina en segundos sin instalar nada. Para el botón «📥 Leer ahora» hace falta guardar un token de
  * GitHub (menú 🔑). Solo viaja el pedido: los archivos los baja el robot directo de Drive con el permiso que le da la hoja.
  */
 function BK_pedirRobot_(motivo) {
   var tok = BK_props_().getProperty('BK_GITHUB_TOKEN');
-  if (!tok) throw new Error('Falta el token de GitHub (menú 🏦 Bancos → 🔑 Guardar token de GitHub). Mientras tanto, el robot lee solo cada 2 horas.');
+  if (!tok) throw new Error('Falta el token de GitHub (menú 🏦 Bancos → 🔑 Guardar token de GitHub). Mientras tanto, el robot lee solo cada «cadaHoras» de ⚙️ Config.');
   var r = UrlFetchApp.fetch('https://api.github.com/repos/' + BK_.GH.OWNER + '/' + BK_.GH.REPO + '/actions/workflows/' + BK_.GH.WORKFLOW + '/dispatches', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
@@ -14,6 +14,7 @@ function BK_pedirRobot_(motivo) {
   });
   var c = r.getResponseCode();
   if (c !== 204) throw new Error('GitHub respondió HTTP ' + c + (c === 401 || c === 403 || c === 404 ? ' (revise el token: necesita «Actions: Read and write»)' : ''));
+  BK_props_().setProperty('BK_ROBOT_PEDIDO', String(Date.now()));
 }
 
 function BK_menuLeer() {
