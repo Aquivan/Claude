@@ -175,6 +175,7 @@ function CP_grpVista_(lib, datos) {
   h.getRange('I3').setDataValidation(regla(meses));
   h.getRange('L3').setDataValidation(regla(sire));
   if (empresas.indexOf(String(h.getRange('B3').getValue())) < 0) h.getRange('B3').setValue('Todas');
+  CP_GRP_ERR_ += ' fin=' + String(h.getRange('A7').getFormula()).length + ' nueva=' + nueva + ' hojas=' + ss.getSheets().filter(function (x) { return x.getName() === g.vista; }).length;
 }
 
 /* ============================================================ ☑ varias empresas */
@@ -207,6 +208,7 @@ function CP_grpVarias_(h, D, nombres) {
   // dos fórmulas con el mismo filtro: A…Q y S…AA; en medio (R) va el ✔ de la detracción pagada con su enlace (una fórmula aparte)
   h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$J,' + D + '$AA$2:$AA,' + D + '$K$2:$S},' + D + '$A$2:$A<>"",' + emp + resto + '),"Sin comprobantes con lo elegido")');
   h.getRange('S7').setFormula('=IFERROR(FILTER({' + D + '$T$2:$W,' + D + '$X$2:$Z,' + D + '$AB$2:$AC},' + D + '$A$2:$A<>"",' + emp + resto + '),"")');
+  CP_GRP_ERR_ = 'tras=' + String(h.getRange('A7').getFormula()).length + '/' + String(h.getRange('S7').getFormula()).length + ' hoja=' + h.getName().length;
   h.getRange('P2').setValue('Elija arriba y la tabla cambia sola. Para ver VARIAS empresas: en EMPRESA elija «☑ Varias» y marque las casillas de la fila 5.' +
     (nombres.length > MAX ? ' (Casillas para las primeras ' + MAX + '; para las demás use el filtro ▾ de la columna Empresa.)' : ''));
 }
