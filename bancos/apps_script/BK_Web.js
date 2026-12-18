@@ -136,6 +136,7 @@ function BK_estado_() {
   var a = BK_arch_(), por = {}, met = {}, bancos = {};
   a.forEach(function (x) { por[x.estado || '?'] = (por[x.estado || '?'] || 0) + 1; met[x.metodo || '-'] = (met[x.metodo || '-'] || 0) + 1; bancos[x.banco || '?'] = (bancos[x.banco || '?'] || 0) + 1; });
   return { ok: true, archivos: a.length, por_estado: por, por_metodo: met, por_banco: bancos, sin_empresa: a.filter(function (x) { return !x.empresa_ruc; }).length,
+           repetidos: { copias: a.filter(function (x) { return /^copia:/.test(String(x.mismo || '')); }).length, otro_formato: a.filter(function (x) { return /^formato:/.test(String(x.mismo || '')); }).length },
            movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length,
            cruces: (function () { try { return JSON.parse(BK_props_().getProperty('BK_CRU_RES') || 'null'); } catch (e) { return null; } })() };
 }

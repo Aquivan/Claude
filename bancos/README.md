@@ -32,7 +32,14 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
    | 🩺 Registro | qué hizo el robot con cada archivo |
    | 📖 Ayuda | explicación en palabras simples |
 
-5. **Libro por empresa y año**, en su carpeta de Drive, con estas pestañas:
+5. **📑 El mismo estado de cuenta en dos archivos** (se subió dos veces, o el mismo mes en PDF, en Excel, en página web o en .zip):
+   - se reconoce por la empresa, el banco, la moneda, la cuenta (con o sin guiones es la misma) y casi los mismos movimientos (90 % o más de los dos lados). Un mes suelto y un trimestre que lo incluye **no** son «el mismo»: ahí se marcan solo los movimientos repetidos;
+   - se usa **uno solo**: el que ✅ cuadra; si empatan, el leído con texto (no OCR), luego el PDF, luego el de más movimientos y por último el primero que se subió;
+   - el otro sale en 📂 Archivos como **«📑 Repetido»** y no se suma en ningún lado;
+   - con **📂 Ordenar** (muestra la lista y pregunta antes): otra copia del **mismo formato** va a la **papelera** de Drive; uno de **otro formato** va a la subcarpeta **«📑 Otros formatos»**, junto al principal. «↩️ Deshacer el último ordenar» los regresa y los saca de la papelera;
+   - se apaga con ⚙️ Config → mismos = NO.
+
+6. **Libro por empresa y año**, en su carpeta de Drive, con estas pestañas:
    - 📅 Resumen: arriba el **consolidado** de todas las cuentas de la empresa (por moneda y ≈ en soles); luego cada cuenta con saldo inicial, abonos, cargos, ITF, comisiones y saldo final, de enero a diciembre;
    - una pestaña por cuenta, con los movimientos, el subtotal de cada mes y su «🔗 Cruce»;
    - ⚠️ Por revisar.
@@ -50,6 +57,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, meses separados por la fecha de corte con «Saldo Final al…», pedido de duplicado, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
 | Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
 | 👥 Grupos de empresas y 💱 tipo de cambio SBS de cierre (API pública del BCRP, series PD04639PD compra y PD04640PD venta) | `apps_script/BK_Grupos.js` |
+| 📑 El mismo estado de cuenta en dos archivos: el motor (`BK_mismosMotor_`) no usa hojas y se puede probar solo; la papelera y «📑 Otros formatos» van con 📂 Ordenar | `apps_script/BK_Mismos.js`, `apps_script/BK_Drive.js` |
 | 🔗 Cruces (segunda etapa): lee Detracciones · Grupo, Declaraciones · Grupo y Kontaflux; el motor (`BK_cruMotor_`) no usa hojas y se puede probar solo | `apps_script/BK_Cruces.js` |
 
 ## Formatos ya probados con estados de cuenta reales

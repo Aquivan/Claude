@@ -6,7 +6,7 @@
  * cuenta se cruzan en fechas, los movimientos repetidos se marcan (columna dup) y no se suman dos veces.
  */
 var BK_ACOLS_ = ['id', 'nombre', 'ruta', 'huella', 'version', 'leido', 'empresa_ruc', 'empresa', 'asignado', 'banco', 'cuenta', 'moneda',
-  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta'];
+  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta', 'mismo'];
 var BK_MCOLS_ = ['arch', 'empresa_ruc', 'empresa', 'banco', 'cuenta', 'moneda', 'fecha', 'fvalor', 'descripcion', 'operacion', 'cargo', 'abono',
   'saldo', 'itf', 'tipo', 'ruc', 'pagina', 'avisos', 'periodo', 'dup', 'cruce'];
 
@@ -54,8 +54,9 @@ function BK_leerTabla_(nombre, cols) {
 
 function BK_arch_() { return BK_leerTabla_(BK_.H_DARCH, BK_ACOLS_).filter(function (a) { return a.id; }); }
 function BK_mov_() { return BK_leerTabla_(BK_.H_DMOV, BK_MCOLS_).filter(function (m) { return m.arch; }); }
-/** Solo los estados de cuenta (sin cronogramas, cartas, estados financieros… que el robot marcó «otro_doc»). */
-function BK_soloEstados_(A) { return A.filter(function (a) { return a.estado !== 'otro_doc'; }); }
+/** Solo los estados de cuenta (sin cronogramas, cartas, estados financieros… que el robot marcó «otro_doc», ni los
+ *  📑 repetidos: el mismo estado de cuenta en otro archivo, ver BK_Mismos.js). */
+function BK_soloEstados_(A) { return A.filter(function (a) { return a.estado !== 'otro_doc' && !a.mismo; }); }
 function BK_archPorId_() { var o = {}; BK_arch_().forEach(function (a) { o[a.id] = a; }); return o; }
 
 function BK_fecha_(iso) {
@@ -116,7 +117,8 @@ function BK_guardarResultado_(d) {
         var rutaBanco = BK_deRuta_(info.ruta).banco;
         a.empresa_ruc = emp.e ? emp.e.ruc : ''; a.empresa = emp.e ? emp.e.nombre : ''; a.asignado = emp.por;
         a.banco = (r.banco === 'OTRO' && rutaBanco) ? rutaBanco : r.banco;
-        a.cuenta = r.cuenta || ''; a.moneda = r.moneda || ''; a.desde = r.desde || ''; a.hasta = r.hasta || ''; a.periodo = r.periodo || '';
+        var conocida = r.cuenta ? BK_cuentas_()[BK_normCuenta_(r.cuenta)] : null;   // la misma cuenta escrita de otra forma (con o sin guiones) = una sola
+        a.cuenta = conocida ? conocida.cuenta : (r.cuenta || ''); a.moneda = r.moneda || ''; a.desde = r.desde || ''; a.hasta = r.hasta || ''; a.periodo = r.periodo || '';
         a.metodo = r.metodo || ''; a.paginas = r.paginas || 0; a.n = cu.n || 0; a.estado = cu.estado || '';
         a.si = cu.saldo_inicial; a.sf = cu.saldo_final; a.tc = cu.total_cargos; a.ta = cu.total_abonos; a.titf = cu.total_itf;
         a.dif = cu.diferencia; a.pag_error = cu.pagina_error || ''; a.avisos = (r.avisos || []).join(' · ').slice(0, 900);
@@ -147,6 +149,15 @@ function BK_marcarDup_() {
   var v = h.getRange(2, 1, n, BK_MCOLS_.length).getValues(), I = {};
   BK_MCOLS_.forEach(function (c, i) { I[c] = i; });
   var arch = BK_archPorId_(), orden = {};
+  // 📑 el mismo estado de cuenta en otro archivo (PDF y Excel, o dos copias): ese archivo entero no se suma (BK_Mismos.js)
+  var sec = {};
+  if (BK_mismosSi_()) {
+    try {
+      var Ml = v.map(function (f) { return { arch: f[I.arch], fecha: f[I.fecha], cargo: f[I.cargo], abono: f[I.abono] }; });
+      sec = BK_mismosMotor_(BK_arch_(), Ml);
+    } catch (e) { console.warn('mismos: ' + e.message); sec = {}; }   // si falla, sigue como antes (solo repetidos por movimiento)
+  }
+  try { BK_mismosGuardar_(sec); } catch (e) { console.warn('mismos guardar: ' + e.message); }
   Object.keys(arch).forEach(function (id) { orden[id] = String(arch[id].desde || '') + '|' + String(arch[id].leido || ''); });
   var idx = v.map(function (f, i) { return i; }).sort(function (a, b) {
     var x = orden[v[a][I.arch]] || '', y = orden[v[b][I.arch]] || '';
@@ -155,12 +166,13 @@ function BK_marcarDup_() {
   var global = {}, local = {}, actual = null, cambios = 0, dup = v.map(function () { return ['']; });
   idx.forEach(function (i) {
     var f = v[i];
+    if (sec[f[I.arch]]) { dup[i] = [1]; cambios++; return; }
     if (f[I.arch] !== actual) {
       Object.keys(local).forEach(function (k) { global[k] = Math.max(global[k] || 0, local[k]); });
       local = {}; actual = f[I.arch];
     }
     var fe = f[I.fecha] instanceof Date ? f[I.fecha].getTime() : String(f[I.fecha]);
-    var k = [f[I.empresa_ruc], f[I.banco], f[I.cuenta] || f[I.moneda], fe, f[I.cargo], f[I.abono], f[I.saldo], String(f[I.operacion])].join('|');
+    var k = [f[I.empresa_ruc], f[I.banco], BK_normCuenta_(f[I.cuenta]) || f[I.moneda], fe, f[I.cargo], f[I.abono], f[I.saldo], String(f[I.operacion])].join('|');
     local[k] = (local[k] || 0) + 1;
     if (local[k] <= (global[k] || 0)) { dup[i] = [1]; cambios++; }
   });

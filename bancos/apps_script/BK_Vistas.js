@@ -480,11 +480,19 @@ function BK_vistaArchivos_(A) {
   var est = { cuadra: '✅ Cuadra', diferencia: '⚠️ Diferencia', sin_saldo: '❓ Sin saldo', error: '❌ No se leyó', otro_doc: '⏭️ No es estado de cuenta' };
   // los que no son estados de cuenta van al final
   var orden = A.slice().sort(function (a, b) {
-    var oa = a.estado === 'otro_doc' ? 1 : 0, ob = b.estado === 'otro_doc' ? 1 : 0;
+    var oa = a.estado === 'otro_doc' ? 2 : a.mismo ? 1 : 0, ob = b.estado === 'otro_doc' ? 2 : b.mismo ? 1 : 0;   // al final: repetidos y lo que no es estado de cuenta
     return oa - ob || (String(a.empresa) + a.banco + a.cuenta + a.periodo).localeCompare(String(b.empresa) + b.banco + b.cuenta + b.periodo);
   });
   if (!orden.length) { h.getRange(3, 1, 1, NC).merge().setValue('Aún no se leyó ningún archivo.').setFontStyle('italic').setFontColor('#6b7280'); return; }
+  var nomPorId = {};
+  A.forEach(function (a) { nomPorId[a.id] = a.nombre; });
+  var mismo = function (a) { var m = String(a.mismo || '').match(/^(copia|formato):(.+)$/); return m ? { tipo: m[1], de: nomPorId[m[2]] || '' } : null; };
   var filas = orden.map(function (a) {
+    var mi = mismo(a);
+    if (mi) return ['📑 Repetido', a.empresa || '', BK_nombreBanco_(a.banco), a.cuenta, BK_mon_(a.moneda), '', a.desde, a.hasta, a.n, '', '', '', '', '', met[a.metodo] || a.metodo, a.paginas,
+      'Es el mismo estado de cuenta que «' + String(mi.de).slice(0, 80) + '»' + (mi.tipo === 'copia' ? ' (otra copia)' : ' (en otro formato)') +
+      ': no se suma. 📂 Ordenar ' + (mi.tipo === 'copia' ? 'lo manda a la papelera.' : 'lo guarda en «' + BK_MIS_.CARPETA + '».'),
+      '=HYPERLINK("https://drive.google.com/file/d/' + a.id + '/view","' + String(a.nombre).replace(/"/g, "'").slice(0, 80) + '")'];
     var per = String(a.periodo || ''), perT = /^\d{6}$/.test(per) ? BK_.MES[Number(per.slice(4)) - 1] + ' ' + per.slice(0, 4) : '';
     if (a.estado === 'otro_doc') return [est.otro_doc, a.empresa || '', BK_nombreBanco_(a.banco), '', '', '', '', '', '', '', '', '', '', '', met[a.metodo] || a.metodo, a.paginas, a.avisos,
       '=HYPERLINK("https://drive.google.com/file/d/' + a.id + '/view","' + String(a.nombre).replace(/"/g, "'").slice(0, 80) + '")'];
@@ -497,7 +505,7 @@ function BK_vistaArchivos_(A) {
   h.getRange(3, 7, filas.length, 2).setNumberFormat('@');
   r.setValues(filas);
   h.getRange(3, 10, filas.length, 5).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
-  var fondos = orden.map(function (a) { var c = a.estado === 'cuadra' ? BK_.C.ok : a.estado === 'sin_saldo' ? BK_.C.duda : a.estado === 'otro_doc' ? BK_.C.gris : BK_.C.mal; return [c]; });
+  var fondos = orden.map(function (a) { var c = a.mismo ? BK_.C.gris : a.estado === 'cuadra' ? BK_.C.ok : a.estado === 'sin_saldo' ? BK_.C.duda : a.estado === 'otro_doc' ? BK_.C.gris : BK_.C.mal; return [c]; });
   h.getRange(3, 1, filas.length, 1).setBackgrounds(fondos).setFontWeight('bold');
   h.getRange(3, 17, filas.length, 1).setWrap(false).setFontSize(8).setFontColor('#4b5563');
   r.setBorder(true, true, true, true, false, true, BK_.C.borde, SpreadsheetApp.BorderStyle.SOLID);

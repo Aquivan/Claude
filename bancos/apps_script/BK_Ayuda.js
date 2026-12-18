@@ -23,14 +23,18 @@ var BK_AYUDA_ = [
   ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (arriba el consolidado de todas las cuentas de la empresa, por moneda y en soles; ' +
     'luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
     'una pestaña por cuenta con sus movimientos y subtotal de cada mes, y ⚠️ Por revisar. Se rehacen solos (⚙️ Config → libros) o con el menú.'],
-  ['7. 📂 Ordenar Entrada', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa.'],
+  ['7. 📂 Ordenar Entrada y repetidos', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. En la misma lista salen los 📑 repetidos (ver 10): la otra copia del mismo formato va a la papelera de Drive ' +
+    'y el de otro formato a la subcarpeta «📑 Otros formatos» junto al principal. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa (y los saca de la papelera).'],
   ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa (los bancos suelen poner el RUC como contraseña: así se abren solos). Se guardan en el proyecto, no en la hoja.'],
   ['9. ¿Cómo lee el robot?', 'Primero el texto del PDF (exacto). Las páginas escaneadas, con OCR (RapidOCR, modelos PP-OCR de PaddleOCR) y enderezando si están torcidas. ' +
     'Si el PDF trae los títulos de las columnas como imagen (Interbank), solo esos títulos se leen con OCR y los montos siguen saliendo del texto. ' +
     'Si no cuadra, prueba otra forma: OCR de todo, luego Docling (si se enciende) y por último la IA (apagada por defecto). Se queda con la lectura que cuadra. ' +
     'Ya probado con estados de cuenta reales de BCP (PDF y .zip), BBVA, BanBif, Banco de la Nación (también escaneados), Interbank y Scotiabank (escaneado). ' +
     'Un PDF con varios meses se separa solo, un mes por renglón. Los Excel armados a mano juntando meses no son del banco: suba el original.'],
-  ['10. Repetidos', 'Si dos estados de cuenta de la misma cuenta se cruzan en fechas, los movimientos repetidos se marcan y no se suman dos veces.'],
+  ['10. Repetidos', 'Si dos estados de cuenta de la misma cuenta se cruzan en fechas, los movimientos repetidos se marcan y no se suman dos veces. ' +
+    '📑 Si el MISMO estado de cuenta está en dos archivos (se subió dos veces, o el mismo mes en PDF y en Excel), se usa uno solo: el que ✅ cuadra; si los dos cuadran, el PDF leído con texto. ' +
+    'Se reconoce por la empresa, el banco, la moneda, la cuenta (con o sin guiones es la misma) y casi los mismos movimientos. El otro sale en 📂 Archivos como «📑 Repetido» y no se suma en nada. ' +
+    'Con 📂 Ordenar (pregunta antes): si es otra copia del mismo formato, a la papelera; si es de otro formato, a «📑 Otros formatos». Nunca se borra nada sin preguntar. Apagar: ⚙️ Config → mismos = NO.'],
   ['11. ¿Es seguro?', 'Los archivos no salen de su Drive salvo hacia el robot mientras los lee. En GitHub (público) solo quedan números como «3 archivos, cuadran 3»: nada de nombres, cuentas ni montos.'],
   ['12. 👥 Grupos de empresas (opcional)', 'Para ver juntas solo algunas empresas: menú 🏦 Bancos → 👥 Grupos de empresas. Escriba el nombre del grupo en la celda amarilla y marque ☑ sus empresas; luego 🔄 Rehacer pestañas. ' +
     'El grupo sale como «👥 Nombre» en el filtro Empresa del 🏠 Panel, del 🏢 General (con su TOTAL) y de 🔎 Movimientos. Una empresa puede estar en varios grupos. ' +
