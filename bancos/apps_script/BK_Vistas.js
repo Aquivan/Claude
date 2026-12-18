@@ -79,8 +79,18 @@ function BK_limpiar_(h, desdeFila) {
   h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).setFontFamily('Arial');
 }
 
+/** Combina celdas; si Sheets no deja (columna A inmovilizada), quita lo inmovilizado de columnas y vuelve a probar. */
+function BK_combinar_(h, r) {
+  try { return r.merge(); } catch (e) { try { h.setFrozenColumns(0); return r.merge(); } catch (e2) { return r; } }
+}
+
+/** Inmoviliza la columna A si Sheets deja (con un título combinado de lado a lado puede no dejar: se sigue sin eso). */
+function BK_congelarA_(h) {
+  try { h.setFrozenColumns(1); } catch (e) { try { h.setFrozenColumns(0); } catch (e2) {} }
+}
+
 function BK_banda_(h, fila, nCol, texto, color) {
-  h.getRange(fila, 1, 1, nCol).merge().setValue(texto).setBackground(color || BK_.C.titulo).setFontColor('#fff')
+  BK_combinar_(h, h.getRange(fila, 1, 1, nCol)).setValue(texto).setBackground(color || BK_.C.titulo).setFontColor('#fff')
     .setFontWeight('bold').setFontSize(fila === 1 ? 15 : 11).setVerticalAlignment('middle');
   h.setRowHeight(fila, fila === 1 ? 38 : 26);
 }
@@ -199,7 +209,7 @@ function BK_vistaPanel_(A) {
     filas.push(fila); fondos.push(fo); notas.push(no);
   });
   if (!filas.length) {
-    h.getRange(f, 1, 1, NC).merge().setValue('Aún no hay estados de cuenta de ' + anio + '. Suéltelos en la carpeta (menú 🏦 Bancos → 📁 Abrir la carpeta) y use 📥 Leer ahora.')
+    BK_combinar_(h, h.getRange(f, 1, 1, NC)).setValue('Aún no hay estados de cuenta de ' + anio + '. Suéltelos en la carpeta (menú 🏦 Bancos → 📁 Abrir la carpeta) y use 📥 Leer ahora.')
       .setFontColor('#6b7280').setFontStyle('italic');
   } else {
     var r = h.getRange(f, 1, filas.length, NC);
@@ -368,7 +378,7 @@ function BK_vistaGeneral_(A, M) {
     filas[filas.length - 1][15] = '';
   }
   if (!filas.length) {
-    h.getRange(f, 1, 1, NC).merge().setValue('Sin datos para ' + anio + '.').setFontColor('#6b7280').setFontStyle('italic');
+    BK_combinar_(h, h.getRange(f, 1, 1, NC)).setValue('Sin datos para ' + anio + '.').setFontColor('#6b7280').setFontStyle('italic');
   } else {
     var r = h.getRange(f, 1, filas.length, NC);
     r.setValues(filas);
@@ -389,14 +399,14 @@ function BK_vistaGeneral_(A, M) {
     h.getRange(f, 16, filas.length, 1).setFontWeight('bold');
     r.setBorder(true, true, true, true, false, true, BK_.C.borde, SpreadsheetApp.BorderStyle.SOLID);
   }
-  h.getRange(3, 1, 1, NC).merge().setValue((saldo ? 'Saldo con que cerró cada mes según el estado de cuenta (vacío = falta ese mes).'
+  BK_combinar_(h, h.getRange(3, 1, 1, NC)).setValue((saldo ? 'Saldo con que cerró cada mes según el estado de cuenta (vacío = falta ese mes).'
     : ver + ' de cada mes, sumando los movimientos (sin contar dos veces los que se repiten entre estados de cuenta).') +
     (tc ? ' ≈ en S/: los dólares convertidos con el tipo de cambio SBS de cierre de cada mes (' + tipoTc + ').' : '') +
     ' Amarillo = suma incompleta (pase el mouse para ver qué cuenta falta).').setFontColor('#6b7280').setFontSize(9);
   h.setColumnWidth(1, 250); h.setColumnWidth(2, 76); h.setColumnWidth(3, 44);
   for (var k = 4; k <= 15; k++) h.setColumnWidth(k, 92);
   h.setColumnWidth(16, 110); h.setColumnWidth(17, 20);
-  h.setFrozenRows(4); h.setFrozenColumns(1);
+  h.setFrozenRows(4); BK_congelarA_(h);
   h.setHiddenGridlines(true);
 }
 
@@ -426,7 +436,7 @@ function BK_vistaMov_(M) {
     .setFontWeight('bold').setBackground(BK_.C.claro).setFontColor(BK_.C.tinta);
   h.getRange('B5').setNumberFormat('0'); h.getRange('E5').setNumberFormat('#,##0.00'); h.getRange('H5').setNumberFormat('#,##0.00'); h.getRange('K5').setNumberFormat('#,##0.00;[Red]-#,##0.00');
   h.getRange(6, 1, 1, NC).clear();
-  h.getRange(6, 1, 1, NC).merge().setValue('Los montos se suman por separado aunque haya soles y dólares: filtre por cuenta o moneda para totales exactos. Repetidos entre estados de cuenta: no se muestran.')
+  BK_combinar_(h, h.getRange(6, 1, 1, NC)).setValue('Los montos se suman por separado aunque haya soles y dólares: filtre por cuenta o moneda para totales exactos. Repetidos entre estados de cuenta: no se muestran.')
     .setFontColor('#6b7280').setFontSize(8);
   var tit = ['Fecha', 'Empresa', 'Banco', 'Cuenta', 'Mon.', 'Descripción', 'N° operación', 'Cargo', 'Abono', 'Saldo', 'Tipo', 'RUC', '🔗 Cruce', 'Avisos', 'Pág.'];
   h.getRange(7, 1, 1, NC).setValues([tit]).setFontWeight('bold').setBackground(BK_.C.titulo).setFontColor('#fff').setHorizontalAlignment('center');
@@ -483,7 +493,7 @@ function BK_vistaArchivos_(A) {
     var oa = a.estado === 'otro_doc' ? 2 : a.mismo ? 1 : 0, ob = b.estado === 'otro_doc' ? 2 : b.mismo ? 1 : 0;   // al final: repetidos y lo que no es estado de cuenta
     return oa - ob || (String(a.empresa) + a.banco + a.cuenta + a.periodo).localeCompare(String(b.empresa) + b.banco + b.cuenta + b.periodo);
   });
-  if (!orden.length) { h.getRange(3, 1, 1, NC).merge().setValue('Aún no se leyó ningún archivo.').setFontStyle('italic').setFontColor('#6b7280'); return; }
+  if (!orden.length) { BK_combinar_(h, h.getRange(3, 1, 1, NC)).setValue('Aún no se leyó ningún archivo.').setFontStyle('italic').setFontColor('#6b7280'); return; }
   var nomPorId = {};
   A.forEach(function (a) { nomPorId[a.id] = a.nombre; });
   var mismo = function (a) { var m = String(a.mismo || '').match(/^(copia|formato):(.+)$/); return m ? { tipo: m[1], de: nomPorId[m[2]] || '' } : null; };
@@ -510,6 +520,6 @@ function BK_vistaArchivos_(A) {
   h.getRange(3, 17, filas.length, 1).setWrap(false).setFontSize(8).setFontColor('#4b5563');
   r.setBorder(true, true, true, true, false, true, BK_.C.borde, SpreadsheetApp.BorderStyle.SOLID);
   [110, 170, 110, 140, 44, 80, 82, 82, 50, 105, 105, 105, 105, 90, 130, 46, 320, 260].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
-  h.setFrozenRows(2); h.setFrozenColumns(1);
+  h.setFrozenRows(2); BK_congelarA_(h);
   h.setHiddenGridlines(true);
 }

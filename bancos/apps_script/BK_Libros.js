@@ -64,8 +64,8 @@ function BK_nombreCuenta_(c) { return (c.banco + ' ' + BK_mon_(c.moneda) + ' ' +
 
 function BK_libroResumen_(ss, emp, anio, cuentas, Me) {
   var nombre = '📅 Resumen ' + anio, h = BK_hojaDe_(ss, nombre, 1), NC = 15;
-  h.getRange(1, 1, 1, NC).merge().setValue('🏦 ' + emp.nombre + ' — bancos ' + anio).setBackground(BK_.C.titulo).setFontColor('#fff').setFontWeight('bold').setFontSize(14);
-  h.getRange(2, 1, 1, NC).merge().setValue('Actualizado ' + BK_ahora_() + ' desde la hoja «🏦 Bancos · Grupo». Vacío = falta el estado de cuenta de ese mes.').setFontColor('#6b7280').setFontSize(9);
+  BK_combinar_(h, h.getRange(1, 1, 1, NC)).setValue('🏦 ' + emp.nombre + ' — bancos ' + anio).setBackground(BK_.C.titulo).setFontColor('#fff').setFontWeight('bold').setFontSize(14);
+  BK_combinar_(h, h.getRange(2, 1, 1, NC)).setValue('Actualizado ' + BK_ahora_() + ' desde la hoja «🏦 Bancos · Grupo». Vacío = falta el estado de cuenta de ese mes.').setFontColor('#6b7280').setFontSize(9);
   var f = 4, filas = [], estilos = [], notas = [];
   var num = function (x) { return x === '' || x === null || x === undefined ? null : Number(x); };
   // lo de cada cuenta, mes a mes
@@ -163,7 +163,7 @@ function BK_libroResumen_(ss, emp, anio, cuentas, Me) {
   h.setColumnWidth(1, 300);
   for (var k = 2; k <= 13; k++) h.setColumnWidth(k, 92);
   h.setColumnWidth(14, 110); h.setColumnWidth(15, 20);
-  h.setFrozenColumns(1);
+  BK_congelarA_(h);
   return nombre;
 }
 
@@ -171,7 +171,7 @@ function BK_libroCuenta_(ss, c, Me) {
   var nombre = BK_nombreCuenta_(c), h = BK_hojaDe_(ss, nombre, 99), NC = 10;
   var movs = Me.filter(function (m) { return m.banco === c.banco && String(m.cuenta || '(sin número)') === String(c.cuenta) && m.moneda === c.moneda; })
     .sort(function (a, b) { return a.fecha - b.fecha; });
-  h.getRange(1, 1, 1, NC).merge().setValue('🏦 ' + c.empresa + ' · ' + c.banco + ' · ' + BK_mon_(c.moneda) + ' · cuenta ' + c.cuenta)
+  BK_combinar_(h, h.getRange(1, 1, 1, NC)).setValue('🏦 ' + c.empresa + ' · ' + c.banco + ' · ' + BK_mon_(c.moneda) + ' · cuenta ' + c.cuenta)
     .setBackground(BK_.C.titulo).setFontColor('#fff').setFontWeight('bold').setFontSize(12);
   var tit = ['Fecha', 'Descripción', 'N° operación', 'Tipo', 'Cargo', 'Abono', 'Saldo', 'RUC', 'Avisos', '🔗 Cruce'];
   h.getRange(2, 1, 1, NC).setValues([tit]).setFontWeight('bold').setBackground(BK_.C.claro).setFontColor(BK_.C.tinta);
@@ -205,7 +205,7 @@ function BK_libroCuenta_(ss, c, Me) {
 
 function BK_libroRevisar_(ss, Ae, Me) {
   var nombre = '⚠️ Por revisar', h = BK_hojaDe_(ss, nombre, 2), NC = 6;
-  h.getRange(1, 1, 1, NC).merge().setValue('⚠️ Por revisar — estados de cuenta que no cuadran y movimientos con aviso').setBackground('#9b1c1c').setFontColor('#fff').setFontWeight('bold');
+  BK_combinar_(h, h.getRange(1, 1, 1, NC)).setValue('⚠️ Por revisar — estados de cuenta que no cuadran y movimientos con aviso').setBackground('#9b1c1c').setFontColor('#fff').setFontWeight('bold');
   var filas = [];
   Ae.filter(function (a) { return a.estado !== 'cuadra'; }).forEach(function (a) {
     filas.push([(BK_EST_[a.estado] || ['?'])[0] + ' ' + a.periodo, BK_nombreBanco_(a.banco) + ' ' + BK_tapaCuenta_(a.cuenta), a.nombre,
@@ -214,7 +214,7 @@ function BK_libroRevisar_(ss, Ae, Me) {
   Me.filter(function (m) { return m.avisos; }).forEach(function (m) {
     filas.push([Utilities.formatDate(m.fecha, BK_.ZONA, 'dd/MM/yyyy'), m.banco + ' ' + BK_tapaCuenta_(m.cuenta), m.descripcion, 'Cargo ' + BK_num_(m.cargo) + ' · Abono ' + BK_num_(m.abono), m.avisos, '']);
   });
-  if (!filas.length) { h.getRange(3, 1, 1, NC).merge().setValue('✅ Nada por revisar: todo cuadra.').setFontColor(BK_.C.okT).setFontWeight('bold'); }
+  if (!filas.length) { BK_combinar_(h, h.getRange(3, 1, 1, NC)).setValue('✅ Nada por revisar: todo cuadra.').setFontColor(BK_.C.okT).setFontWeight('bold'); }
   else {
     h.getRange(2, 1, 1, NC).setValues([['Cuándo', 'Cuenta', 'Archivo / descripción', 'Detalle', 'Avisos', '']]).setFontWeight('bold').setBackground(BK_.C.mal);
     h.getRange(3, 1, filas.length, NC).setValues(filas);

@@ -455,7 +455,7 @@ function BK_cruHoja_(M, res, F) {
   BK_limpiar_(h, 1);
   h.setConditionalFormatRules([]);
   BK_banda_(h, 1, NC, '🔗 Cruces — cada movimiento del banco con detracciones, pagos a SUNAT y facturas (segunda etapa)');
-  h.getRange(2, 1, 1, NC).merge().setValue('Al día: ' + BK_ahora_() + ' · ' + F.avisos.join(' · ') + '. Solo se leen esas hojas: no se cambia nada en ellas.')
+  BK_combinar_(h, h.getRange(2, 1, 1, NC)).setValue('Al día: ' + BK_ahora_() + ' · ' + F.avisos.join(' · ') + '. Solo se leen esas hojas: no se cambia nada en ellas.')
     .setFontColor('#6b7280').setFontSize(8).setWrap(true);
   var nom = {};
   BK_empresas_().forEach(function (e) { nom[e.ruc] = e.nombre; });
@@ -473,7 +473,7 @@ function BK_cruHoja_(M, res, F) {
   });
   if (filas.length) { h.getRange(f + 1, 1, filas.length, NC).setValues(filas).setHorizontalAlignment('center'); h.getRange(f + 1, 1, filas.length, 1).setHorizontalAlignment('left'); }
   f += filas.length + 1;
-  h.getRange(f, 1, 1, NC).merge().setValue('«(falta n)» = está en la hoja de Detracciones o de Declaraciones y no apareció en el banco ese mes (abajo, la lista).')
+  BK_combinar_(h, h.getRange(f, 1, 1, NC)).setValue('«(falta n)» = está en la hoja de Detracciones o de Declaraciones y no apareció en el banco ese mes (abajo, la lista).')
     .setFontColor('#6b7280').setFontSize(8);
   f += 2;
   // B) 🟡 por elegir
