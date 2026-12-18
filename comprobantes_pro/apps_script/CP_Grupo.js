@@ -101,6 +101,7 @@ function CP_grpVista_(lib, datos) {
   if (!nueva && (String(h.getRange('A1').getNote() || '').charAt(0) !== '*' || h.getMaxColumns() < 30 || h.getRange(6, 8).getValue() !== '📦 Productos' || h.getRange(6, 18).getValue() !== '🏦')) nueva = true;   // sin la columna 🏦: se rearma una vez   // pestaña de antes: se rearma una vez   // pestaña de antes de «☑ Varias»: se rearma una vez
   if (nueva) {
     try { h.setFrozenRows(0); h.setFrozenColumns(0); } catch (e) {}   // al rearmar: sin inmovilizar, si no Sheets no deja combinar
+    try { if (h.getFilter()) h.getFilter().remove(); } catch (e) {}   // un filtro con criterio esconde la fila 7 y ahí no se puede escribir la fórmula
     h.clear(); h.setConditionalFormatRules([]);
     try { h.getRange(1, 1, h.getMaxRows(), h.getMaxColumns()).breakApart(); } catch (e) {}
     CP_recortar_(h, Math.max(200, (datos || []).length + 10), 30);
@@ -133,10 +134,6 @@ function CP_grpVista_(lib, datos) {
     var cond = '*((' + D + '$C$2:$C&"")=($G$3&""))*((($I$3="Todo el año")+IFERROR(' + D + '$D$2:$D=MATCH($I$3,{"' + CP_.MESES.slice(1).join('","') + '"},0),FALSE))>0)' +
       '*((($L$3="Todos")+ISNUMBER(SEARCH(LEFT($L$3,FIND(" ",$L$3)-1),' + D + '$T$2:$T)))>0)';
     h.getRange('A1').setNote(cond);   // resto de la condición (año, mes, SIRE): la usa CP_grpVarias_
-    h.getRange('R7').setFormula('=ARRAYFORMULA(IF(AA7:AA="",Z7:Z,HYPERLINK(AA7:AA,Z7:Z)))');   // 🏦 ✔ con enlace a la constancia
-    h.getRange('AB7').setFormula('=ARRAYFORMULA(IF(W7:W="",,HYPERLINK(W7:W,"📄 PDF")))');
-    h.getRange('AC7').setFormula('=ARRAYFORMULA(IF(X7:X="",,HYPERLINK(X7:X,"🧾 XML")))');
-    h.getRange('AD7').setFormula('=ARRAYFORMULA(IF(Y7:Y="",,HYPERLINK(Y7:Y,"📊 Abrir")))');
     var M = '#,##0.00;[Red]-#,##0.00', nf = h.getMaxRows() - 6;
     h.getRange(7, 3, nf, 1).setNumberFormat('dd/mm/yyyy');
     h.getRange(7, 6, nf, 1).setNumberFormat('@');
@@ -162,7 +159,6 @@ function CP_grpVista_(lib, datos) {
       SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A7<>"",ISEVEN(ROW()))').setBackground('#F8FAFC').setRanges([h.getRange(7, 1, nf, 17)]).build()]);
     h.setFrozenRows(6);
     try { h.setFrozenColumns(1); } catch (e) {}   // con el título combinado de lado a lado Sheets puede no dejar: se sigue sin inmovilizar la columna
-    try { h.getRange(6, 1, nf + 1, 22).createFilter(); } catch (e) {}
   } else if (h.getMaxRows() < (datos || []).length + 10) {
     h.insertRowsAfter(h.getMaxRows(), (datos || []).length + 10 - h.getMaxRows());
   }
@@ -175,7 +171,6 @@ function CP_grpVista_(lib, datos) {
   h.getRange('I3').setDataValidation(regla(meses));
   h.getRange('L3').setDataValidation(regla(sire));
   if (empresas.indexOf(String(h.getRange('B3').getValue())) < 0) h.getRange('B3').setValue('Todas');
-  CP_GRP_ERR_ += ' fin=' + String(h.getRange('A7').getFormula()).length + ' nueva=' + nueva + ' hojas=' + ss.getSheets().filter(function (x) { return x.getName() === g.vista; }).length;
 }
 
 /* ============================================================ ☑ varias empresas */
@@ -205,10 +200,24 @@ function CP_grpVarias_(h, D, nombres) {
   var emp = '((($B$3="Todas")+(' + D + '$A$2:$A=$B$3)+(($B$3="' + CP_GRP_VARIAS_ + '")*' + marcadas + '))>0)';
   var resto = String(h.getRange('A1').getNote() || '');
   if (resto.charAt(0) !== '*') return;   // pestaña de antes: se rearma en la próxima puesta al día
+  // Si la tabla tiene un filtro con criterio (▾), la fila 7 puede quedar escondida y Sheets NO guarda fórmulas ahí: se quita el filtro,
+  // se escriben las fórmulas y se vuelve a poner con los mismos criterios.
+  var crit = [], fil = h.getFilter(), rf = null;
+  if (fil) {
+    try { rf = fil.getRange(); for (var k = rf.getColumn(); k <= rf.getLastColumn(); k++) { var cr = fil.getColumnFilterCriteria(k); if (cr) crit.push([k, cr]); } } catch (e) {}
+    fil.remove();
+  }
   // dos fórmulas con el mismo filtro: A…Q y S…AA; en medio (R) va el ✔ de la detracción pagada con su enlace (una fórmula aparte)
   h.getRange('A7').setFormula('=IFERROR(FILTER({' + D + '$A$2:$A,' + D + '$E$2:$J,' + D + '$AA$2:$AA,' + D + '$K$2:$S},' + D + '$A$2:$A<>"",' + emp + resto + '),"Sin comprobantes con lo elegido")');
   h.getRange('S7').setFormula('=IFERROR(FILTER({' + D + '$T$2:$W,' + D + '$X$2:$Z,' + D + '$AB$2:$AC},' + D + '$A$2:$A<>"",' + emp + resto + '),"")');
-  CP_GRP_ERR_ = 'tras=' + String(h.getRange('A7').getFormula()).length + '/' + String(h.getRange('S7').getFormula()).length + ' hoja=' + h.getName().length;
+  h.getRange('R7').setFormula('=ARRAYFORMULA(IF(AA7:AA="",Z7:Z,HYPERLINK(AA7:AA,Z7:Z)))');   // 🏦 ✔ con enlace a la constancia
+  h.getRange('AB7').setFormula('=ARRAYFORMULA(IF(W7:W="",,HYPERLINK(W7:W,"📄 PDF")))');
+  h.getRange('AC7').setFormula('=ARRAYFORMULA(IF(X7:X="",,HYPERLINK(X7:X,"🧾 XML")))');
+  h.getRange('AD7').setFormula('=ARRAYFORMULA(IF(Y7:Y="",,HYPERLINK(Y7:Y,"📊 Abrir")))');
+  try {
+    var nf = h.getMaxRows() - 5, nuevo = h.getRange(6, 1, nf, 22).createFilter();
+    crit.forEach(function (x) { if (x[0] <= 22) nuevo.setColumnFilterCriteria(x[0], x[1]); });
+  } catch (e) { console.warn('filtro: ' + e.message); }
   h.getRange('P2').setValue('Elija arriba y la tabla cambia sola. Para ver VARIAS empresas: en EMPRESA elija «☑ Varias» y marque las casillas de la fila 5.' +
     (nombres.length > MAX ? ' (Casillas para las primeras ' + MAX + '; para las demás use el filtro ▾ de la columna Empresa.)' : ''));
 }

@@ -124,7 +124,6 @@ var CP_TAREAS_ = [
   ['buscar_ajustes', '🔎 Buscar ajustes posteriores (compras): solo baja los meses que los tengan', '¿Qué año o meses? (ej.: 2026 o 202601-202606)', 'anio'],
   ['descargar_mes', '⬇️ Descargar un mes o un rango con GitHub (empresas activas, con validez)', '¿Qué mes? (ej.: 202611 o 202601-202606; vacío = mes anterior)', 'anio'],
   ['grupo', '🗂️ Poner al día Compras · Grupo y Ventas · Grupo (solo lee los libros)'],
-  ['grupo_diag', '🔧 Diagnóstico de la tabla de Compras · Grupo (solo números)'],
   ['retencion', '🧾 Retención 3%: padrones SUNAT, columna en los libros y resumen del grupo', '¿De qué año? (ej.: 2026)', 'anio'],
   ['fotos_sire', '🟡 Traer UNA VEZ a Kontaflux las fotos de la propuesta de compras que guardó la descarga SIRE antigua (para las «No anotadas»)', '¿De qué año? (ej.: 2026)', 'anio'],
   ['cre_drive', '🔒 Comparar CRE recibidos: Drive vs. GitHub (solo cuenta, por número de empresa)', '¿De qué año? (ej.: 2026)', 'anio'],
@@ -199,18 +198,6 @@ function CP_tareaCorrer_(d) {
       filas.push('Empresa ' + (i + 1) + ': Drive ' + dr.meses + ' meses · ' + dr.n + ' CRE · S/ ' + dr.s.toFixed(2) + ' | GitHub ' + gh.meses + ' meses · ' + gh.n + ' CRE · S/ ' + gh.s.toFixed(2) + (dr.n === gh.n && Math.abs(dr.s - gh.s) < 0.01 ? ' ✅ iguales' : ' ⚠️ distinto'));
     });
     return { ok: true, anio: an, empresas: filas };
-  }
-  if (t === 'grupo_diag') {   // solo números: por qué la tabla del grupo podría quedar sin fórmula
-    var hv = CP_ss_().getSheetByName(CP_GRP_.compra.vista), a7 = hv.getRange('A7'), out = {};
-    out.merge = a7.isPartOfMerge(); out.merges7 = hv.getRange(7, 1, 1, hv.getMaxColumns()).getMergedRanges().length;
-    out.filtro = !!hv.getFilter(); out.protec = hv.getProtections(SpreadsheetApp.ProtectionType.RANGE).length + hv.getProtections(SpreadsheetApp.ProtectionType.SHEET).length;
-    out.filas = hv.getMaxRows(); out.cols = hv.getMaxColumns(); out.celdas = CP_ss_().getSheets().reduce(function (n, x) { return n + x.getMaxRows() * x.getMaxColumns(); }, 0);
-    out.antes = String(a7.getFormula()).length; out.valorAntes = String(a7.getValue()).length;
-    hv.getRange('AD2').setFormula('=1+1'); SpreadsheetApp.flush(); out.prueba = String(hv.getRange('AD2').getFormula()); hv.getRange('AD2').clearContent();
-    a7.setFormula('=1+2'); SpreadsheetApp.flush(); out.pruebaA7 = String(a7.getFormula()); out.vA7 = String(a7.getValue());
-    try { CP_grpVarias_(hv, CP_GRP_.compra.datos + '!', CP_empresas_(false).map(function (e) { return e.nombre; })); } catch (e) { out.err = e.message; }
-    SpreadsheetApp.flush(); out.despues = String(a7.getFormula()).length; out.diag = CP_GRP_ERR_;
-    return { ok: true, diag: out };
   }
   if (t === 'grupo') {
     var t0 = Date.now(), r1 = CP_grpActualizar_('compra', null, null, t0), r2 = CP_grpActualizar_('venta', null, null, t0), ss = CP_ss_();
