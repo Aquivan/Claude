@@ -142,6 +142,56 @@ function BK_guardarResultado_(d) {
   return { ok: true, estado: a.estado, empresa: a.empresa_ruc ? 'sí' : 'no' };
 }
 
+/**
+ * Archivos «sin empresa»: se vuelve a mirar sin releerlos. 1) ¿Usted lo puso en la carpeta de una empresa? 2) ¿Su número
+ * de cuenta ya es conocido (otro estado de cuenta de esa cuenta sí trajo la empresa)? Si sí, se le pone la empresa al archivo
+ * y a sus movimientos, y la cuenta queda guardada para los que vengan. Devuelve cuántos archivos se arreglaron.
+ */
+function BK_reasignarEmpresas_() {
+  var hA = BK_hojaDatos_(BK_.H_DARCH, BK_ACOLS_), n = hA.getLastRow() - 1;
+  if (n < 1) return 0;
+  var I = {}; BK_ACOLS_.forEach(function (c, i) { I[c] = i; });
+  var v = hA.getRange(2, 1, n, BK_ACOLS_.length).getValues(), cuentas = BK_cuentas_(), raiz = null, nuevo = {}, cambia = false;
+  var mirar = function (r, paso) {
+    if (r[I.empresa_ruc] || r[I.estado] === 'otro_doc' || !r[I.id]) return;
+    var e = null, por = '';
+    if (nuevo[r[I.id]]) { e = nuevo[r[I.id]].e; por = nuevo[r[I.id]].por; }
+    if (!e && paso === 1) {
+      try {
+        raiz = raiz || BK_carpetaRaiz_();
+        var ru = BK_deRuta_(BK_rutaDe_(DriveApp.getFileById(r[I.id]), raiz).split(' / '));
+        if (ru.empresa) { e = ru.empresa; por = 'carpeta'; }
+      } catch (e1) { /* sin acceso */ }
+    }
+    if (!e && paso === 2 && r[I.cuenta]) {
+      var c = cuentas[BK_normCuenta_(r[I.cuenta])];
+      if (c && c.ruc) { e = BK_empresaPorRuc_(c.ruc) || { ruc: c.ruc, nombre: c.ruc }; por = 'cuenta'; }
+    }
+    if (!e) return;
+    nuevo[r[I.id]] = { e: e, por: por };
+    r[I.empresa_ruc] = e.ruc; r[I.empresa] = e.nombre; r[I.asignado] = por; cambia = true;
+    if (r[I.cuenta]) {
+      BK_guardarCuenta_(r[I.cuenta], e.ruc, BK_nombreBanco_(r[I.banco]), r[I.moneda]);
+      cuentas[BK_normCuenta_(r[I.cuenta])] = cuentas[BK_normCuenta_(r[I.cuenta])] || { cuenta: r[I.cuenta], ruc: e.ruc };
+    }
+  };
+  v.forEach(function (r) { mirar(r, 1); });   // 1) la carpeta donde usted lo puso
+  v.forEach(function (r) { mirar(r, 2); });   // 2) su número de cuenta (también los que se acaban de reconocer)
+  if (!cambia) return 0;
+  ['empresa_ruc', 'empresa', 'asignado'].forEach(function (c) { hA.getRange(2, I[c] + 1, n, 1).setNumberFormat('@').setValues(v.map(function (r) { return [r[I[c]]]; })); });
+  var hM = BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_), nm = hM.getLastRow() - 1;
+  if (nm > 0) {
+    var J = {}; BK_MCOLS_.forEach(function (c, i) { J[c] = i; });
+    var m = hM.getRange(2, 1, nm, BK_MCOLS_.length).getValues();
+    var er = m.map(function (r) { var x = nuevo[r[J.arch]]; return [x ? x.e.ruc : r[J.empresa_ruc]]; }), en = m.map(function (r) { var x = nuevo[r[J.arch]]; return [x ? x.e.nombre : r[J.empresa]]; });
+    hM.getRange(2, J.empresa_ruc + 1, nm, 1).setNumberFormat('@').setValues(er);
+    hM.getRange(2, J.empresa + 1, nm, 1).setNumberFormat('@').setValues(en);
+  }
+  var k = Object.keys(nuevo).length;
+  BK_log_('🏢 Empresa reconocida', k + ' archivo(s) que estaban sin empresa (por la carpeta donde usted los puso o por su número de cuenta)');
+  return k;
+}
+
 /** Marca los movimientos repetidos entre estados de cuenta de la misma cuenta que se cruzan en fechas. */
 function BK_marcarDup_() {
   var h = BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_), n = h.getLastRow() - 1;

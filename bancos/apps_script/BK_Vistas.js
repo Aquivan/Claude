@@ -27,7 +27,12 @@ function BK_menuRehacer() {
 function BK_rehacer_() {
   BK_hojaCfg_();
   var lock = LockService.getScriptLock();   // que no llegue un resultado del robot mientras se marcan los repetidos
-  if (lock.tryLock(60000)) { try { BK_marcarDup_(); } finally { lock.releaseLock(); } }
+  if (lock.tryLock(60000)) {
+    try {
+      try { BK_reasignarEmpresas_(); } catch (e0) { console.warn('reasignar: ' + e0.message); }   // 🏢 los «sin empresa» que usted ya puso en su carpeta
+      BK_marcarDup_();
+    } finally { lock.releaseLock(); }
+  }
   BK_props_().deleteProperty('BK_SUCIO');
   BK_asegurarVigilante_();   // 👀 pone o quita el vigilante según ⚙️ Config y el token
   // 🔗 segunda etapa (opcional): si falla, se anota y las pestañas se rehacen igual
