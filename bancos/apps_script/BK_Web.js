@@ -88,14 +88,15 @@ function BK_resultado_(d) {
   if (d.error) BK_log_('❌ No se pudo leer', (p.nombre || d.id) + ': ' + String(d.error).slice(0, 200));
   else {
     var cu = d.r.cuadre || {};
+    if (cu.estado === 'otro_doc') { BK_log_('⏭️ No es estado de cuenta', (p.nombre || d.id) + ' · ' + (d.r.tipo_doc || '')); return { ok: true, estado: r.estado }; }
     BK_log_({ cuadra: '✅ Cuadra', diferencia: '⚠️ Diferencia', sin_saldo: '❓ Sin saldo' }[cu.estado] || cu.estado,
       (p.nombre || d.id) + ' · ' + BK_nombreBanco_(d.r.banco) + ' · ' + (d.r.periodo || '¿periodo?') + ' · ' + cu.n + ' mov. · ' + d.r.metodo +
       ' · columnas: ' + (d.r.columnas || []).join(', ') + (cu.estado === 'diferencia' ? ' · dif ' + cu.diferencia + (cu.pagina_error ? ' (pág. ' + cu.pagina_error + ')' : '') : '') +
       (r.empresa === 'no' ? ' · ⚠️ sin empresa reconocida' : ''));
     var lp = {};
     try { lp = JSON.parse(BK_props_().getProperty('BK_LIBROS_PEND') || '{}'); } catch (e) { lp = {}; }
-    var a = BK_archPorId_()[d.id];
-    if (a && a.empresa_ruc && a.periodo) { lp[a.empresa_ruc + '|' + String(a.periodo).slice(0, 4)] = 1; BK_props_().setProperty('BK_LIBROS_PEND', JSON.stringify(lp)); }
+    BK_arch_().forEach(function (a) { if (a.id === d.id && a.empresa_ruc && a.periodo) lp[a.empresa_ruc + '|' + String(a.periodo).slice(0, 4)] = 1; });
+    BK_props_().setProperty('BK_LIBROS_PEND', JSON.stringify(lp));
   }
   return { ok: true, estado: r.estado };
 }
@@ -103,7 +104,7 @@ function BK_resultado_(d) {
 function BK_fin_(d) {
   var c = d.cuenta || {};
   BK_log_('🤖 Robot terminó', '✅ ' + (c.cuadra || 0) + ' cuadran · ⚠️ ' + (c.diferencia || 0) + ' con diferencia · ❓ ' + (c.sin_saldo || 0) +
-    ' sin saldo · ❌ ' + (c.error || 0) + ' error · ' + (d.movimientos || 0) + ' movimientos');
+    ' sin saldo · ❌ ' + (c.error || 0) + ' error · ⏭️ ' + (c.otro_doc || 0) + ' no son estados de cuenta · ' + (d.movimientos || 0) + ' movimientos');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'BK_rehacerProgramado') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('BK_rehacerProgramado').timeBased().after(60 * 1000).create();
   return { ok: true };

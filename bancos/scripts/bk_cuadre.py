@@ -30,6 +30,10 @@ def _fecha_iso(p, anio, mes_fin):
     if not p:
         return ""
     d, m, a = p
+    if not m:          # solo el día (BanBif): el mes es el del periodo
+        if mes_fin is None:
+            return ""
+        m = mes_fin
     if a is None:
         if anio is None:
             return ""
@@ -94,15 +98,20 @@ def cuadrar(movs, res):
     else:
         si_deducido = False
     corregidas, fallas, pagina_error = 0, 0, None
+    pend, pend_itf = 0.0, 0.0     # filas sin saldo desde el último saldo (Banco de la Nación: un saldo por día)
     for m in movs:
         if m["saldo"] is None or previo is None:
             if m["saldo"] is not None:
                 previo = m["saldo"]
+                pend, pend_itf = 0.0, 0.0
+            elif previo is not None:
+                pend += m["abono"] - m["cargo"]
+                pend_itf += m["itf"] or 0
             continue
-        delta = round(m["saldo"] - previo, 2)
+        delta = round(m["saldo"] - previo - pend, 2)
         neto = round(m["abono"] - m["cargo"], 2)
         itf = m["itf"] or 0
-        if abs(delta - neto) <= TOL or abs(delta - (neto - itf)) <= TOL:
+        if any(abs(delta - (neto - a - b)) <= TOL for a in (0, itf) for b in (0, pend_itf)):
             pass
         elif abs(delta + neto) <= TOL and (m["cargo"] or m["abono"]):
             m["cargo"], m["abono"] = m["abono"], m["cargo"]
@@ -122,6 +131,7 @@ def cuadrar(movs, res):
             if pagina_error is None:
                 pagina_error = m["pagina"]
         previo = m["saldo"]
+        pend, pend_itf = 0.0, 0.0
     if si is None and si_deducido:
         si = round(movs[0]["saldo"] - (movs[0]["abono"] - movs[0]["cargo"]), 2)
         avisos.append("saldo anterior deducido de la primera fila")

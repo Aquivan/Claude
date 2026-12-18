@@ -46,19 +46,22 @@ def _pie(c, w):
     c.drawString(40, 30, "Documento de prueba generado por computadora. No corresponde a ninguna cuenta real.")
 
 
-def pdf_tipo_a(movs, v):
+def pdf_tipo_a(movs, v, mes=3):
     """«BCP»: títulos en dos renglones, fechas 02MAR, cargo y abono aparte, sin saldo por fila, saldos en un recuadro."""
+    import calendar
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     W, H = A4
     por_pag = 28
+    paginas = (len(movs) + por_pag - 1) // por_pag
     for k in range(0, len(movs), por_pag):
         y = H - 50
         c.setFont("Helvetica-Bold", 12)
         c.drawString(40, y, "BANCO DE CREDITO DEL PERU")
         c.setFont("Helvetica", 8)
+        c.drawString(420, y, "PAGINA %d DE %d" % (k // por_pag + 1, paginas))
         c.drawString(40, y - 14, "ESTADO DE CUENTA CORRIENTE      EMPRESA DEMO S.A.C.   RUC 20999999991")
-        c.drawString(40, y - 26, "CUENTA: 191-9999999-0-99   MONEDA: SOLES   DEL 01/03/2026 AL 31/03/2026")
+        c.drawString(40, y - 26, "CUENTA: 191-9999999-0-99   MONEDA: SOLES   DEL 01/%02d/2026 AL %02d/%02d/2026" % (mes, calendar.monthrange(2026, mes)[1], mes))
         if k == 0:
             c.drawString(40, y - 44, "SALDO ANTERIOR")
             c.drawString(160, y - 44, "TOTAL CARGOS")
@@ -238,6 +241,155 @@ def csv_(movs, v):
     return ("\n".join(filas)).encode("utf-8")
 
 
+def pdf_dia(movs, v):
+    """«BanBif»: la columna de fecha solo trae el DÍA (el mes sale de «Mes: MARZO 2026»); saldo por fila y al final
+    «SALDO A LA FECHA»; el banco se reconoce por el código 038 del CCI."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    y = H - 60
+    c.setFont("Helvetica", 8)
+    c.drawString(40, y, "EMPRESA DEMO S.A.C.")
+    c.drawString(380, y, "ESTADO DE CUENTA CONSOLIDADO")
+    c.drawString(380, y - 10, "Mes: MARZO 2026")
+    c.drawString(40, y - 40, "CTA SOLES CTE 9999999999")
+    c.drawString(380, y - 40, "CCI 038-999-999999999999-99")
+    y -= 62
+    c.setFont("Helvetica-Bold", 7)
+    for x, t in [(45, "DIA"), (75, "VALOR"), (160, "CONCEPTO Y Nº DE DOC")]:
+        c.drawString(x, y, t)
+    c.drawRightString(420, y, "CARGO")
+    c.drawRightString(480, y, "ABONO")
+    c.drawRightString(550, y, "SALDO")
+    y -= 14
+    c.setFont("Helvetica", 7)
+    for m in movs:
+        c.drawString(50, y, str(m["d"]))
+        c.drawString(108, y, m["g"][:34])
+        c.drawRightString(420 if m["cargo"] else 480, y, fmt(m["cargo"] or m["abono"]))
+        c.drawRightString(550, y, fmt(m["saldo"]))
+        y -= 11
+    c.drawString(108, y, "SALDO A LA FECHA SOL")
+    c.drawRightString(550, y, fmt(v["sf"]))
+    _pie(c, W)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def pdf_fecha_al_final(movs, v):
+    """«Banco de la Nación»: la FECHA va en la última columna, el saldo solo en el último movimiento de cada día, y los
+    totales en un recuadro (con asteriscos de protección en el saldo)."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    y = H - 60
+    c.setFont("Helvetica", 8)
+    c.drawString(40, y, "EMPRESA DEMO S.A.C.")
+    c.drawString(430, y, "ESTADO DE CTA CTE AL :")
+    c.drawString(40, y - 10, "AV. EJEMPLO 123 LIMA")
+    c.drawString(470, y - 10, "31/03/2026")
+    c.drawString(40, y - 30, "NOMBRE DE CUENTA : EMPRESA DEMO S.A.C. - D.LEG.940")
+    c.drawString(40, y - 40, "NUMERO DE CUENTA : 00-999-999999")
+    y -= 70
+    c.setFont("Helvetica-Bold", 7)
+    c.drawString(40, y, "CODIFICACION")
+    c.drawRightString(200, y, "CARGOS")
+    c.drawRightString(300, y, "ABONOS")
+    c.drawRightString(400, y, "SALDOS")
+    c.drawString(480, y, "DIA")
+    c.setFont("Helvetica", 7)
+    y -= 20
+    c.drawString(40, y, "SALDO ANTERIOR")
+    c.drawString(250, y, "28/02/2026")
+    c.drawRightString(400, y, fmt(v["si"]))
+    y -= 14
+    for i, m in enumerate(movs):
+        c.drawString(40, y, "EE 0721")
+        c.drawRightString(200 if m["cargo"] else 300, y, fmt(m["cargo"] or m["abono"]))
+        if i + 1 == len(movs) or movs[i + 1]["d"] != m["d"]:
+            c.drawRightString(400, y, fmt(m["saldo"]))
+        c.drawString(470, y, "%02d/%02d/%04d" % (m["d"], m["m"], m["a"]))
+        y -= 11
+    y -= 20
+    for x, t in [(80, "TOTAL"), (180, "TOTAL CARGOS"), (280, "TOTAL ABONOS"), (430, "SALDO ACTUAL")]:
+        c.drawString(x, y, t)
+    y -= 12
+    c.drawString(100, y, str(len(movs)))
+    c.drawRightString(230, y, fmt(v["cargos"]))
+    c.drawRightString(330, y, fmt(v["abonos"]))
+    c.drawRightString(540, y, "*******" + fmt(v["sf"]))
+    _pie(c, W)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def varios_meses():
+    """Un solo PDF con dos estados de cuenta seguidos (enero y febrero): cada uno empieza en «PAGINA 1 DE n»."""
+    import pikepdf
+    m1, v1 = generar(11, 35, mes=1)
+    m2, v2 = generar(12, 20, mes=2, si=v1["sf"])
+    salida = pikepdf.new()
+    for datos in (pdf_tipo_a(m1, v1, mes=1), pdf_tipo_a(m2, v2, mes=2)):
+        salida.pages.extend(pikepdf.open(io.BytesIO(datos)).pages)
+    out = io.BytesIO()
+    salida.save(out)
+    return out.getvalue(), [v1, v2]
+
+
+def html_zip(movs, v):
+    """«BCP» en página web dentro de un .zip (con el .txt del mismo mes): tabla con COLSPAN/ROWSPAN, montos con signo
+    y el RESUMEN armado por un script."""
+    import zipfile
+    filas = "".join(
+        "<TR><TD>%02d/%02d<TD>-/-<TD>%s<TD>INT<TD>-<TD>999-000<TD>%s<TD>-<TD>-<TD>9999<TD>%s<TD>%s</TR>\n" % (
+            m["d"], m["m"], m["g"], m["op"], fmt(-m["cargo"]) if m["cargo"] else fmt(m["abono"]), fmt(m["saldo"])) for m in movs)
+    resumen = ("<TABLE><TR><TH COLSPAN=8>R E S U M E N</TH></TR><TR><TH ROWSPAN=2>SALDO CONTABLE<BR>AL<BR>01/03/2026</TH>"
+               "<TH COLSPAN=2>ABONOS</TH><TH COLSPAN=2>CARGOS</TH><TH COLSPAN=2>INTERESES</TH><TH ROWSPAN=2>SALDO CONTABLE<BR>AL<BR>31/03/2026</TH></TR>"
+               "<TR><TH>EFECTIVO<TH>OTROS<TH>CHEQUES<TH>OTROS<TH>ACREEDORES<TH>DEUDORES</TR>"
+               "<TR><TD>%s<TD>0.00<TD>%s<TD>0.00<TD>%s<TD>0.00<TD>0.00<TD>%s</TR></TABLE>") % (fmt(v["si"]), fmt(v["abonos"]), fmt(v["cargos"]), fmt(v["sf"]))
+    html = ("<HTML><BODY><TABLE><TR><TD>EMPRESA DEMO S.A.C.<TD>CODIGO DE CUENTA<TD>MONEDA</TR>"
+            "<TR><TD>AV. EJEMPLO 123<TD>191-9999999-0-99<TD>SOLES</TR></TABLE>\n"
+            "<TABLE><TR><TH COLSPAN=12>A C T I V I D A D E S</TH></TR>"
+            "<TR><TH ROWSPAN=2>FECHA PROC.<TH ROWSPAN=2>FECHA VALOR<TH ROWSPAN=2>DESCRIPCION<TH ROWSPAN=2>MED. AT.<TH ROWSPAN=2>LUGAR"
+            "<TH COLSPAN=5>REFERENCIAS ADICIONALES<TH ROWSPAN=2>CARGO/ABONO<TH ROWSPAN=2>SALDO CONTABLE</TR>"
+            "<TR><TH>SUC-AGE<TH>NUM OPER<TH>HORA<TH>ORIGEN<TH>TIPO</TR>\n" + filas + "</TABLE>\n"
+            "<SCRIPT language=\"vbscript\">\nSub window_onload()\nbook1.innerHTML =\"" + resumen + "\"\nEnd Sub\n</SCRIPT></BODY></HTML>")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("ECE-01032026-31032026-1.htm", html.encode("latin-1"))
+        z.writestr("ECE-01032026-31032026-1.txt", "texto de maquina del mismo mes\r\n")
+    return out.getvalue()
+
+
+def cronograma():
+    """Un documento que NO es estado de cuenta (cronograma de pagos de un préstamo): debe quedar «otro_doc»."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    y = H - 60
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(200, y, "Cronograma de Pagos")
+    c.setFont("Helvetica", 8)
+    c.drawString(60, y - 30, "Nro. Credito 999999   Producto FINANCIAMIENTO - PAGARE   Moneda SOLES")
+    y -= 60
+    for x, t in [(60, "Nro."), (100, "Vencimiento"), (200, "Saldo Capital"), (300, "Principal"), (380, "Interes"), (450, "Cuota")]:
+        c.drawString(x, y, t)
+    for i in range(1, 7):
+        y -= 12
+        c.drawString(65, y, str(i))
+        c.drawString(100, y, "%02d/%02d/2026" % (2, i))
+        c.drawRightString(260, y, fmt(60000 - i * 10000))
+        c.drawRightString(340, y, fmt(10000))
+        c.drawRightString(420, y, fmt(350.5))
+        c.drawRightString(490, y, fmt(10350.5))
+    _pie(c, W)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def hacer(carpeta):
     os.makedirs(carpeta, exist_ok=True)
     casos = []
@@ -255,6 +407,15 @@ def hacer(carpeta):
     movs, v = generar(5, 30, si=800.0)
     open(os.path.join(carpeta, "f_nacion.csv"), "wb").write(csv_(movs, v))
     casos.append(("f_nacion.csv", v))
+    movs, v = generar(6, 25, si=3000.0)
+    open(os.path.join(carpeta, "g_solo_dia.pdf"), "wb").write(pdf_dia(movs, v))
+    casos.append(("g_solo_dia.pdf", v))
+    movs, v = generar(8, 30, si=900.0)
+    open(os.path.join(carpeta, "h_fecha_al_final.pdf"), "wb").write(pdf_fecha_al_final(movs, v))
+    casos.append(("h_fecha_al_final.pdf", v))
+    movs, v = generar(9, 40, si=5000.0)
+    open(os.path.join(carpeta, "i_web.zip"), "wb").write(html_zip(movs, v))
+    casos.append(("i_web.zip", v))
     return casos
 
 

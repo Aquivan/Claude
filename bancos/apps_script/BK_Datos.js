@@ -40,6 +40,8 @@ function BK_leerTabla_(nombre, cols) {
 
 function BK_arch_() { return BK_leerTabla_(BK_.H_DARCH, BK_ACOLS_).filter(function (a) { return a.id; }); }
 function BK_mov_() { return BK_leerTabla_(BK_.H_DMOV, BK_MCOLS_).filter(function (m) { return m.arch; }); }
+/** Solo los estados de cuenta (sin cronogramas, cartas, estados financieros… que el robot marcó «otro_doc»). */
+function BK_soloEstados_(A) { return A.filter(function (a) { return a.estado !== 'otro_doc'; }); }
 function BK_archPorId_() { var o = {}; BK_arch_().forEach(function (a) { o[a.id] = a; }); return o; }
 
 function BK_fecha_(iso) {
@@ -90,24 +92,33 @@ function BK_guardarResultado_(d) {
       if (rr.empresa) { a.empresa_ruc = rr.empresa.ruc; a.empresa = rr.empresa.nombre; a.asignado = 'carpeta'; }
       a.banco = rr.banco || '';
     } else {
-      var r = d.r, cu = r.cuadre || {}, emp = BK_empresaDe_(info, r);
-      var rutaBanco = BK_deRuta_(info.ruta).banco;
-      a.empresa_ruc = emp.e ? emp.e.ruc : ''; a.empresa = emp.e ? emp.e.nombre : ''; a.asignado = emp.por;
-      a.banco = (r.banco === 'OTRO' && rutaBanco) ? rutaBanco : r.banco;
-      a.cuenta = r.cuenta || ''; a.moneda = r.moneda || ''; a.desde = r.desde || ''; a.hasta = r.hasta || ''; a.periodo = r.periodo || '';
-      a.metodo = r.metodo || ''; a.paginas = r.paginas || 0; a.n = cu.n || 0; a.estado = cu.estado || '';
-      a.si = cu.saldo_inicial; a.sf = cu.saldo_final; a.tc = cu.total_cargos; a.ta = cu.total_abonos; a.titf = cu.total_itf;
-      a.dif = cu.diferencia; a.pag_error = cu.pagina_error || ''; a.avisos = (r.avisos || []).join(' · ').slice(0, 900);
-      if (a.empresa_ruc && a.cuenta) BK_guardarCuenta_(a.cuenta, a.empresa_ruc, BK_nombreBanco_(a.banco), a.moneda);
-      var filas = (r.movimientos || []).map(function (m) {
-        var o = { arch: d.id, empresa_ruc: a.empresa_ruc, empresa: a.empresa, banco: BK_nombreBanco_(a.banco), cuenta: a.cuenta, moneda: a.moneda,
-                  fecha: BK_fecha_(m.fecha), fvalor: BK_fecha_(m.fvalor), descripcion: m.descripcion || '', operacion: m.operacion || '',
-                  cargo: m.cargo || 0, abono: m.abono || 0, saldo: m.saldo === null || m.saldo === undefined ? '' : m.saldo, itf: m.itf || '',
-                  tipo: m.tipo || '', ruc: m.ruc || '', pagina: m.pagina || '', avisos: (m.avisos || []).join(' · '),
-                  periodo: m.fecha ? String(m.fecha).slice(0, 7).replace('-', '') : a.periodo, dup: '' };
-        return BK_MCOLS_.map(function (c) { return o[c] === undefined || o[c] === null ? '' : o[c]; });
+      // un archivo puede traer varios estados de cuenta (varios meses): un renglón por cada uno
+      var partes = (d.r.partes && d.r.partes.length) ? d.r.partes : [d.r], filasA = [], base = a;
+      partes.forEach(function (r, k) {
+        a = {};
+        Object.keys(base).forEach(function (c) { a[c] = base[c]; });
+        if (partes.length > 1) a.nombre = base.nombre + ' · ' + (k + 1) + '/' + partes.length + (r.paginas_del_archivo ? ' (pág. ' + r.paginas_del_archivo + ')' : '');
+        var cu = r.cuadre || {}, emp = BK_empresaDe_(info, r);
+        var rutaBanco = BK_deRuta_(info.ruta).banco;
+        a.empresa_ruc = emp.e ? emp.e.ruc : ''; a.empresa = emp.e ? emp.e.nombre : ''; a.asignado = emp.por;
+        a.banco = (r.banco === 'OTRO' && rutaBanco) ? rutaBanco : r.banco;
+        a.cuenta = r.cuenta || ''; a.moneda = r.moneda || ''; a.desde = r.desde || ''; a.hasta = r.hasta || ''; a.periodo = r.periodo || '';
+        a.metodo = r.metodo || ''; a.paginas = r.paginas || 0; a.n = cu.n || 0; a.estado = cu.estado || '';
+        a.si = cu.saldo_inicial; a.sf = cu.saldo_final; a.tc = cu.total_cargos; a.ta = cu.total_abonos; a.titf = cu.total_itf;
+        a.dif = cu.diferencia; a.pag_error = cu.pagina_error || ''; a.avisos = (r.avisos || []).join(' · ').slice(0, 900);
+        if (a.empresa_ruc && a.cuenta) BK_guardarCuenta_(a.cuenta, a.empresa_ruc, BK_nombreBanco_(a.banco), a.moneda);
+        var filas = (r.movimientos || []).map(function (m) {
+          var o = { arch: d.id, empresa_ruc: a.empresa_ruc, empresa: a.empresa, banco: BK_nombreBanco_(a.banco), cuenta: a.cuenta, moneda: a.moneda,
+                    fecha: BK_fecha_(m.fecha), fvalor: BK_fecha_(m.fvalor), descripcion: m.descripcion || '', operacion: m.operacion || '',
+                    cargo: m.cargo || 0, abono: m.abono || 0, saldo: m.saldo === null || m.saldo === undefined ? '' : m.saldo, itf: m.itf || '',
+                    tipo: m.tipo || '', ruc: m.ruc || '', pagina: m.pagina || '', avisos: (m.avisos || []).join(' · '),
+                    periodo: m.fecha ? String(m.fecha).slice(0, 7).replace('-', '') : a.periodo, dup: '' };
+          return BK_MCOLS_.map(function (c) { return o[c] === undefined || o[c] === null ? '' : o[c]; });
+        });
+        if (filas.length) hM.getRange(hM.getLastRow() + 1, 1, filas.length, BK_MCOLS_.length).setValues(filas);
+        if (k < partes.length - 1) filasA.push(BK_ACOLS_.map(function (c) { return a[c] === undefined || a[c] === null ? '' : a[c]; }));
       });
-      if (filas.length) hM.getRange(hM.getLastRow() + 1, 1, filas.length, BK_MCOLS_.length).setValues(filas);
+      if (filasA.length) hA.getRange(hA.getLastRow() + 1, 1, filasA.length, BK_ACOLS_.length).setValues(filasA);
     }
     hA.getRange(hA.getLastRow() + 1, 1, 1, BK_ACOLS_.length).setValues([BK_ACOLS_.map(function (c) { return a[c] === undefined || a[c] === null ? '' : a[c]; })]);
   } finally { lock.releaseLock(); }

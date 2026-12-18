@@ -14,7 +14,7 @@ function BK_menuLibros() {
 
 /** lp = {'RUC|AAAA': 1} (solo esos) o null (todos). → cuántos libros se hicieron. */
 function BK_rehacerLibros_(lp) {
-  var A = BK_arch_(), M = BK_mov_(), pares = {};
+  var A = BK_soloEstados_(BK_arch_()), M = BK_mov_(), pares = {};
   A.forEach(function (a) { if (a.empresa_ruc && /^\d{6}$/.test(String(a.periodo))) pares[a.empresa_ruc + '|' + String(a.periodo).slice(0, 4)] = 1; });
   var n = 0, t0 = Date.now();
   Object.keys(pares).sort().forEach(function (k) {

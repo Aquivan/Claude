@@ -7,7 +7,7 @@
  * El robot lee también lo que está en 📥 Entrada. «📂 Ordenar Entrada» propone a dónde va cada archivo ya leído
  * (empresa, año y banco que reconoció), muestra la lista y SOLO mueve si usted acepta; «↩️ Deshacer» los regresa.
  */
-var BK_TIPOS_ = /\.(pdf|xlsx|xlsm|xls|csv|txt)$/i;
+var BK_TIPOS_ = /\.(pdf|xlsx|xlsm|xls|csv|txt|zip|htm|html)$/i;
 
 function BK_carpetaRaiz_() {
   var cfg = BK_cfg_(), id = String(cfg.carpeta || '').match(/[-\w]{25,}/);
@@ -87,7 +87,7 @@ function BK_propuestaOrden_() {
     var a = fs.next();
     if (!BK_TIPOS_.test(a.getName())) continue;
     var r = arch[a.getId()];
-    if (!r || !r.empresa_ruc || r.error) { sin.push(a.getName()); continue; }
+    if (!r || !r.empresa_ruc || r.error || r.estado === 'otro_doc') { sin.push(a.getName()); continue; }
     var emp = BK_empresaPorRuc_(r.empresa_ruc), anio = String(r.periodo || '').slice(0, 4) || String(new Date().getFullYear());
     out.push({ id: a.getId(), nombre: a.getName(), destino: [emp ? emp.nombre : r.empresa_ruc, anio, BK_nombreBanco_(r.banco)] });
   }

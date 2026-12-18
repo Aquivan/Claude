@@ -24,20 +24,20 @@ from bk_bancos import plano, rol_titulo, ROLES_MONTO, MESES
 
 RX_MONTO = re.compile(
     r"^(?P<neg1>\()?(?P<neg2>-)?\s*(?:S/\.?|US\$|\$|USD|PEN)?\s*(?P<neg3>-)?\s*"
-    r"(?P<num>\d{1,3}(?:[,.' ]\d{3})*[.,]\d{2}|\d+[.,]\d{2})"
+    r"(?P<num>\d{1,3}(?:[,.' ]\d{3})*[.,]\d{2}|\d+[.,]\d{2}|[.,]\d{2})"
     r"\s*(?P<neg4>-)?\)?\s*(?P<marca>CR|DB|DR|D|C|\+|-)?$", re.I)
 
 
 def monto(txt):
     """'1,234.50' → 1234.5 · '1.234,50' → 1234.5 · '-50.00' / '50.00-' / '(50.00)' → -50.0 · '50.00 DB' → -50.0.
     None si no es un monto (un N° de operación sin decimales no es monto)."""
-    s = str(txt or "").strip().replace("\u2212", "-")
+    s = str(txt or "").strip().replace("\u2212", "-").lstrip("*")     # «*****1,234.56»: asteriscos de protección
     m = RX_MONTO.match(s)
     if not m:
         return None
     num = m.group("num")
     dec = num[-3]
-    entero = re.sub(r"[,.' ]", "", num[:-3])
+    entero = re.sub(r"[,.' ]", "", num[:-3]) or "0"
     v = float(entero + "." + num[-2:]) if dec in ".," else None
     if v is None:
         return None
@@ -125,10 +125,33 @@ def frases(ws, h, hueco=0.6):
 
 # ------------------------------------------------------------------ títulos de columna
 
+def _sin_supertitulos(ws, h):
+    """Quita los títulos generales que van encima de varias columnas (BCP: «REFERENCIAS ADICIONALES» sobre
+    «SUC-AGE  NUM OP  HORA  ORIGEN»): una frase de un renglón que tapa dos o más frases separadas de otro renglón."""
+    renglones = {}
+    for w in ws:
+        renglones.setdefault(round(((w["top"] + w["bottom"]) / 2) / max(h * 0.6, 1)), []).append(w)
+    if len(renglones) < 2:
+        return ws
+    fr = {k: frases(sorted(v, key=lambda w: w["x0"]), h) for k, v in renglones.items()}
+    quitar = set()
+    for k, lista in fr.items():
+        for f in lista:
+            for k2, otra in fr.items():
+                if k2 == k:
+                    continue
+                tapa = [g for g in otra if g["x0"] < f["x1"] - 1 and g["x1"] > f["x0"] + 1]
+                if len(tapa) >= 2:
+                    quitar.update(id(w) for w in f["ws"])
+                    break
+    return [w for w in ws if id(w) not in quitar]
+
+
 def _columnas_de(ws, h):
     """Palabras de 1 o 2 renglones de títulos → columnas [{rol, x0, x1, t}] (o [] si no parecen títulos)."""
     if not ws:
         return []
+    ws = _sin_supertitulos(ws, h)
     # agrupar por columna: palabras que se tocan en horizontal (o casi) forman un título, aunque estén en dos renglones
     ws = sorted(ws, key=lambda w: w["x0"])
     grupos = []
@@ -180,15 +203,22 @@ def buscar_titulos(lins):
     for i, L in enumerate(lins):
         h = L["h"]
         opciones = [(i, L["w"])]
-        if i + 1 < len(lins) and lins[i + 1]["top"] - L["bottom"] < h * 1.0:
-            opciones.append((i + 1, L["w"] + lins[i + 1]["w"]))
+        ws, fin = list(L["w"]), i
+        for k in (1, 2):    # títulos en 2 o 3 renglones (BCP usa 3)
+            if fin + 1 < len(lins) and lins[fin + 1]["top"] - lins[fin]["bottom"] < h * 1.0:
+                fin += 1
+                ws = ws + lins[fin]["w"]
+                opciones.append((fin, ws))
+            else:
+                break
         for fin, ws in opciones:
-            if any(monto(w["t"]) is not None for w in ws):
+            if any(monto(w["t"]) is not None for w in ws) or any(fecha_partes(w["t"]) for w in ws):
                 continue
             cols = _columnas_de(ws, h)
             if cols:
                 p = len({c["rol"] for c in cols if c["rol"] not in ("?", "otro")}) * 10 - sum(1 for c in cols if c["rol"] == "?")
-                if p > mejor[2]:
+                # a igual puntaje, el que llega más abajo (así el último renglón de títulos no se toma como dato)
+                if p > mejor[2] or (p == mejor[2] and mejor[0] is not None and fin > mejor[0] and i <= mejor[0]):
                     mejor = (fin, cols, p)
         if mejor[0] is not None and i > mejor[0] + 1:
             break
@@ -198,16 +228,59 @@ def buscar_titulos(lins):
 # ------------------------------------------------------------------ resúmenes que escribe el banco
 
 RESUMEN = [
-    ("si", r"SALDO ANTERIOR|SALDO INICIAL|SALDO AL INICIO|SALDO DEL MES ANTERIOR|SALDO DEL PERIODO ANTERIOR|SALDO INICIO|SALDO APERTURA"),
-    ("sf", r"SALDO FINAL|SALDO ACTUAL|SALDO AL CIERRE|NUEVO SALDO|SALDO AL CORTE|SALDO CONTABLE FINAL|SALDO DE CIERRE|SALDO AL \d"),
+    ("si", r"SALDO ANTERIOR|SALDO INICIAL|SALDO AL INICIO|SALDO DEL MES ANTERIOR|SALDO DEL PERIODO ANTERIOR|SALDO INICIO|SALDO APERTURA|"
+           r"SALDO PREVIO|SALDO CONTABLE AL 0?1[/-]"),
+    ("sf", r"SALDO FINAL|SALDO ACTUAL|SALDO AL CIERRE|NUEVO SALDO|SALDO AL CORTE|SALDO CONTABLE FINAL|SALDO DE CIERRE|SALDO AL \d|"
+           r"SALDO A SU FAVOR|SALDO A LA FECHA|SALDO CONTABLE AL (?!0?1[/-])\d"),
+    ("sfn", r"SALDO A NUESTRO FAVOR|SALDO DEUDOR"),       # sobregiro: saldo final negativo
     ("tc", r"TOTAL (?:DE )?CARGOS|TOTAL (?:DE )?DEBITOS|TOTAL (?:DE )?RETIROS|TOTAL DEBE|TOTAL (?:DE )?EGRESOS|CARGOS DEL MES|TOTAL CARGO"),
     ("ta", r"TOTAL (?:DE )?ABONOS|TOTAL (?:DE )?CREDITOS|TOTAL (?:DE )?DEPOSITOS|TOTAL HABER|TOTAL (?:DE )?INGRESOS|ABONOS DEL MES|TOTAL ABONO"),
 ]
 
 
+RX_FORMULA = re.compile(r"^[A-K](?: [+\-=] [A-K])+$")
+
+
+def _formula(lins, res):
+    """Recuadro con fórmula debajo de los montos (BCP: «A + B + C - D - E + F - G = H»): la primera letra es el saldo
+    anterior, la que va después de «=» el saldo final, las que suman son abonos y las que restan cargos."""
+    for i, L in enumerate(lins):
+        t = re.sub(r"\s+", " ", L["texto"].strip())
+        if i == 0 or not RX_FORMULA.match(t) or "=" not in t:
+            continue
+        arriba = [(w, monto(w["t"])) for w in lins[i - 1]["w"] if monto(w["t"]) is not None]
+        letras = [w for w in L["w"] if re.fullmatch(r"[A-K]", w["t"])]
+        signos = [w["t"] for w in L["w"] if w["t"] in "+-="]
+        if not arriba or len(letras) != len(signos) + 1:
+            continue
+        valores = []
+        for w in letras:
+            xc = (w["x0"] + w["x1"]) / 2
+            mejor = min(arriba, key=lambda a: min(abs(a[0]["x0"] - w["x0"]), abs((a[0]["x0"] + a[0]["x1"]) / 2 - xc)))
+            valores.append(mejor[1])
+        if len(set(id(v) for v in valores)) < len(valores) - 1:
+            continue
+        ta = tc = 0.0
+        for sg, v in zip(signos, valores[1:]):
+            if sg == "+":
+                ta += abs(v)
+            elif sg == "-":
+                tc += abs(v)
+            else:
+                break
+        res.setdefault("si", valores[0])
+        res.setdefault("sf", valores[signos.index("=") + 1])
+        res.setdefault("ta", round(ta, 2))
+        res.setdefault("tc", round(tc, 2))
+        return True
+    return False
+
+
 def _resumenes(lins, cols, res):
     """Saldos y totales del banco. Mira la misma línea («SALDO ANTERIOR 1,000.00») y el caso de títulos arriba con los
     valores en la línea de abajo («SALDO ANTERIOR  TOTAL CARGOS ... » / «1,000.00  500.00 ...»)."""
+    if _formula(lins, res):
+        return res
     for i, L in enumerate(lins):
         t = plano(L["texto"])
         etiquetas = []
@@ -237,7 +310,11 @@ def _resumenes(lins, cols, res):
                     res.setdefault(k, abs(v) if k in ("tc", "ta") else v)
         elif not nums and len(etiquetas) >= 2 and i + 1 < len(lins):
             # títulos de un recuadro y los valores debajo: cada valor va con la etiqueta más cercana en horizontal
-            abajo = [(w, monto(w["t"])) for w in lins[i + 1]["w"] if monto(w["t"]) is not None]
+            abajo = []
+            for L2 in lins[i + 1:i + 4]:      # los valores pueden venir 1 a 3 renglones más abajo (BBVA al pie)
+                abajo = [(w, monto(w["t"])) for w in L2["w"] if monto(w["t"]) is not None]
+                if abajo or any(re.search(rx, plano(L2["texto"])) for _, rx in RESUMEN):
+                    break
             if not abajo:
                 continue
             # ubicar cada etiqueta por las palabras que la forman
@@ -248,12 +325,18 @@ def _resumenes(lins, cols, res):
                 for k, rx in RESUMEN:
                     if re.search(rx, pf):
                         marcas.append(((f["x0"] + f["x1"]) / 2, k))
-            for w, v in abajo:
-                if not marcas:
-                    break
+                        break
+            # cada etiqueta toma el valor más cercano en horizontal (y ese valor debe tenerla a ella como la más cercana)
+            for xm, k in marcas:
+                w, v = min(abajo, key=lambda a: abs((a[0]["x0"] + a[0]["x1"]) / 2 - xm))
                 xc = (w["x0"] + w["x1"]) / 2
-                k = min(marcas, key=lambda m: abs(m[0] - xc))[1]
+                if min(marcas, key=lambda m: abs(m[0] - xc))[0] != xm:
+                    continue
                 res.setdefault(k, abs(v) if k in ("tc", "ta") else v)
+    if "sfn" in res:
+        v = res.pop("sfn")
+        if v:
+            res.setdefault("sf", -abs(v))
     return res
 
 
@@ -266,6 +349,15 @@ def _col_monto(w, cols):
         return None
     xc = (w["x0"] + w["x1"]) / 2
     return min(cand, key=lambda c: min(abs(w["x1"] - c["x1"]), abs(xc - (c["x0"] + c["x1"]) / 2)))["rol"]
+
+
+def _es_de_monto(w, cols, h):
+    """¿El número cae en una columna de montos? Un «10.00» dentro de la descripción (BCP: «IMP.OP.$ 10.00», el monto
+    original en otra moneda) es parte del texto, no un movimiento."""
+    if _col_texto(w, cols) in ROLES_MONTO:
+        return True
+    cand = [c for c in cols if c["rol"] in ROLES_MONTO]
+    return any(abs(w["x1"] - c["x1"]) <= h * 3 or c["x0"] - h <= (w["x0"] + w["x1"]) / 2 <= c["x1"] + h for c in cand)
 
 
 def _col_texto(f, cols):
@@ -283,21 +375,53 @@ def _col_texto(f, cols):
     return zona["rol"]
 
 
+def _solo_dia(cols):
+    """¿La columna de fecha solo trae el día? (BanBif: título «DIA», el mes sale de la cabecera)."""
+    fc = [c for c in cols if c["rol"] == "fecha"]
+    return bool(fc) and plano(fc[0]["t"]) in ("DIA", "DIA MES")
+
+
+def _dia(txt):
+    m = re.fullmatch(r"0?([1-9]|[12]\d|3[01])", str(txt).strip())
+    return (int(m.group(1)), 0, None) if m else None
+
+
 def _es_fecha_inicio(f, cols):
     """¿La frase es la fecha con que empieza un movimiento (en la columna Fecha)?"""
-    p = fecha_partes(f["t"])
+    p = fecha_partes(f["t"]) or (_dia(f["t"]) if _solo_dia(cols) else None)
     if not p:
         return None
     fc = [c for c in cols if c["rol"] == "fecha"][0]
     xc = (f["x0"] + f["x1"]) / 2
     otras = [c for c in cols if c is not fc]
     sig = min([c["x0"] for c in otras if c["x0"] > fc["x0"]] or [1e9])
-    if f["x0"] < sig - 2 and xc < sig:
+    ant = max([c["x1"] for c in otras if c["x0"] < fc["x0"]] or [-1e9])
+    ini = (ant + fc["x0"]) / 2 if ant > -1e9 else -1e9
+    if f["x0"] < sig - 2 and ini <= xc < sig:
         return p
     return None
 
 
-PARAR = re.compile(r"\*{3}|FIN DEL ESTADO|RESUMEN DE|DETALLE DE CHEQUES|SALDO FINAL|SALDO ACTUAL|SALDO AL CIERRE|TOTAL(?:ES)?\b|"
+def _fecha_en_zona(fr, cols):
+    """Fecha de inicio que NO está en la primera frase: el banco pone la columna Fecha al medio o al final (Banco de
+    la Nación: «CODIFICACION  CARGOS  ABONOS  SALDOS  DIA»). → (índice de la frase, (d, m, a)) o (None, None)."""
+    orden = sorted(cols, key=lambda c: c["x0"])
+    fcs = [k for k, c in enumerate(orden) if c["rol"] == "fecha"]
+    if not fcs:
+        return None, None
+    i = fcs[0]
+    fc = orden[i]
+    ini = (orden[i - 1]["x1"] + fc["x0"]) / 2 if i > 0 else -1e9
+    fin = orden[i + 1]["x0"] if i + 1 < len(orden) else 1e9
+    for k, f in enumerate(fr):
+        p = fecha_partes(f["t"])
+        xc = (f["x0"] + f["x1"]) / 2
+        if p and ini <= xc < fin:
+            return k, p
+    return None, None
+
+
+PARAR = re.compile(r"\*{3}|FIN DEL ESTADO|RESUMEN DE|^R ?E ?S ?U ?M ?E ?N$|DETALLE DE CHEQUES|SALDO FINAL|SALDO ACTUAL|SALDO AL CIERRE|TOTAL(?:ES)?\b|"
                    r"PAGINA \d+ DE \d+|PAG\.? \d+ ?/ ?\d+")
 
 
@@ -320,11 +444,13 @@ def movimientos(paginas):
         actual, ult_bottom = None, None
         for L in lins[ini:]:
             h = L["h"]
+            if re.fullmatch(r"[\s\-_=.*·|]+", L["texto"]):
+                continue     # línea de rayas (separador de la tabla)
             fr = frases(L["w"], h)
             t = plano(L["texto"])
             fecha = None
             if fr:
-                fecha = _es_fecha_inicio(fr[0], cols) if fecha_partes(fr[0]["t"]) else None
+                fecha = _es_fecha_inicio(fr[0], cols)
                 if not fecha and len(fr[0]["ws"]) > 1 and fecha_partes(fr[0]["ws"][0]["t"]):
                     # «03/03 TRANSF…» pegados en una frase: separar la fecha
                     w0 = fr[0]["ws"][0]
@@ -334,6 +460,11 @@ def movimientos(paginas):
                         fr = [{"t": w0["t"], "x0": w0["x0"], "x1": w0["x1"], "ws": [w0]},
                               {"t": " ".join(x["t"] for x in resto), "x0": resto[0]["x0"], "x1": resto[-1]["x1"], "ws": resto}] + fr[1:]
             es_resumen = any(re.search(rx, t) for _, rx in RESUMEN)
+            if fr and not fecha and not es_resumen and any(monto(w["t"]) is not None and _es_de_monto(w, cols, h) for w in L["w"]):
+                k_f, p_f = _fecha_en_zona(fr, cols)
+                if k_f:     # la fecha va primero en la lista: así se trata igual que la de la primera columna
+                    fecha = p_f
+                    fr = [fr[k_f]] + fr[:k_f] + fr[k_f + 1:]
             if not fecha and es_resumen:
                 actual = None
                 if PARAR.search(t):
@@ -343,7 +474,7 @@ def movimientos(paginas):
             textos = []
             fechas = []
             for k, f in enumerate(fr):
-                ws_m = [w for w in f["ws"] if monto(w["t"]) is not None]
+                ws_m = [w for w in f["ws"] if monto(w["t"]) is not None and _es_de_monto(w, cols, h)]
                 if ws_m and len(ws_m) == len(f["ws"]):
                     for w in ws_m:
                         nums.append((_col_monto(w, cols), monto(w["t"]), w))
@@ -351,17 +482,18 @@ def movimientos(paginas):
                 if ws_m:   # frase mezclada («COMISION 5.00»): los montos aparte, el texto aparte
                     for w in ws_m:
                         nums.append((_col_monto(w, cols), monto(w["t"]), w))
-                    resto = [w for w in f["ws"] if monto(w["t"]) is None]
+                    resto = [w for w in f["ws"] if w not in ws_m]
                     f = {"t": " ".join(w["t"] for w in resto), "x0": resto[0]["x0"], "x1": resto[-1]["x1"], "ws": resto}
                 rol = _col_texto(f, cols)
-                if fecha_partes(f["t"]) and rol in ("fecha", "fvalor", "?", "otro") and not (k == 0 and fecha):
+                if (fecha_partes(f["t"]) or (rol == "fvalor" and _solo_dia(cols) and _dia(f["t"]))) \
+                        and rol in ("fecha", "fvalor", "?", "otro") and not (k == 0 and fecha):
                     fechas.append(f["t"])
                     continue
                 if k == 0 and fecha:
                     continue
                 textos.append((rol, f["t"]))
             if fecha:
-                actual = {"pagina": pg["n"], "fecha_p": fecha, "fvalor_p": fecha_partes(fechas[0]) if fechas else None,
+                actual = {"pagina": pg["n"], "fecha_p": fecha, "fvalor_p": (fecha_partes(fechas[0]) or _dia(fechas[0])) if fechas else None,
                           "desc": [], "oper": [], "otros": [], "cargo": None, "abono": None, "monto": None, "saldo": None, "itf": None,
                           "avisos": []}
                 filas.append(actual)

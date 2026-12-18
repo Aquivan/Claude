@@ -1,6 +1,6 @@
 # 🏦 Bancos · Grupo
 
-Lee los **estados de cuenta de todos los bancos** de todas las empresas del grupo y comprueba, como lo haría un contador, que cada uno cuadre. Sirven PDF con texto, PDF escaneados, Excel y CSV. El resultado va a una hoja propia, **«🏦 Bancos · Grupo»**, y a un libro por empresa y año en Drive.
+Lee los **estados de cuenta de todos los bancos** de todas las empresas del grupo y comprueba, como lo haría un contador, que cada uno cuadre. Sirven PDF con texto, PDF escaneados, Excel, CSV, la página web del banco (.htm) y los .zip del BCP. El resultado va a una hoja propia, **«🏦 Bancos · Grupo»**, y a un libro por empresa y año en Drive.
 
 ## Cómo se usa (para el usuario)
 
@@ -16,6 +16,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
    | ⚠️ Diferencia | algo no cuadra; dice cuánto y en qué página |
    | ❓ Sin saldo | el banco no trae saldos para comprobar |
    | ❌ No se pudo leer | por ejemplo, una contraseña que no está guardada |
+   | ⏭️ No es estado de cuenta | cronograma, carta, estados financieros, informe… que estaba en la carpeta; solo se lista en 📂 Archivos |
 
 4. Pestañas de la hoja:
 
@@ -44,8 +45,22 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Abrir y leer un archivo: contraseña (pikepdf), texto (pdfplumber), OCR (RapidOCR con modelos PP-OCR, y OpenCV para enderezar), Excel/CSV, Docling (opcional) | `scripts/bk_leer.py` |
 | IA de respaldo (Gemini, apagada por defecto); lo que lee pasa por el mismo cuadre | `scripts/bk_ia.py` |
 | Robot: pregunta a la hoja qué leer, baja de Drive, lee y manda a la hoja | `scripts/bk_robot.py`, workflow `bancos-leer.yml` |
-| Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, saldo mal escrito y PDF con contraseña | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
+| Pruebas con estados de cuenta **inventados**: BCP, BBVA, Interbank, escaneado torcido, Excel, CSV, solo día (BanBif), fecha al final (Banco de la Nación), página web en .zip, dos meses en un PDF, saldo mal escrito, PDF con contraseña y documentos que no son estados de cuenta | `scripts/pruebas/`, workflow `bancos-pruebas.yml` |
 | Hoja (Apps Script, prefijo `BK_`) | `apps_script/`, workflow `deploy-bancos.yml` |
+
+## Formatos ya probados con estados de cuenta reales
+
+Se probaron con estados de cuenta reales del usuario, que **no** están en el repositorio:
+
+| Banco | Forma | Qué tiene de especial |
+|---|---|---|
+| BCP | PDF y .zip (página web) | títulos en 3 renglones bajo «REFERENCIAS ADICIONALES»; una sola columna cargo/abono con «-» al final; recuadro «A + B + C − D − E + F − G = H»; un PDF puede traer varios meses (se separa por «PÁGINA 1 DE n»); el resumen de la página web viene dentro de un script |
+| BBVA | PDF | la cuenta y la fecha de corte van al **pie**; el saldo final en «SALDO A SU FAVOR» |
+| BanBif | PDF | la columna de fecha solo trae el **día** (el mes sale de «Mes: …»); se reconoce por el código 038 del CCI |
+| Banco de la Nación | PDF con texto y escaneado | la fecha va en la **última** columna; el saldo, una vez por día; totales con asteriscos «****1,234.56» |
+| Interbank | PDF | los títulos de columna son **imagen**: se leen con OCR solo esos títulos |
+
+Los documentos que no son estados de cuenta (cronogramas, cartas, estados financieros, informes, protestos) quedan ⏭️.
 
 ## Agregar un banco nuevo
 

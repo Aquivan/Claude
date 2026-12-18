@@ -31,6 +31,9 @@ def unitarias():
     assert detectar_banco("BANCO DE CREDITO DEL PERU ...")[0] == "BCP"
     assert detectar_banco("Interbank cuenta")[0] == "INTERBANK"
     assert detectar_banco("Banco de la Nación detracciones")[0] == "NACION"
+    assert detectar_banco("CTA SOLES CTE 123 CCI 038-999-000000000000-99")[0] == "BANBIF"
+    assert monto(".70-") == -0.7 and monto("*****1,234.56") == 1234.56
+    assert rol_titulo("(+) ABONOS (-) CARGOS") == "monto"
     print("✔ pruebas cortas")
 
 
@@ -76,6 +79,22 @@ def main():
         pass
     malos += 0 if ok else 1
     print(("✅" if ok else "❌"), "PDF con contraseña")
+    # dos meses en un solo PDF: se separan y cada uno cuadra
+    datos, vs = hacer_ejemplos.varios_meses()
+    r = leer_estado(datos, "varios.pdf", {"ocr": False})
+    partes = r.get("partes") or []
+    ok = (len(partes) == 2 and [p["periodo"] for p in partes] == ["202601", "202602"]
+          and all(p["cuadre"]["estado"] == "cuadra" and p["cuadre"]["n"] == v["n"] for p, v in zip(partes, vs)))
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "dos meses en un PDF →", len(partes), "partes", [(p["periodo"], p["cuadre"]["estado"], p["cuadre"]["n"]) for p in partes])
+    # documentos que no son estados de cuenta: cronograma (PDF) y una tabla de depreciación (Excel con fecha y saldo)
+    r = leer_estado(hacer_ejemplos.cronograma(), "documento.pdf", {"ocr": False})
+    ok1 = r["cuadre"]["estado"] == "otro_doc" and not r["movimientos"]
+    movs, v = hacer_ejemplos.generar(10, 12)
+    r2 = leer_estado(hacer_ejemplos.excel(movs, v), "Depreciacion 2026.xlsx", {"ocr": False})
+    ok2 = r2["cuadre"]["estado"] == "otro_doc"
+    malos += 0 if (ok1 and ok2) else 1
+    print(("✅" if ok1 and ok2 else "❌"), "no son estados de cuenta →", r.get("tipo_doc"), "/", r2.get("tipo_doc"))
     print("RESULTADO:", "todo bien" if not malos else "%d con problemas" % malos)
     sys.exit(1 if malos else 0)
 

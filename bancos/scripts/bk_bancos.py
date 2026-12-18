@@ -23,7 +23,8 @@ BANCOS = [
     ("BBVA", "BBVA", ["BBVA PERU", "BBVA CONTINENTAL", "BANCO CONTINENTAL", "BBVA"], {}),
     ("INTERBANK", "Interbank", ["BANCO INTERNACIONAL DEL PERU", "INTERBANK"], {}),
     ("SCOTIABANK", "Scotiabank", ["SCOTIABANK PERU", "SCOTIABANK"], {}),
-    ("NACION", "Banco de la Nación", ["BANCO DE LA NACION", "BN DETRACCIONES", "CUENTA DE DETRACCIONES"], {}),
+    ("NACION", "Banco de la Nación", ["BANCO DE LA NACION", "BN DETRACCIONES", "CUENTA DE DETRACCIONES", "D.LEG.940",
+                                       "D. LEG. 940", "D.LEG. 940", "DLEG 940", "D.L. 940", "CODIFICACION"], {}),
     ("BANBIF", "BanBif", ["BANCO INTERAMERICANO DE FINANZAS", "BANBIF"], {}),
     ("PICHINCHA", "Pichincha", ["BANCO PICHINCHA", "PICHINCHA"], {}),
     ("GNB", "GNB", ["BANCO GNB", "GNB PERU"], {}),
@@ -49,14 +50,38 @@ def banco_por_clave(clave):
     return OTRO
 
 
+# código de banco con que empieza el CCI (Cámara de Compensación Electrónica)
+CCI_BANCO = {"002": "BCP", "003": "INTERBANK", "007": "CITI", "009": "SCOTIABANK", "011": "BBVA", "018": "NACION",
+             "023": "COMERCIO", "035": "PICHINCHA", "038": "BANBIF", "049": "MIBANCO", "053": "GNB"}
+RX_CCI_ROTULO = re.compile(r"(?:\bCCI\b|INTERBANCARI[OA])[^0-9]{0,40}(\d{3})[ -]?\d{3}[ -]?\d{12}[ -]?\d{2}(?!\d)")
+
+
+CUENTA_BANCO = [
+    (r"\d{3}-\d{7,8}-\d-\d{2}", "BCP"),
+    (r"0011-\d{4}-\d{2}-?\d{8,10}(?:-\d{2})?", "BBVA"),
+    (r"00-\d{3}-\d{6}", "NACION"),
+    (r"003-\d{3}-\d{12}-\d{2}", "INTERBANK"),
+]
+
+
+def banco_por_cuenta(cuenta):
+    """Banco según el formato del número de cuenta (solo formatos que no se confunden). OTRO si no se sabe."""
+    for rx, clave in CUENTA_BANCO:
+        if re.fullmatch(rx, str(cuenta or "")):
+            return banco_por_clave(clave)
+    return OTRO
+
+
 def detectar_banco(texto, nombre_archivo=""):
     """Banco del estado de cuenta por los textos de las primeras páginas (y, de ayuda, el nombre del archivo).
-    Gana el que más veces aparece; un texto largo («BANCO DE CREDITO DEL PERU») pesa más que uno corto («BCP»)."""
+    Gana el que más veces aparece; un texto largo («BANCO DE CREDITO DEL PERU») pesa más que uno corto («BCP»).
+    El CCI del cliente también lo dice: sus 3 primeros dígitos son el código del banco (038 = BanBif…)."""
     t = " " + plano(texto) + " "
     f = " " + re.sub(r"[^A-Z0-9]+", " ", plano(nombre_archivo)) + " "
+    por_cci = [CCI_BANCO.get(m.group(1)) for m in RX_CCI_ROTULO.finditer(t)]
     mejor, puntos = OTRO, 0
     for b in BANCOS:
-        p = 0
+        p = 30 * por_cci.count(b[0])
         for k, frase in enumerate(b[2]):
             patron = r"(?<![A-Z])" + re.escape(frase) + r"(?![A-Z])"
             n = len(re.findall(patron, t))
@@ -77,14 +102,14 @@ TITULOS = {
     "descripcion": ["DESCRIPCION DE LA OPERACION", "DESCRIPCION OPERACION", "DESCRIPCION", "CONCEPTO", "DETALLE", "GLOSA",
                     "MOVIMIENTO", "TRANSACCION", "OPERACIONES"],
     "operacion": ["NUMERO DE OPERACION", "NRO. OPERACION", "NRO OPERACION", "N° OPERACION", "NO. OPERACION", "NUM. OPERACION",
-                  "NUM OPER", "NRO. OPER.", "NRO OPER", "N° OPER", "N. OPER", "NRO. DOC.", "NRO DOC", "DOCUMENTO", "NUMERO DOC",
+                  "NUM OPER", "NRO. OPER.", "NRO OPER", "N° OPER", "N. OPER", "NUM OP", "NUM. OP", "NRO OP", "NRO. OP", "N. OP", "NRO. DOC.", "NRO DOC", "DOCUMENTO", "NUMERO DOC",
                   "REFERENCIA", "REF.", "NRO.", "N° DOC", "OPERACION"],
     "cargo": ["CARGOS / DEBE", "CARGOS/DEBE", "CARGO / DEBE", "CARGOS", "CARGO", "DEBE", "DEBITOS", "DEBITO", "RETIROS", "RETIRO", "EGRESOS"],
     "abono": ["ABONOS / HABER", "ABONOS/HABER", "ABONO / HABER", "ABONOS", "ABONO", "HABER", "CREDITOS", "CREDITO", "DEPOSITOS", "INGRESOS"],
     "monto": ["CARGO / ABONO", "CARGO/ABONO", "IMPORTE", "MONTO", "VALOR TRANSACCION"],
     "saldo": ["SALDO CONTABLE", "SALDO DISPONIBLE", "SALDO FINAL", "SALDO"],
     "itf": ["ITF"],
-    "otro": ["OFIC.", "OFIC", "SUCURSAL", "AGENCIA", "OFICINA", "CANAL", "LUGAR", "ORIGEN", "HORA", "MED. ATENCION", "MED.ATENCION", "MED ATENC",
+    "otro": ["OFIC.", "OFIC", "SUCURSAL", "AGENCIA", "OFICINA", "CANAL", "LUGAR", "ORIGEN", "HORA", "MED. ATENCION", "MED.ATENCION", "MED ATENC", "MED AT", "MED. AT", "MED.AT",
              "USUARIO", "TERMINAL", "COD.", "CODIGO", "SUC-AGE", "SUC", "TIPO"],
 }
 ROLES_MONTO = ("cargo", "abono", "monto", "saldo", "itf")
@@ -102,6 +127,9 @@ def rol_titulo(txt):
                 candidatos.append((len(fr), rol))
     if not candidatos:
         return None
+    roles = {r for _, r in candidatos}
+    if "cargo" in roles and "abono" in roles and "saldo" not in roles:
+        return "monto"      # «(+) ABONOS / (-) CARGOS» en una sola columna con signo
     candidatos.sort(reverse=True)
     return candidatos[0][1]
 
@@ -113,6 +141,7 @@ MESES_LARGOS = {"ENERO": 1, "FEBRERO": 2, "MARZO": 3, "ABRIL": 4, "MAYO": 5, "JU
                 "SEPTIEMBRE": 9, "OCTUBRE": 10, "NOVIEMBRE": 11, "DICIEMBRE": 12}
 
 RX_CUENTA = [
+    re.compile(r"(?<!\d)(00\d{2}[ -]\d{4}[ -]\d{10}[ -]\d{2})(?!\d)"),     # BBVA al pie: 0011 0999 0100099999 99
     re.compile(r"(?<!\d)(\d{3}-\d{7,8}-\d-\d{2})(?!\d)"),                 # BCP 191-1234567-0-12
     re.compile(r"(?<!\d)(\d{4}-\d{4}-\d{2}-?\d{8,10})(?!\d)"),            # BBVA 0011-0123-01-00012345
     re.compile(r"(?<!\d)(\d{3}-\d{3}-\d{6,10}-?\d{0,2})(?!\d)"),          # varios
@@ -130,13 +159,13 @@ def cuenta_de(texto):
     t = plano(texto)
     cci = set(m.group(1) for m in RX_CCI.finditer(t))
 
-    def valida(c):
+    def valida(c, veinte=False):
         d = re.sub(r"\D", "", c)
-        return c not in cci and len(d) >= 8 and len(d) != 20 and not RX_RUC.fullmatch(d)
-    for rx in RX_CUENTA:
+        return c not in cci and len(d) >= 8 and (len(d) != 20 or veinte) and not RX_RUC.fullmatch(d)
+    for k, rx in enumerate(RX_CUENTA):
         for m in rx.finditer(t):
-            if valida(m.group(1)):
-                return m.group(1)
+            if valida(m.group(1), veinte=(k == 0)):
+                return re.sub(r" ", "-", m.group(1))
     for m in re.finditer(r"(?:N(?:RO|°|UMERO)?\.? ?(?:DE )?CUENTA|CTA\.?|CUENTA)\s*(?:N(?:RO|°)?\.?)?\s*:?\s*([0-9][0-9 \-]{6,30}[0-9])", t):
         c = re.sub(r"\s+", "", m.group(1))
         if valida(c):
@@ -174,12 +203,43 @@ def periodo_de(texto):
         m2 = MESES_LARGOS.get(m.group(5)) or MESES.get(m.group(5)[:3])
         if m1 and m2:
             return _fecha(m.group(1), m1, m.group(3)), _fecha(m.group(4), m2, m.group(6))
+    # «ESTADO DE CTA CTE AL : 31/07/2026» (Banco de la Nación): el mes de esa fecha
+    m = re.search(r"ESTADO DE (?:CTA|CUENTA)[A-Z .]{0,20}?\bAL\s*:.{0,120}?(?<![\d/])(\d{1,2})/(\d{1,2})/(\d{4})", t)
+    if m:
+        hasta = _fecha(*m.group(1, 2, 3))
+        if hasta:
+            return hasta[:8] + "01", hasta
     m = re.search(r"(ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SETIEMBRE|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE)\s*(?:DEL?\s*)?(20\d{2})", t)
     if m:
         import calendar
         mm, aa = MESES_LARGOS[m.group(1)], int(m.group(2))
         return "%04d-%02d-01" % (aa, mm), "%04d-%02d-%02d" % (aa, mm, calendar.monthrange(aa, mm)[1])
     return "", ""
+
+
+# documentos que llegan a la carpeta y NO son estados de cuenta (se reconocen por el nombre o el texto)
+NO_ESTADO = [
+    ("cronograma de pagos", r"CRONOGRAMA|PLAN DE PAGOS|TABLA DE AMORTIZACION|NRO\.? CUOTAS? DE GRACIA"),
+    ("estados financieros", r"ESTADO DE SITUACION FINANCIERA|ESTADOS? FINANCIEROS?|BALANCE GENERAL|ESTADO DE RESULTADOS|SITUACIONAL|\bEEFF\b"),
+    ("activo fijo / depreciación", r"DEPRECIACION|ACTIVO FIJO"),
+    ("informe comercial", r"INFORME COMERCIAL|\bIBC\b|PRINCIPALES CLIENTES|CLIENTES Y PROVEEDOR|VENTAS EN LIMA"),
+    ("solicitud o carta al banco", r"SOLICITUD (?:DE )?DESEMBOLSO|\bCARTA\b|\bANEXO \d"),
+    ("protesto", r"PROTESTO"),
+    ("declaración patrimonial", r"DECLARACION PATRIMONIAL"),
+]
+
+
+def tipo_documento(nombre, texto=""):
+    """Qué documento es, si se nota que NO es un estado de cuenta ('' si no se nota). Primero el nombre del archivo."""
+    n = plano(re.sub(r"[_\-.]+", " ", nombre or ""))
+    for etiqueta, rx in NO_ESTADO:
+        if re.search(rx, n):
+            return etiqueta
+    t = plano(texto)[:3000]
+    for etiqueta, rx in NO_ESTADO:
+        if re.search(rx, t):
+            return etiqueta
+    return ""
 
 
 def rucs_de(texto):

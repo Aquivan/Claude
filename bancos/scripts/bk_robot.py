@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "1"
+VERSION_LECTOR = "2"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}
@@ -82,7 +82,7 @@ def main():
         print("::add-mask::" + o["ia_clave"])
     archivos = p.get("archivos") or []
     print("Archivos por leer: %d (quedan después: %d)" % (len(archivos), p.get("quedan", 0)))
-    cuenta = {"cuadra": 0, "diferencia": 0, "sin_saldo": 0, "error": 0}
+    cuenta = {"cuadra": 0, "diferencia": 0, "sin_saldo": 0, "error": 0, "otro_doc": 0}
     movs_total = 0
     inicio = time.time()
     for k, a in enumerate(archivos, 1):
@@ -93,8 +93,9 @@ def main():
             est = r["cuadre"]["estado"]
             cuenta[est] += 1
             movs_total += r["cuadre"]["n"]
-            print("  %d/%d · %s · %d mov. · %s · %d pág. · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
-                  "sin_saldo": "❓ sin saldo"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"], time.time() - t0))
+            print("  %d/%d · %s · %d mov. · %s · %d pág.%s · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
+                  "sin_saldo": "❓ sin saldo", "otro_doc": "⏭️ no es estado de cuenta"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"],
+                  " · %d estados de cuenta" % len(r["partes"]) if r.get("partes") else "", time.time() - t0))
             envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "r": r}
         except Exception as e:  # noqa: BLE001
             cuenta["error"] += 1
@@ -110,8 +111,8 @@ def main():
             break
     if not solo_mirar:
         puerta({"tarea": "bk_fin", "cuenta": cuenta, "movimientos": movs_total})
-    print("RESUMEN: %d archivo(s) · ✅ %d cuadran · ⚠️ %d con diferencia · ❓ %d sin saldo · ❌ %d error · %d movimientos" % (
-        sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], movs_total))
+    print("RESUMEN: %d archivo(s) · ✅ %d cuadran · ⚠️ %d con diferencia · ❓ %d sin saldo · ❌ %d error · ⏭️ %d no son estados de cuenta · %d movimientos" % (
+        sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], cuenta["otro_doc"], movs_total))
 
 
 if __name__ == "__main__":

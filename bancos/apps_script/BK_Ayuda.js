@@ -6,14 +6,16 @@ var BK_AYUDA_ = [
   ['¿Qué hace esta hoja?', 'Junta los estados de cuenta de TODOS los bancos y empresas del grupo. Un robot lee cada PDF (también los escaneados) o Excel/CSV del banco, ' +
     'comprueba que cuadre como lo haría un contador y deja aquí los movimientos ordenados, con un resumen del año por cuenta.'],
   ['1. ¿Dónde pongo los estados de cuenta?', 'En Drive, carpeta «🏦 Estados de cuenta» (menú 🏦 Bancos → 📁 Abrir la carpeta). Dos formas: ' +
-    'a) soltarlos en «📥 Entrada», sin ordenar; b) guardarlos en Empresa / Año / Banco (ej. EMPRESA A / 2026 / BCP). Sirven PDF con texto, PDF escaneados, Excel (.xlsx, .xls) y CSV.'],
+    'a) soltarlos en «📥 Entrada», sin ordenar; b) guardarlos en Empresa / Año / Banco (ej. EMPRESA A / 2026 / BCP). Sirven PDF con texto, PDF escaneados, Excel (.xlsx, .xls), CSV, la página web del banco (.htm) y los .zip que manda el BCP (se lee lo de adentro). ' +
+    'Un PDF con varios meses seguidos (enero a agosto en un solo archivo) se separa solo: cada mes sale en su renglón y con su cuadre.'],
   ['2. ¿Cuándo se leen?', 'Solo: el robot revisa la carpeta cada 2 horas de día (⚙️ Config → automatico). Al momento: menú 🏦 Bancos → 📥 Leer ahora (necesita el token de GitHub, menú 🔑). ' +
     'Solo se leen los archivos nuevos o cambiados; si no hay nada nuevo, no gasta nada.'],
   ['3. ¿Cómo sabe de qué empresa es?', 'Por la carpeta (Empresa / …). Si está en 📥 Entrada: por el número de cuenta (si ya se leyó antes) o por el RUC que trae el estado de cuenta. ' +
     'Las cuentas quedan en ⚙️ Config → «🏦 Cuentas conocidas»; si una quedó en otra empresa, corrija ahí y use 🔁 Volver a leer TODO.'],
   ['4. ¿Qué significa ✅ ⚠️ ❓ ❌ ⬜?', '✅ Cuadra: saldo anterior + abonos − cargos = saldo final, el saldo fila por fila coincide y los totales del banco también. ' +
     '⚠️ Diferencia: algo no cuadra (dice cuánto y en qué página): revise el PDF. ❓ Sin saldo: el banco no trae saldos para comprobar. ' +
-    '❌ No se pudo leer (por ejemplo, contraseña). ⬜ Falta el estado de cuenta de ese mes.'],
+    '❌ No se pudo leer (por ejemplo, contraseña). ⬜ Falta el estado de cuenta de ese mes. ' +
+    '⏭️ No es estado de cuenta: cronogramas, cartas, estados financieros, informes… que estaban en la carpeta. Solo se listan en 📂 Archivos (al final) y no se suman a nada.'],
   ['5. Pestañas', '🏠 Panel: tarjetas y el cuadro del año (qué meses faltan o no cuadran). 🏢 General: saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo (por moneda). ' +
     '🔎 Movimientos: todos los movimientos con filtros. 📂 Archivos: cada archivo leído con su estado y enlace. 🩺 Registro: qué hizo el robot con cada archivo.'],
   ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
@@ -21,7 +23,9 @@ var BK_AYUDA_ = [
   ['7. 📂 Ordenar Entrada', 'Mueve lo ya leído de 📥 Entrada a Empresa / Año / Banco. Primero muestra la lista y pregunta; «↩️ Deshacer el último ordenar» los regresa.'],
   ['8. PDF con contraseña', 'Menú 🔐 Guardar contraseñas de los PDF. Se prueban todas, además del RUC de cada empresa. Se guardan en el proyecto, no en la hoja.'],
   ['9. ¿Cómo lee el robot?', 'Primero el texto del PDF (exacto). Las páginas escaneadas, con OCR (RapidOCR, modelos PP-OCR de PaddleOCR) y enderezando si están torcidas. ' +
-    'Si no cuadra, prueba otra forma: OCR de todo, luego Docling (si se enciende) y por último la IA (apagada por defecto). Se queda con la lectura que cuadra.'],
+    'Si el PDF trae los títulos de las columnas como imagen (Interbank), solo esos títulos se leen con OCR y los montos siguen saliendo del texto. ' +
+    'Si no cuadra, prueba otra forma: OCR de todo, luego Docling (si se enciende) y por último la IA (apagada por defecto). Se queda con la lectura que cuadra. ' +
+    'Ya probado con estados de cuenta reales de BCP (PDF y .zip), BBVA, BanBif, Banco de la Nación (también escaneados) e Interbank.'],
   ['10. Repetidos', 'Si dos estados de cuenta de la misma cuenta se cruzan en fechas, los movimientos repetidos se marcan y no se suman dos veces.'],
   ['11. ¿Es seguro?', 'Los archivos no salen de su Drive salvo hacia el robot mientras los lee. En GitHub (público) solo quedan números como «3 archivos, cuadran 3»: nada de nombres, cuentas ni montos.'],
   ['Palabras', 'OCR: leer texto de una imagen. ITF: impuesto a las transacciones financieras. Abono: entrada de dinero. Cargo: salida. Saldo final: con cuánto cerró el mes.']
