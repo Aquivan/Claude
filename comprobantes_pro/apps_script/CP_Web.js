@@ -206,7 +206,7 @@ function CP_tareaCorrer_(d) {
       periodoNoTexto: h.getRange(7, 2, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== '' && !/^\d{4}-\d{2}$/.test(String(v[0])); }).length,
       productos: h.getRange(6, 8).getValue() === '📦 Productos', conProductos: h.getRange(7, 8, Math.max(1, h.getLastRow() - 6), 1).getValues().filter(function (v) { return v[0] !== ''; }).length } : null; };
     try { CP_log_('🔧 Tarea', 'grupo', 'compras ' + r1.filas + ' · ventas ' + r2.filas); } catch (x) {}
-    return { ok: true, compras: r1.filas, ventas: r2.filas, completo: r1.completo && r2.completo, vistaCompras: chk('compra'), vistaVentas: chk('venta') };
+    return { ok: true, compras: r1.filas, ventas: r2.filas, completo: r1.completo && r2.completo, vistaCompras: chk('compra'), vistaVentas: chk('venta'), detCompras: r1.det, detVentas: r2.det };
   }
   return { ok: false, error: 'tarea desconocida: ' + t };
 }

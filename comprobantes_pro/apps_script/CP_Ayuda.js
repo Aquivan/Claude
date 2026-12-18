@@ -29,6 +29,10 @@ var CP_AYUDA_ = [
     '(«Todas», una, o «☑ Varias»: las que marque en las casillas de la fila 5), Año, Mes («Todo el año» o uno) y Registro SIRE (todos, ✅ aceptados, 🟡 no anotados, 🔵 propuesta): la tabla cambia sola y la línea de arriba suma lo que se ve. ' +
     'Para ver varias empresas: elija «☑ Varias» y marque sus casillas en la fila 5 (la línea de totales suma solo esas). Cada fila trae sus productos (columna 📦 Productos: descripción ×cantidad) y enlaces a su PDF, XML y libro. Se pone al día al terminar cada descarga y con el menú ' +
     '🗂️ Compras y ventas del grupo (actualizar). Solo lee los libros. Se apaga en ⚙️ Opciones.'],
+  ['🏦 Detracción pagada', 'En 🛒 Compras · Grupo y 💰 Ventas · Grupo, la columna angosta 🏦 (junto a «Det. S/») dice si la detracción de esa factura ya se depositó: ' +
+    '✔ = hay constancia de SUNAT (clic en el ✔ abre la constancia en PDF); ✔≠ = hay constancia pero por otro monto; ×2 = dos constancias; ✖ = la factura tiene detracción y no se encontró constancia. ' +
+    'Las constancias salen de la hoja «Detracciones · Grupo» (se busca sola en su Drive) y se unen por empresa, RUC y serie-número. «Detracción (bien)» y «Det. S/» salen de la factura (XML o SIRE): es lo que corresponde detraer. ' +
+    'Se pone al día con cada puesta al día del grupo. Solo lee: no cambia la hoja de Detracciones. Se apaga en ⚙️ Opciones (🏦).'],
   ['📋 Registro SIRE (columna)', 'En 🧾 Comprobantes de cada libro dice si cada comprobante quedó en el registro que la empresa aceptó/presentó en el SIRE: ' +
     '✅ Aceptado · ✅ Aceptado · no estaba en la propuesta (se agregó) · ✅ Aceptado · con otro importe que la propuesta · 🟡 No anotado (estaba en la propuesta y quedó fuera ' +
     'del aceptado: en compras es crédito fiscal no tomado) · 🔵 Propuesta (el mes aún no se presenta). Los 🟡 se muestran pero no suman en el resumen ni en la liquidación. ' +
