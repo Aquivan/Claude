@@ -126,8 +126,7 @@ function CP_grpVista_(lib, datos) {
     h.setRowHeight(6, 34);
     h.getRange(6, 15).setNote('Neto S/ = Total S/ menos las notas de crédito aplicadas a ese comprobante. En ROSADO: la factura tuvo nota de crédito (la diferencia con «Total S/» es lo que restó). ' +
       'En las notas de crédito mismas va vacío. El detalle («N/C aplicadas S/») está en el libro de cada empresa.');
-    h.getRange(6, 18).setNote('🏦 Detracción pagada (de la hoja «Detracciones · Grupo», constancias de SUNAT):\n✔ = hay constancia de depósito de esta factura; clic para abrir la constancia.\n' +
-      '✔≠ = hay constancia pero el monto no es el de «Det. S/».\n✖ = la factura tiene detracción y no se encontró su constancia.\nVacío = sin detracción. «Detracción (bien)» y «Det. S/» salen de la factura (XML o SIRE): lo que corresponde detraer. Se apaga en ⚙️ Opciones (🏦).');
+    h.getRange(6, 18).setNote(CP_GRP_NOTA_DET_);
     [180, 64, 82, 110, 104, 96, 240, 300, 44, 100, 90, 90, 100, 104, 104, 170, 80, 34, 200, 180, 120, 120, 40, 40, 40, 40, 40, 64, 64, 70].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
     h.hideColumns(23, 5);
     // la tabla: una sola fórmula (se escribe en CP_grpVarias_, abajo)
@@ -163,6 +162,12 @@ function CP_grpVista_(lib, datos) {
     h.insertRowsAfter(h.getMaxRows(), (datos || []).length + 10 - h.getMaxRows());
   }
   if (String(h.getRange('A4').getFormula()).indexOf('SUMIF') < 0) h.getRange('A4').setFormula(fA4);   // pestaña de antes: totales sin 🟡
+  try {   // 🏦 «✔?» (hallada por monto): color propio y nota al día, también en pestañas ya armadas
+    var rs = h.getConditionalFormatRules(), hay = rs.some(function (r) { var b = r.getBooleanCondition(); return b && b.getCriteriaValues().join('') === '✔?'; });
+    if (!hay) h.setConditionalFormatRules([SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✔?').setBackground('#E0F2FE').setFontColor('#075985')
+      .setRanges([h.getRange(7, 18, Math.max(1, h.getMaxRows() - 6), 1)]).build()].concat(rs));
+    if (h.getRange(6, 18).getNote() !== CP_GRP_NOTA_DET_) h.getRange(6, 18).setNote(CP_GRP_NOTA_DET_);
+  } catch (e) { console.warn('regla ✔?: ' + e.message); }
   // listas al día (las empresas y los años cambian)
   h.getRange('B3').setDataValidation(regla(empresas));
   CP_GRP_ERR_ = '';
@@ -177,6 +182,9 @@ function CP_grpVista_(lib, datos) {
 
 var CP_GRP_VARIAS_ = '☑ Varias (marcar en la fila 5)';
 var CP_GRP_ERR_ = '';   // último error al escribir la fórmula de la tabla (lo informa la tarea «grupo»)
+var CP_GRP_NOTA_DET_ = '🏦 Detracción pagada (de la hoja «Detracciones · Grupo», constancias de SUNAT). Se buscan TODAS las facturas, anotadas o no, tengan o no detracción en la factura:\n' +
+  '✔ = hay constancia de esta factura (por su serie-número); clic para abrir la constancia.\n✔? = constancia hallada por monto (mismo proveedor, monto y fecha cercana, una sola posible): revísela.\n' +
+  '✔≠ = hay constancia pero el monto no es el de «Det. S/».\n✖ = la factura tiene detracción y no se encontró su constancia.\nVacío = sin detracción. «Detracción (bien)» y «Det. S/» salen de la factura (XML o SIRE): lo que corresponde detraer. Se apaga en ⚙️ Opciones (🏦).';
 
 /** Fila 5: una casilla por empresa (hasta 8). Con «☑ Varias» arriba, la tabla muestra solo las marcadas. Las marcas se conservan
  *  al ponerse al día. También (re)escribe la fórmula de la tabla, así las pestañas ya hechas reciben la opción sin rearmarse. */
@@ -267,51 +275,95 @@ function CP_serieNum_(t) {
   return m ? m[1] + '-' + m[2] : '';
 }
 
-/** Constancias de detracción por factura: {rucEmpresa|rucOtro|SERIE-N: {n, monto, url}}. lib: 'compra' (pagué) o 'venta' (me depositaron). */
+/** Fecha (Date, «dd/mm/aaaa» o «aaaa-mm-dd») → milisegundos, o null. */
+function CP_detFecha_(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v.getTime();
+  var t = String(v || ''), m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]).getTime();
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null;
+}
+
+/** Constancias de detracción. lib: 'compra' (pagué) o 'venta' (me depositaron).
+ *  Devuelve {mapa: {rucEmpresa|rucOtro|SERIE-N: {n, monto, url, ids}}, lista: [{id, emp, otro, doc, monto, fecha, url}]} (lista: todas, también las sin serie-número). */
 function CP_detConstancias_(lib) {
   var ss = CP_hojaDetracciones_();
   if (!ss) return null;
+  var out = { mapa: {}, lista: [] };
   var h = ss.getSheetByName('Detracciones');
-  if (!h || h.getLastRow() < 4) return {};
+  if (!h || h.getLastRow() < 4) return out;
   var n = h.getLastRow() - 3, nc = h.getLastColumn(), cab = h.getRange(3, 1, 1, nc).getValues()[0].map(String);
   var c = function (t) { return cab.indexOf(t); };
   var I = { emp: c('RUC empresa'), rol: c('Rol'), prov: c('RUC proveedor'), adq: c('RUC adquiriente'), ref: c('Ref. documento'), comp: c('Comprobante'),
-            monto: c('Monto S/'), pdf: c('Constancia PDF') };
-  if (I.emp < 0 || I.rol < 0 || I.prov < 0 || I.monto < 0) return {};
+            monto: c('Monto S/'), pdf: c('Constancia PDF'), fecha: c('Fecha de pago') };
+  if (I.emp < 0 || I.rol < 0 || I.prov < 0 || I.monto < 0) return out;
   var v = h.getRange(4, 1, n, nc).getValues();
   var links = I.pdf >= 0 ? h.getRange(4, I.pdf + 1, n, 1).getRichTextValues() : [];
-  var out = {};
   v.forEach(function (r, i) {
     var rol = String(r[I.rol]), compra = /pagu|adquir|COMPRA/i.test(rol), venta = /deposit|proveedor|VENTA/i.test(rol) && !compra;
     if ((lib === 'compra' && !compra) || (lib === 'venta' && !venta)) return;
     var otro = String(lib === 'compra' ? r[I.prov] : (I.adq >= 0 ? r[I.adq] : '')).replace(/\D/g, '');
     var doc = CP_serieNum_(I.ref >= 0 && r[I.ref] ? r[I.ref] : (I.comp >= 0 ? r[I.comp] : ''));
-    if (!doc) return;
-    var k = String(r[I.emp]).replace(/\D/g, '') + '|' + otro + '|' + doc, x = out[k] || (out[k] = { n: 0, monto: 0, url: '' });
-    x.n++; x.monto += Number(r[I.monto]) || 0;
     var u = links[i] && links[i][0] && links[i][0].getLinkUrl();
+    var k = { id: out.lista.length, emp: String(r[I.emp]).replace(/\D/g, ''), otro: otro, doc: doc, monto: Number(r[I.monto]) || 0,
+              fecha: I.fecha >= 0 ? CP_detFecha_(r[I.fecha]) : null, url: u || '' };
+    out.lista.push(k);
+    if (!doc) return;
+    var key = k.emp + '|' + otro + '|' + doc, x = out.mapa[key] || (out.mapa[key] = { n: 0, monto: 0, url: '', ids: [] });
+    x.n++; x.monto += k.monto; x.ids.push(k.id);
     if (u && !x.url) x.url = u;
   });
   return out;
 }
 
-/** Llena «🏦 Det. pagada» (✔ / ✔≠ / ✖) y «url constancia» en las filas de _GCompras / _GVentas. Apagado en ⚙️ Opciones → vacío. */
+/** Llena «🏦 Det. pagada» y «url constancia» en las filas de _GCompras / _GVentas. Revisa TODAS las facturas (anotadas o no en SIRE,
+ *  con o sin detracción en la factura). 1) por serie-número → ✔ / ✔≠ / ×n. 2) las que quedan, por monto: misma empresa y proveedor,
+ *  constancia sin usar, monto = «Det. S/» (o un % de detracción del total), pagada desde 5 días antes hasta 1 año después de la factura,
+ *  y que sea la ÚNICA pareja posible de los dos lados → ✔?. 3) con detracción y sin constancia → ✖. Apagado en ⚙️ Opciones → vacío. */
 function CP_grpDetPagadas_(lib, filas) {
   var C = {}; CP_GRP_DCOLS_.forEach(function (t, i) { C[t] = i; });
   var iT = C['🏦 Det. pagada'], iU = C['url constancia'];
   filas.forEach(function (f) { f[iT] = ''; f[iU] = ''; });
   if (CP_cfg_().detPagada === false) return { apagado: true };
-  var mapa = CP_detConstancias_(lib), con = 0, falta = 0;
-  if (!mapa) return { hoja: false };
-  filas.forEach(function (f) {
-    if (/^0[78]/.test(String(f[C['Tipo']])) || /^🟡/.test(String(f[C['📋 Registro SIRE']]))) return;   // notas y «No anotadas»: no
-    var x = mapa[String(f[C['RUC empresa']]) + '|' + String(f[C['RUC']]).replace(/\D/g, '') + '|' + CP_serieNum_(f[C['Serie-N°']])];
-    var det = Number(f[C['Det. S/']]) || 0, tiene = det > 0 || String(f[C['Detracción (bien)']] || '') !== '';
+  var K = CP_detConstancias_(lib), con = 0, falta = 0, porMonto = 0;
+  if (!K) return { hoja: false };
+  var usada = {}, pend = [], DIA = 864e5;
+  filas.forEach(function (f, i) {
+    if (/^0[78]/.test(String(f[C['Tipo']]))) return;   // notas de crédito / débito: no llevan detracción propia
+    var emp = String(f[C['RUC empresa']]), otro = String(f[C['RUC']]).replace(/\D/g, '');
+    var x = K.mapa[emp + '|' + otro + '|' + CP_serieNum_(f[C['Serie-N°']])];
+    var det = Number(f[C['Det. S/']]) || 0;
     if (x) {
       f[iT] = det > 0 && Math.abs(Math.round(x.monto) - Math.round(det)) > 1 ? '✔≠' : '✔';
       if (x.n > 1) f[iT] += '×' + x.n;
       f[iU] = x.url; con++;
-    } else if (tiene) { f[iT] = '✖'; falta++; }
+      x.ids.forEach(function (id) { usada[id] = 1; });
+    } else pend.push(i);
   });
-  return { hoja: true, con: con, falta: falta };
+  // 2) por monto: candidatas de cada factura pendiente entre las constancias que ninguna factura usó
+  var tasas = [0.04, 0.10, 0.12, 0.015, 0.15, 0.09];
+  var libres = {};
+  K.lista.forEach(function (k) { var g = k.emp + '|' + k.otro; if (!usada[k.id] && k.monto > 0) (libres[g] = libres[g] || []).push(k); });
+  var cands = {}, porConst = {};
+  pend.forEach(function (i) {
+    var f = filas[i], L = libres[String(f[C['RUC empresa']]) + '|' + String(f[C['RUC']]).replace(/\D/g, '')];
+    if (!L) return;
+    var det = Number(f[C['Det. S/']]) || 0, tot = Number(f[C['Total S/']]) || 0, fe = CP_detFecha_(f[C['Fecha']]);
+    var ok = L.filter(function (k) {
+      if (fe != null && k.fecha != null && (k.fecha < fe - 5 * DIA || k.fecha > fe + 366 * DIA)) return false;
+      if (det > 0) return Math.abs(k.monto - det) <= 1;
+      return tot > 0 && tasas.some(function (t) { return Math.abs(k.monto - Math.round(tot * t)) <= 1; });
+    });
+    if (ok.length) { cands[i] = ok; ok.forEach(function (k) { (porConst[k.id] = porConst[k.id] || []).push(i); }); }
+  });
+  Object.keys(cands).forEach(function (i) {
+    var ok = cands[i];
+    if (ok.length === 1 && porConst[ok[0].id].length === 1) { filas[i][iT] = '✔?'; filas[i][iU] = ok[0].url; porMonto++; }   // única de los dos lados
+  });
+  // 3) con detracción en la factura y sin constancia
+  pend.forEach(function (i) {
+    var f = filas[i];
+    if (!f[iT] && ((Number(f[C['Det. S/']]) || 0) > 0 || String(f[C['Detracción (bien)']] || '') !== '')) { f[iT] = '✖'; falta++; }
+  });
+  return { hoja: true, con: con, porMonto: porMonto, falta: falta };
 }
