@@ -455,6 +455,30 @@ def pedido_duplicado():
     return buf.getvalue()
 
 
+def con_carta():
+    """Estado de cuenta con una carta del banco pegada al final (aviso de tarifas, con su propia «PAGINA 1 DE 1»):
+    la carta no es otro estado de cuenta, el archivo debe salir como UNO solo."""
+    import pikepdf
+    m, v = generar(21, 25, mes=4)
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    c.setFont("Helvetica", 9)
+    c.drawString(W - 140, H - 40, "PAGINA 1 DE 1")
+    for i, t in enumerate(["15 de marzo de 2026", "Estimado cliente:", "Le informamos que a partir del 15 de mayo del 2026 nuestro tarifario",
+                           "se modificara de acuerdo al siguiente detalle:", "Tarifa vigente 10.00   Tarifa nueva 12.00"]):
+        c.drawString(60, H - 90 - 14 * i, t)
+    _pie(c, W)
+    c.showPage()
+    c.save()
+    salida = pikepdf.new()
+    for datos in (pdf_tipo_a(m, v, mes=4), buf.getvalue()):
+        salida.pages.extend(pikepdf.open(io.BytesIO(datos)).pages)
+    out = io.BytesIO()
+    salida.save(out)
+    return out.getvalue(), v
+
+
 def hacer(carpeta):
     os.makedirs(carpeta, exist_ok=True)
     casos = []

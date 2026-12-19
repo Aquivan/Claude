@@ -678,6 +678,18 @@ def leer_estado(datos, nombre, opciones=None):
         return _leer_grupo(datos, nombre, pags, set(sin_texto), o, avisos, completo=True)
     partes = [_leer_grupo(datos, nombre, g, set(sin_texto), o, list(avisos), completo=False) for g in grupos]
     partes.sort(key=lambda r: (r["desde"] or "", r["hasta"] or ""))
+    # cartas y avisos del banco que vienen pegados al estado de cuenta (tarifario, comunicados): no son otro estado de
+    # cuenta; se quitan para que el archivo sea UNO solo (si no, la hoja lo creía «otro documento» y no lo ordenaba)
+    eecc = [r for r in partes if r["cuadre"]["estado"] != "otro_doc" or r["cuadre"]["n"]]
+    if eecc and len(eecc) < len(partes):
+        quitadas = sum(r["paginas"] for r in partes if r not in eecc)
+        partes = eecc
+        avisos = avisos + ["%d página(s) de carta o aviso del banco (no son movimientos)" % quitadas]
+        if len(partes) == 1:
+            r = partes[0]
+            r["paginas"] = len(pags)
+            r["avisos"] = avisos + [a for a in r["avisos"] if a not in avisos]
+            return r
     return _juntar(partes, len(pags), avisos)
 
 

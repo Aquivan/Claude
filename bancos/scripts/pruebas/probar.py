@@ -116,6 +116,12 @@ def main():
     ok2 = r2["cuadre"]["estado"] == "otro_doc"
     malos += 0 if (ok1 and ok2) else 1
     print(("✅" if ok1 and ok2 else "❌"), "no son estados de cuenta →", r.get("tipo_doc"), "/", r2.get("tipo_doc"))
+    # carta del banco pegada al final del estado de cuenta: sigue siendo UN estado de cuenta (si no, no se ordenaba)
+    datos, v = hacer_ejemplos.con_carta()
+    r = leer_estado(datos, "eecc.pdf", {"ocr": False})
+    ok = not r.get("partes") and r["cuadre"]["estado"] == "cuadra" and r["cuadre"]["n"] == v["n"] and r["periodo"] == "202604"
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "carta del banco pegada al estado de cuenta →", len(r.get("partes") or []), "partes ·", r["cuadre"]["estado"], r["cuadre"]["n"], r["periodo"])
     # empresa por su NOMBRE en la cabecera (BanBif no trae el RUC): nombres y RUC inventados
     from bk_leer import rucs_por_nombre
     emp = [{"ruc": "20111111111", "nombre": "COMERCIAL ANDINA E.I.R.L."}, {"ruc": "20222222222", "nombre": "ANDINA S.A.C."},

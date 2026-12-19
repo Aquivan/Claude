@@ -57,7 +57,18 @@ function BK_mov_() { return BK_leerTabla_(BK_.H_DMOV, BK_MCOLS_).filter(function
 /** Solo los estados de cuenta (sin cronogramas, cartas, estados financieros… que el robot marcó «otro_doc», ni los
  *  📑 repetidos: el mismo estado de cuenta en otro archivo, ver BK_Mismos.js). */
 function BK_soloEstados_(A) { return A.filter(function (a) { return a.estado !== 'otro_doc' && !a.mismo; }); }
-function BK_archPorId_() { var o = {}; BK_arch_().forEach(function (a) { o[a.id] = a; }); return o; }
+/** Un renglón por archivo. Si un archivo tiene varios (varios meses, o una carta del banco pegada al estado de cuenta),
+ *  manda el estado de cuenta de verdad y, entre ellos, el del último mes; nunca la parte «no es estado de cuenta». */
+function BK_archPorId_() {
+  var o = {}, nota = function (a) { return [a.estado === 'otro_doc' ? 0 : 1, String(a.periodo || '')]; };
+  BK_arch_().forEach(function (a) {
+    var y = o[a.id];
+    if (!y) { o[a.id] = a; return; }
+    var na = nota(a), ny = nota(y);
+    if (na[0] > ny[0] || (na[0] === ny[0] && na[1] >= ny[1])) o[a.id] = a;
+  });
+  return o;
+}
 
 function BK_fecha_(iso) {
   var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);

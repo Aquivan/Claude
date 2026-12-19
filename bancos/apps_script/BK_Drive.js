@@ -114,18 +114,22 @@ function BK_nombreBanco_(clave) {
 
 /** Propuesta: archivos de 📥 Entrada ya leídos y con empresa reconocida → [{id, nombre, destino:'Empresa/2026/BCP'}] */
 function BK_propuestaOrden_() {
-  var raiz = BK_carpetaRaiz_(), entrada = BK_subcarpeta_(raiz, BK_.ENTRADA), arch = BK_archPorId_(), out = [], sin = [];
+  var raiz = BK_carpetaRaiz_(), entrada = BK_subcarpeta_(raiz, BK_.ENTRADA), arch = BK_archPorId_(), out = [], sin = [], por = [];
   var fs = entrada.getFiles();
   while (fs.hasNext()) {
     var a = fs.next();
     if (!BK_TIPOS_.test(a.getName())) continue;
     var r = arch[a.getId()];
-    if (!r || !r.empresa_ruc || r.error || r.estado === 'otro_doc') { sin.push(a.getName()); continue; }
+    if (!r || !r.empresa_ruc || r.error || r.estado === 'otro_doc') {
+      sin.push(a.getName());
+      por.push({ nombre: a.getName(), por: !r ? '⏳ aún no se lee' : r.estado === 'error' ? '❌ no se pudo leer' : r.estado === 'otro_doc' ? '⏭️ no es estado de cuenta' : '⚠️ sin empresa reconocida (arrástrelo a la carpeta de su empresa)' });
+      continue;
+    }
     if (r.mismo && BK_mismosSi_()) continue;   // 📑 repetido: va aparte (papelera u «Otros formatos»), ver BK_mismosPlan_
     var emp = BK_empresaPorRuc_(r.empresa_ruc), anio = String(r.periodo || '').slice(0, 4) || String(new Date().getFullYear());
     out.push({ id: a.getId(), nombre: a.getName(), destino: [emp ? emp.nombre : r.empresa_ruc, anio, BK_nombreBanco_(r.banco)] });
   }
-  return { mover: out, quedan: sin };
+  return { mover: out, quedan: sin, por: por };   // por: por qué se queda cada uno en Entrada
 }
 
 /** Todo lo que haría 📂 Ordenar: {p: propuesta de Entrada, otros: 📑 de otro formato, papel: copias a la papelera, vacias: carpetas vacías}. */

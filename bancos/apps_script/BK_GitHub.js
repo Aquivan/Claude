@@ -22,7 +22,21 @@ function BK_menuLeer() {
   try {
     BK_carpetaRaiz_();
     var n = BK_porLeer_('').length;
-    if (!n) { ui.alert('📥 No hay archivos nuevos ni cambiados en la carpeta. (Si mejoró el lector, use «🔁 Volver a leer TODO».)'); return; }
+    if (!n) {
+      // nada nuevo que leer: si algo leído sigue en 📥 Entrada, se ordena ahora y se dice por qué queda lo demás
+      var txt = '📥 No hay archivos nuevos ni cambiados: todo ya está leído.';
+      try {
+        var o = BK_ordenarPlan_(false);
+        if (o.total && BK_si_(BK_cfg_().ordenarAuto)) {
+          var hr = BK_ordenarHacer_(o, true);
+          txt += '\n\n📂 Ordenados ahora: ' + hr.nm + ' a su carpeta' + (hr.borrar.length ? ', ' + hr.borrar.length + ' copia(s) a la papelera' : '') + ' (ver 🩺 Registro; se deshace con ↩️).';
+        } else if (o.total) txt += '\n\n📂 Hay ' + o.total + ' archivo(s) para ordenar: menú 📂 Ordenar.';
+        var por = BK_propuestaOrden_().por;
+        if (por.length) txt += '\n\nSe quedan en 📥 Entrada (' + por.length + '):\n' + por.slice(0, 20).map(function (x) { return '• ' + x.nombre + ' — ' + x.por; }).join('\n');
+      } catch (e2) { console.warn('leer/ordenar: ' + e2.message); }
+      ui.alert(txt + '\n\n(Si mejoró el lector, use «🔁 Volver a leer TODO».)');
+      return;
+    }
     BK_pedirRobot_('hoja');
     BK_log_('📥 Leer ahora', n + ' archivo(s) por leer: pedido enviado al robot');
     ui.alert('📥 Pedido enviado: el robot leerá ' + n + ' archivo(s). Tarda unos minutos (los escaneados un poco más). ' +
