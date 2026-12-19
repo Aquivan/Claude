@@ -21,7 +21,7 @@ var BK_AYUDA_ = [
   ['5. Pestañas', '🏠 Panel: tarjetas y el cuadro del año (qué meses faltan o no cuadran). 🏢 General: saldo final, abonos, cargos o neto de cada cuenta y mes, con subtotal por empresa y total del grupo (por moneda). ' +
     'En 🏢 General, «Detalle = Solo empresas» muestra el CONSOLIDADO: una fila por empresa con todos sus bancos y cuentas juntos. ' +
     'Si a una suma le falta el estado de cuenta de alguna cuenta ese mes, la celda sale en amarillo y al pasar el mouse dice cuál falta. ' +
-    '🔎 Movimientos: todos los movimientos con filtros. 📂 Archivos: cada archivo leído con su estado y enlace. 🩺 Registro: qué hizo el robot con cada archivo.'],
+    '🔎 Movimientos: todos los movimientos con filtros. Las columnas van en 3 bloques de colores: 📄 azul = lo que dice el estado de cuenta (fecha, descripción, N° operación, cargo, abono, saldo, página); 🏷️ gris = lo que agrega la hoja (empresa, banco, cuenta, moneda, tipo, RUC, avisos), que se pliega con ➖/➕ arriba de las columnas; 🔗 verde = el cruce, que se muestra u oculta con el menú 👁️ Mostrar / ocultar la columna 🔗 Cruce (⚙️ Config → verCruces). Los libros de Drive van igual. 📂 Archivos: cada archivo leído con su estado y enlace. 🩺 Registro: qué hizo el robot con cada archivo.'],
   ['6. Libros por empresa y año', 'En la carpeta de cada empresa y año queda el libro «🏦 Bancos EMPRESA AÑO»: 📅 Resumen (arriba el consolidado de todas las cuentas de la empresa, por moneda y en soles; ' +
     'luego cada cuenta: saldo inicial, abonos, cargos, ITF, comisiones y saldo final de enero a diciembre), ' +
     'una pestaña por cuenta con sus movimientos y subtotal de cada mes, y ⚠️ Por revisar. Se rehacen solos (⚙️ Config → libros) o con el menú.'],

@@ -101,6 +101,50 @@ function BK_banda_(h, fila, nCol, texto, color) {
   h.setRowHeight(fila, fila === 1 ? 38 : 26);
 }
 
+/* Bloques de columnas: lo que dice el banco, lo que agrega la hoja y el cruce. Cada bloque con su color y su título
+   arriba; «Otros datos» se pliega con ➖/➕ (grupo de columnas) y la columna del cruce se muestra u oculta (⚙️ Config →
+   verCruces, menú 🔗). Si algo falla, la pestaña queda igual (solo es presentación). */
+var BK_BLOQ_ = {
+  eecc: { t: '📄 Lo que dice el estado de cuenta', fuerte: '#1d4e89', suave: '#dbeafe' },
+  otros: { t: '🏷️ Otros datos (los agrega la hoja) · ➖/➕ para plegar', fuerte: '#4b5563', suave: '#f3f4f6' },
+  cruce: { t: '🔗 Cruce', fuerte: '#047857', suave: '#d1fae5' }
+};
+
+/** partes = [[bloque, primera columna, cuántas], …]; filaBanda = fila del título del bloque; filaTit = fila de títulos. */
+function BK_bloques_(h, filaBanda, filaTit, partes) {
+  partes.forEach(function (p) {
+    var b = BK_BLOQ_[p[0]], r = h.getRange(filaBanda, p[1], 1, p[2]);
+    try {
+      (p[2] > 1 ? BK_combinar_(h, r) : r).setValue(b.t).setBackground(b.suave).setFontColor(b.fuerte).setFontWeight('bold')
+        .setFontSize(9).setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(false);
+      h.getRange(filaTit, p[1], 1, p[2]).setBackground(b.fuerte).setFontColor('#ffffff');
+      h.getRange(filaBanda, p[1], 2, p[2]).setBorder(null, true, null, true, null, null, '#ffffff', SpreadsheetApp.BorderStyle.SOLID_THICK);
+      // ➖/➕: el grupo se crea una sola vez (así se respeta si usted lo dejó plegado)
+      if (p[0] === 'otros' && !h.getColumnGroupDepth(p[1])) h.getRange(1, p[1], 1, p[2]).shiftColumnGroupDepth(1);
+    } catch (e) { console.warn('bloques: ' + e.message); }
+  });
+  var c = partes.filter(function (p) { return p[0] === 'cruce'; })[0];
+  if (c) BK_verCrucesEn_(h, c[1]);
+}
+
+/** ¿Se ve la columna del cruce? (⚙️ Config → verCruces; con los cruces apagados, nunca) */
+function BK_verCruces_() { var c = BK_cfg_(); return BK_si_(c.verCruces) && BK_si_(c.cruces); }
+
+function BK_verCrucesEn_(h, col) {
+  try { if (BK_verCruces_()) h.showColumns(col); else h.hideColumns(col); } catch (e) { console.warn('ver cruces: ' + e.message); }
+}
+
+/** Menú 🔗 Mostrar / ocultar cruces: cambia ⚙️ Config → verCruces y lo aplica al momento en 🔎 Movimientos. */
+function BK_menuVerCruces() {
+  var ui = SpreadsheetApp.getUi(), ver = !BK_si_(BK_cfg_().verCruces);
+  BK_cfgPoner_('verCruces', ver ? 'SI' : 'NO');
+  var h = BK_ss_().getSheetByName(BK_.H_MOV);
+  if (h) BK_verCrucesEn_(h, BK_MOVCOL_.cruce);
+  ui.alert((ver ? '👁️ Columna 🔗 Cruce visible.' : '🙈 Columna 🔗 Cruce oculta.') +
+    (ver && !BK_si_(BK_cfg_().cruces) ? '\n\nOjo: los cruces están apagados (⚙️ Config → cruces = NO).' : '') +
+    '\nEn los libros de Drive se aplica en la próxima puesta al día.');
+}
+
 function BK_celdaFiltro_(h, a1Etiqueta, etiqueta, a1Valor, lista, def) {
   h.getRange(a1Etiqueta).setValue(etiqueta).setFontWeight('bold').setHorizontalAlignment('right').setFontColor(BK_.C.tinta);
   var c = h.getRange(a1Valor), v = c.getValue();
@@ -418,6 +462,8 @@ function BK_vistaGeneral_(A, M) {
 
 /* ------------------------------------------------------------ 🔎 Movimientos (fórmula con filtros) */
 
+var BK_MOVCOL_ = { cruce: 15 };   // 🔎 Movimientos: columna del cruce (O)
+
 function BK_vistaMov_(M) {
   var h = BK_hoja_(BK_.H_MOV), NC = 15;
   var uniq = function (k) { var s = {}; M.forEach(function (m) { if (m[k] !== '' && m[k] !== null) s[m[k]] = 1; }); return Object.keys(s).sort(); };
@@ -426,6 +472,8 @@ function BK_vistaMov_(M) {
   h.getRange(1, 1, 7, h.getMaxColumns()).breakApart();
   BK_banda_(h, 1, NC, '🔎 Movimientos — filtre con las celdas amarillas (se actualiza al instante)');
   h.getRange(2, 1, 1, NC).clear();
+  BK_combinar_(h, h.getRange(2, 1, 1, NC)).setValue('Los montos se suman por separado aunque haya soles y dólares: filtre por cuenta o moneda para totales exactos. Repetidos entre estados de cuenta: no se muestran.')
+    .setFontColor('#6b7280').setFontSize(8);
   var grupos = BK_grupos_();
   BK_celdaFiltro_(h, 'A3', 'Empresa', BK_FIL_.mov.empresa, ['Todas'].concat(grupos.map(function (g) { return g.etiqueta; })).concat(uniq('empresa')), 'Todas');
   BK_celdaFiltro_(h, 'C3', 'Banco', BK_FIL_.mov.banco, ['Todos'].concat(uniq('banco')), 'Todos');
@@ -438,22 +486,22 @@ function BK_vistaMov_(M) {
   var OPC_CRU = ['Todos', '✅ Cruzados', '🟡 Por elegir', '⬜ Sin pareja', '— Sin cruce (ITF, comisiones…)'];
   BK_celdaFiltro_(h, 'A4', '🔗 Cruce', BK_FIL_.mov.cruce, OPC_CRU, 'Todos');
   // totales de lo filtrado
-  h.getRange(5, 1, 1, NC).setValues([['Movimientos', '=COUNT(A8:A)', '', 'Abonos', '=SUM(I8:I)', '', 'Cargos', '=SUM(H8:H)', '', 'Neto', '=E5-H5', '', '', '', '']])
+  h.getRange(5, 1, 1, NC).setValues([['Movimientos', '=COUNT(A8:A)', '', 'Abonos', '=SUM(E8:E)', '', 'Cargos', '=SUM(D8:D)', '', 'Neto', '=E5-H5', '', '', '', '']])
     .setFontWeight('bold').setBackground(BK_.C.claro).setFontColor(BK_.C.tinta);
   h.getRange('B5').setNumberFormat('0'); h.getRange('E5').setNumberFormat('#,##0.00'); h.getRange('H5').setNumberFormat('#,##0.00'); h.getRange('K5').setNumberFormat('#,##0.00;[Red]-#,##0.00');
   h.getRange(6, 1, 1, NC).clear();
-  BK_combinar_(h, h.getRange(6, 1, 1, NC)).setValue('Los montos se suman por separado aunque haya soles y dólares: filtre por cuenta o moneda para totales exactos. Repetidos entre estados de cuenta: no se muestran.')
-    .setFontColor('#6b7280').setFontSize(8);
-  var tit = ['Fecha', 'Empresa', 'Banco', 'Cuenta', 'Mon.', 'Descripción', 'N° operación', 'Cargo', 'Abono', 'Saldo', 'Tipo', 'RUC', '🔗 Cruce', 'Avisos', 'Pág.'];
+  // A–G lo que dice el banco · H–N lo que agrega la hoja · O el cruce
+  var tit = ['Fecha', 'Descripción', 'N° operación', 'Cargo', 'Abono', 'Saldo', 'Pág.', 'Empresa', 'Banco', 'Cuenta', 'Mon.', 'Tipo', 'RUC', 'Avisos', '🔗 Cruce'];
   h.getRange(7, 1, 1, NC).setValues([tit]).setFontWeight('bold').setBackground(BK_.C.titulo).setFontColor('#fff').setHorizontalAlignment('center');
+  BK_bloques_(h, 6, 7, [['eecc', 1, 7], ['otros', 8, 7], ['cruce', BK_MOVCOL_.cruce, 1]]);
   var n = Math.max(h.getMaxRows() - 7, 1);
-  h.getRange(8, 1, n, NC).clearContent();
+  h.getRange(8, 1, n, NC).clearContent().setNumberFormat('General').setFontSize(10).setFontColor('#000000');   // las columnas cambiaron de lugar
   var D = "'" + BK_.H_DMOV + "'!";
   var col = function (c) { return D + c + '2:' + c; };
   // 👥 grupos: la empresa del movimiento (por su RUC) está en la lista del grupo elegido
   var txt = function (t) { return '"' + String(t).replace(/"/g, '""') + '"'; };
   var enGrupo = grupos.map(function (g) { return '+($B$3=' + txt(g.etiqueta) + ')*ISNUMBER(MATCH(' + col('B') + ',{' + g.rucs.map(txt).join(',') + '},0))'; }).join('');
-  var f = '=IFERROR(SORT(FILTER({' + [col('G'), col('C'), col('D'), col('E'), col('F'), col('I'), col('J'), col('K'), col('L'), col('M'), col('O'), col('P'), col('U'), col('R'), col('Q')].join(',') + '},' +
+  var f = '=IFERROR(SORT(FILTER({' + [col('G'), col('I'), col('J'), col('K'), col('L'), col('M'), col('Q'), col('C'), col('D'), col('E'), col('F'), col('O'), col('P'), col('R'), col('U')].join(',') + '},' +
     col('A') + '<>"",' + col('T') + '<>1,' +
     '(($B$3="Todas")+(' + col('C') + '=$B$3)' + enGrupo + ')>0,' +
     '(($D$3="Todos")+(' + col('D') + '=$D$3))>0,' +
@@ -466,19 +514,19 @@ function BK_vistaMov_(M) {
     '),1,TRUE),"Sin movimientos con estos filtros")';
   h.getRange('A8').setFormula(f);
   h.getRange(8, 1, n, 1).setNumberFormat('dd/mm/yyyy');
-  h.getRange(8, 8, n, 3).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
-  h.getRange(8, 7, n, 1).setNumberFormat('@');
+  h.getRange(8, 4, n, 3).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
+  h.getRange(8, 3, n, 1).setNumberFormat('@');
   h.getRange(8, 14, n, 1).setFontColor('#9b1c1c').setFontSize(8);
-  h.getRange(8, 13, n, 1).setFontSize(8).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  h.getRange(8, 15, n, 1).setFontSize(8).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
   // banda alterna y fucsia en las filas con aviso
   var rango = h.getRange(8, 1, n, NC);
   h.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A8<>"",$N8<>"")').setBackground(BK_.C.fucsia).setRanges([rango]).build(),
-    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground(BK_.C.ok).setFontColor(BK_.C.okT).setRanges([h.getRange(8, 13, n, 1)]).build(),
-    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🟡').setBackground(BK_.C.duda).setFontColor(BK_.C.dudaT).setRanges([h.getRange(8, 13, n, 1)]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('✅').setBackground(BK_.C.ok).setFontColor(BK_.C.okT).setRanges([h.getRange(8, 15, n, 1)]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('🟡').setBackground(BK_.C.duda).setFontColor(BK_.C.dudaT).setRanges([h.getRange(8, 15, n, 1)]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A8<>"",ISEVEN(ROW()))').setBackground('#f7f9fc').setRanges([rango]).build()
   ]);
-  [86, 170, 110, 120, 44, 330, 110, 100, 100, 110, 150, 100, 260, 200, 40].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+  [86, 330, 110, 100, 100, 110, 40, 170, 110, 120, 44, 150, 100, 200, 260].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
   h.setFrozenRows(7);
   h.setHiddenGridlines(true);
 }

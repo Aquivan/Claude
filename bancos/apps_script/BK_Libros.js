@@ -168,38 +168,40 @@ function BK_libroResumen_(ss, emp, anio, cuentas, Me) {
 }
 
 function BK_libroCuenta_(ss, c, Me) {
-  var nombre = BK_nombreCuenta_(c), h = BK_hojaDe_(ss, nombre, 99), NC = 10;
+  var nombre = BK_nombreCuenta_(c), h = BK_hojaDe_(ss, nombre, 99), NC = 10, F0 = 4;   // fila 2: bloques · 3: títulos · 4: datos
   var movs = Me.filter(function (m) { return m.banco === c.banco && String(m.cuenta || '(sin número)') === String(c.cuenta) && m.moneda === c.moneda; })
     .sort(function (a, b) { return a.fecha - b.fecha; });
   BK_combinar_(h, h.getRange(1, 1, 1, NC)).setValue('🏦 ' + c.empresa + ' · ' + c.banco + ' · ' + BK_mon_(c.moneda) + ' · cuenta ' + c.cuenta)
     .setBackground(BK_.C.titulo).setFontColor('#fff').setFontWeight('bold').setFontSize(12);
-  var tit = ['Fecha', 'Descripción', 'N° operación', 'Tipo', 'Cargo', 'Abono', 'Saldo', 'RUC', 'Avisos', '🔗 Cruce'];
-  h.getRange(2, 1, 1, NC).setValues([tit]).setFontWeight('bold').setBackground(BK_.C.claro).setFontColor(BK_.C.tinta);
+  // A–F lo que dice el banco · G–I lo que agrega la hoja · J el cruce
+  var tit = ['Fecha', 'Descripción', 'N° operación', 'Cargo', 'Abono', 'Saldo', 'Tipo', 'RUC', 'Avisos', '🔗 Cruce'];
+  h.getRange(3, 1, 1, NC).setValues([tit]).setFontWeight('bold').setHorizontalAlignment('center');
+  BK_bloques_(h, 2, 3, [['eecc', 1, 6], ['otros', 7, 3], ['cruce', 10, 1]]);
   var filas = [], est = [], mes = -1, ca = 0, ab = 0;
   var cerrar = function () {
     if (mes < 0) return;
-    filas.push(['', 'Subtotal ' + BK_.MES[mes], '', '', ca, ab, '', '', '', '']); est.push('sub');
+    filas.push(['', 'Subtotal ' + BK_.MES[mes], '', ca, ab, '', '', '', '', '']); est.push('sub');
     ca = 0; ab = 0;
   };
   movs.forEach(function (m) {
     if (m.fecha.getMonth() !== mes) { cerrar(); mes = m.fecha.getMonth(); }
-    filas.push([m.fecha, m.descripcion, String(m.operacion || ''), m.tipo, Number(m.cargo) || '', Number(m.abono) || '', m.saldo, String(m.ruc || ''), m.avisos, String(m.cruce || '')]);
+    filas.push([m.fecha, m.descripcion, String(m.operacion || ''), Number(m.cargo) || '', Number(m.abono) || '', m.saldo, m.tipo, String(m.ruc || ''), m.avisos, String(m.cruce || '')]);
     est.push(m.avisos ? 'aviso' : 'n');
     ca = BK_r2_(ca + (Number(m.cargo) || 0)); ab = BK_r2_(ab + (Number(m.abono) || 0));
   });
   cerrar();
-  if (!filas.length) { h.getRange(3, 1).setValue('Sin movimientos.'); return nombre; }
-  h.getRange(3, 3, filas.length, 1).setNumberFormat('@'); h.getRange(3, 8, filas.length, 1).setNumberFormat('@');
-  h.getRange(3, 1, filas.length, NC).setValues(filas);
-  h.getRange(3, 1, filas.length, 1).setNumberFormat('dd/mm/yyyy');
-  h.getRange(3, 5, filas.length, 3).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
+  [84, 360, 110, 100, 100, 110, 150, 100, 220, 300].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
+  h.setFrozenRows(3);
+  if (!filas.length) { h.getRange(F0, 1).setValue('Sin movimientos.'); return nombre; }
+  h.getRange(F0, 3, filas.length, 1).setNumberFormat('@'); h.getRange(F0, 8, filas.length, 1).setNumberFormat('@');
+  h.getRange(F0, 1, filas.length, NC).setValues(filas);
+  h.getRange(F0, 1, filas.length, 1).setNumberFormat('dd/mm/yyyy');
+  h.getRange(F0, 4, filas.length, 3).setNumberFormat('#,##0.00;[Red]-#,##0.00;""');
   var fondos = est.map(function (s) { return new Array(NC).fill(s === 'sub' ? BK_.C.claro : s === 'aviso' ? BK_.C.fucsia : '#ffffff'); });
   var pesos = est.map(function (s) { return new Array(NC).fill(s === 'sub' ? 'bold' : 'normal'); });
-  h.getRange(3, 1, filas.length, NC).setBackgrounds(fondos).setFontWeights(pesos);
-  h.getRange(3, 9, filas.length, 1).setFontSize(8).setFontColor('#9b1c1c');
-  h.getRange(3, 10, filas.length, 1).setFontSize(8);
-  [84, 360, 110, 150, 100, 100, 110, 100, 220, 300].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
-  h.setFrozenRows(2);
+  h.getRange(F0, 1, filas.length, NC).setBackgrounds(fondos).setFontWeights(pesos);
+  h.getRange(F0, 9, filas.length, 1).setFontSize(8).setFontColor('#9b1c1c');
+  h.getRange(F0, 10, filas.length, 1).setFontSize(8);
   return nombre;
 }
 

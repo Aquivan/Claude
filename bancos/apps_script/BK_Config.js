@@ -42,6 +42,7 @@ var BK_CFG_ = [
   ['grupos', 'SI', 'Grupos de empresas que usted arma (menú 🏦 Bancos → 👥): salen como «👥 Nombre» en el filtro Empresa del Panel, General y Movimientos. NO = no se usan.'],
   ['tcCierre', 'compra', 'Total en soles de los saldos: los dólares se convierten con el tipo de cambio SBS de cierre de cada mes (BCRP). compra (lo usual para saldos en bancos) o venta. NO = no convertir.'],
   ['mismos', 'SI', '📑 El mismo estado de cuenta en dos archivos (dos copias, o PDF y Excel del mismo mes): se usa solo uno y el otro no se suma. Con 📂 Ordenar, la copia va a la papelera y el de otro formato a «📑 Otros formatos» (pregunta antes). NO = apagado.'],
+  ['verCruces', 'SI', '👁️ Mostrar la columna 🔗 Cruce en 🔎 Movimientos y en los libros. NO = oculta (los cruces se siguen haciendo). También con el menú 🔗 Mostrar / ocultar cruces.'],
   ['cruces', 'SI', '🔗 Segunda etapa: cruzar cada movimiento con detracciones, pagos a SUNAT y facturas (solo LEE esas hojas). NO = apagado (no cambia nada).'],
   ['hojaDetracciones', '', 'Hoja «Detracciones · Grupo» para los cruces (enlace o ID). Vacío = se busca sola en su Drive por el nombre. NO = no usarla.'],
   ['hojaDeclaraciones', '', 'Hoja «Declaraciones · Grupo» (pagos a SUNAT) para los cruces (enlace o ID). Vacío = se busca sola. NO = no usarla.'],
@@ -68,6 +69,7 @@ function onOpen() {
     .addSeparator()
     .addItem('🔗 Cruzar ahora (detracciones, pagos SUNAT y facturas)', 'BK_menuCruzar')
     .addItem('🗑️ Quitar cruces (deshacer)', 'BK_menuQuitarCruces')
+    .addItem('👁️ Mostrar / ocultar la columna 🔗 Cruce', 'BK_menuVerCruces')
     .addSeparator()
     .addItem('📂 Ordenar 📥 Entrada y repetidos (muestra la lista antes)', 'BK_menuOrdenar')
     .addItem('↩️ Deshacer el último ordenar', 'BK_menuDeshacerOrden')
