@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "7"
+VERSION_LECTOR = "8"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}
@@ -61,6 +61,41 @@ def bajar(fid, intentos=6):
     raise RuntimeError("Drive no respondió")
 
 
+def _drive(metodo, url, cuerpo=None, tipo="application/json"):
+    """Pedido a la API de Drive con el permiso que dio la hoja (si venció, pide otro)."""
+    for i in range(4):
+        try:
+            req = urllib.request.Request(url, data=cuerpo, method=metodo,
+                                         headers={"Authorization": "Bearer " + DRV["token"], "Content-Type": tipo})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                return json.loads(r.read().decode() or "{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 401 and i < 3:
+                DRV["token"] = puerta({"tarea": "bk_token"})["token"]
+                print("::add-mask::" + DRV["token"])
+                continue
+            if e.code in (429, 500, 502, 503, 504) and i < 3:
+                time.sleep(3 * (i + 1))
+                continue
+            raise
+
+
+def desbloquear(fid, datos):
+    """Deja el PDF SIN contraseña en el MISMO archivo de Drive (mismo nombre, carpeta y enlaces). Antes marca la versión
+    con contraseña para que Drive la guarde para siempre: así se puede volver atrás (menú 🔐 de la hoja).
+    Devuelve {rev, huella} (huella = tamaño-fecha, la misma que calcula la hoja, para no volver a leerlo)."""
+    import datetime
+    api = "https://www.googleapis.com/drive/v3/files/" + fid
+    rev = _drive("GET", api + "?fields=headRevisionId&supportsAllDrives=true").get("headRevisionId")
+    if not rev:
+        raise RuntimeError("sin versión anterior")
+    _drive("PATCH", api + "/revisions/" + rev + "?fields=id", json.dumps({"keepForever": True}).encode())
+    f = _drive("PATCH", "https://www.googleapis.com/upload/drive/v3/files/" + fid +
+               "?uploadType=media&supportsAllDrives=true&fields=size,modifiedTime", datos, "application/pdf")
+    t = datetime.datetime.fromisoformat(f["modifiedTime"].replace("Z", "+00:00"))
+    return {"rev": rev, "huella": "%s-%d" % (f.get("size", len(datos)), round(t.timestamp() * 1000))}
+
+
 def sin_empresa(r):
     """Para el registro público: solo números. Cuánto se parece el texto al nombre de una empresa del grupo (0 a 100)."""
     malos = [x for x in (r.get("partes") or [r]) if not x.get("rucs")]
@@ -75,11 +110,12 @@ def main():
     if not URL or not CLAVE:
         print("::error::Faltan BK_URL / BK_CLAVE")
         sys.exit(1)
+    import bk_leer
     from bk_leer import leer_estado
     maximo = int(os.environ.get("BK_MAX") or 40)
     solo_mirar = os.environ.get("BK_SOLO_MIRAR") == "1"
     cuenta = {"cuadra": 0, "diferencia": 0, "sin_saldo": 0, "error": 0, "otro_doc": 0}
-    movs_total = 0
+    movs_total = n_desbloq = n_sincta = 0
     inicio = time.time()
     vistos = set()
     quedan = 0
@@ -122,10 +158,22 @@ def main():
                       "sin_saldo": "❓ sin saldo", "otro_doc": "⏭️ no es estado de cuenta"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"],
                       " · %d estados de cuenta" % len(r["partes"]) if r.get("partes") else "", time.time() - t0))
                 if est != "otro_doc":
+                    sc = [x for x in (r.get("partes") or [r]) if not x.get("cuenta") and x["cuadre"]["estado"] != "otro_doc"]
+                    if sc:
+                        n_sincta += 1
+                        print("    sin número de cuenta · banco %s · %s" % (str(sc[0].get("banco") or "?")[:12], sc[0].get("metodo")))
                     pista = sin_empresa(r)
                     if pista:
                         print("    sin empresa · " + pista)
                 envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "r": r}
+                if getattr(bk_leer, "_CLAVE_USADA", "") and o.get("desbloquear") and not solo_mirar:
+                    try:      # ⚙️ Config → desbloquear: el PDF queda sin contraseña en Drive (con deshacer)
+                        limpio, _ = bk_leer.abrir_pdf(datos, [bk_leer._CLAVE_USADA])
+                        envio["desbloqueo"] = desbloquear(a["id"], limpio)
+                        n_desbloq += 1
+                        print("    🔓 quedó sin contraseña en Drive")
+                    except Exception as e:  # noqa: BLE001   (si falla, el archivo queda como estaba)
+                        print("    no se pudo quitar la contraseña (%s); queda como estaba" % type(e).__name__)
             except Exception as e:  # noqa: BLE001
                 cuenta["error"] += 1
                 tipo = "contraseña" if "contraseña" in str(e) else type(e).__name__
@@ -147,7 +195,8 @@ def main():
     if not solo_mirar:
         puerta({"tarea": "bk_fin", "cuenta": cuenta, "movimientos": movs_total, "quedan": quedan})
     print("RESUMEN: %d archivo(s) · ✅ %d cuadran · ⚠️ %d con diferencia · ❓ %d sin saldo · ❌ %d error · ⏭️ %d no son estados de cuenta · %d movimientos" % (
-        sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], cuenta["otro_doc"], movs_total))
+        sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], cuenta["otro_doc"], movs_total) +
+        (" · 🔓 %d quedaron sin contraseña" % n_desbloq if n_desbloq else "") + (" · %d sin número de cuenta" % n_sincta if n_sincta else ""))
 
 
 if __name__ == "__main__":

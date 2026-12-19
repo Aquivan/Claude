@@ -166,7 +166,9 @@ def cuenta_de(texto):
         for m in rx.finditer(t):
             if valida(m.group(1), veinte=(k == 0)):
                 return re.sub(r" ", "-", m.group(1))
-    for m in re.finditer(r"(?:N(?:RO|°|UMERO)?\.? ?(?:DE )?CUENTA|CTA\.?|CUENTA)\s*(?:N(?:RO|°)?\.?)?\s*:?\s*([0-9][0-9 \-]{6,30}[0-9])", t):
+    # «CTA SOLES CTE 123456789012» (BanBif): entre «CTA» y el número pueden ir la moneda y el tipo de cuenta
+    tipo = r"(?:\s+(?:SOLES|DOLARES|US\$|S/|M\.?N\.?|M\.?E\.?|CTE\.?|CORRIENTE|AHORROS?|AHO\.?|MAESTRA|SUELDO|CTS|EN|DE))*"
+    for m in re.finditer(r"(?:N(?:RO|°|UMERO)?\.? ?(?:DE )?CUENTA|CTA\.?|CUENTA)" + tipo + r"\s*(?:N(?:RO|°)?\.?)?\s*:?\s*([0-9][0-9 \-]{6,30}[0-9])", t):
         c = re.sub(r"\s+", "", m.group(1))
         if valida(c):
             return c

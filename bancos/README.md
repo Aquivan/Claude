@@ -57,6 +57,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
 | Catálogo de bancos: cómo se reconoce cada banco, títulos de columna, cuenta, moneda, periodo, tipo de movimiento | `scripts/bk_bancos.py` |
 | Motor: palabras con su posición → columnas por sus títulos → movimientos. Es el mismo para PDF, OCR y Excel | `scripts/bk_motor.py` |
 | Fechas, cargo/abono, corrección con el saldo y **cuadre** | `scripts/bk_cuadre.py` |
+| Dejar sin contraseña en Drive (y deshacer) | `scripts/bk_robot.py` (`desbloquear`), `apps_script/BK_Claves.js` |
 | Abrir y leer un archivo: contraseña (pikepdf), texto (pdfplumber), OCR (RapidOCR con modelos PP-OCR, y OpenCV para enderezar), Excel/CSV, Docling (opcional) | `scripts/bk_leer.py` |
 | IA de respaldo (Gemini, apagada por defecto); lo que lee pasa por el mismo cuadre | `scripts/bk_ia.py` |
 | Robot: pregunta a la hoja qué leer, baja de Drive, lee y manda a la hoja | `scripts/bk_robot.py`, workflow `bancos-leer.yml` |
@@ -81,6 +82,8 @@ Se probaron con estados de cuenta reales del usuario, que **no** están en el re
 | Scotiabank | PDF escaneado | el saldo anterior va arriba como «Saldo Final al 31 de …» del mes pasado y el del mes abajo con los totales en sus columnas; varios meses en un PDF sin «PÁGINA 1 DE n» (se separan por la fecha de corte de la cabecera); si el OCR corta la fecha de una fila se usa la fecha valor de al lado |
 | Banco de la Nación (detracciones) | PDF escaneado de muchos meses | se separa en un estado de cuenta por mes por la fecha de corte |
 | Cualquiera | PDF con contraseña | la contraseña suele ser el RUC de la empresa: se prueba sola (probado con BBVA y BanBif) |
+| Cualquiera | PDF con contraseña (2) | ⚙️ Config → desbloquear = SI: una vez abierto, el robot lo deja **sin contraseña** en el mismo archivo de Drive; la versión con contraseña queda guardada en Drive (pestaña oculta `_Claves`, menú 🔐 Volver a poner la contraseña) |
+| BanBif | cuenta «CTA SOLES CTE 0000…» | entre «CTA» y el número pueden ir la moneda y el tipo de cuenta |
 
 Los documentos que no son estados de cuenta (cronogramas, cartas, pedidos de duplicado, estados financieros, informes, protestos) quedan ⏭️.
 

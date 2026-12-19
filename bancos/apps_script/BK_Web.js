@@ -77,7 +77,7 @@ function BK_pendientes_(d) {
   va.forEach(function (f) { info[f.id] = { nombre: f.nombre, ruta: f.ruta, huella: f.md5, carpeta: f.carpetaId }; });
   BK_guardarPendInfo_(info);
   var claves = BK_contrasenas_().concat(BK_empresas_().map(function (e) { return e.ruc; }));
-  var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves,
+  var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves, desbloquear: BK_si_(cfg.desbloquear),
              empresas: BK_empresas_().map(function (e) { return { ruc: e.ruc, nombre: e.nombre }; }) };   // para reconocer la empresa por su nombre (BanBif)
   if (BK_si_(cfg.ia) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_clave = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }
   if (va.length) BK_log_('🤖 Robot leyendo', va.length + ' archivo(s)' + (l.length > va.length ? ' (quedan ' + (l.length - va.length) + ' para la siguiente vuelta)' : ''));
@@ -88,6 +88,7 @@ function BK_pendientes_(d) {
 function BK_resultado_(d) {
   var r = BK_guardarResultado_(d);
   var p = BK_pendInfo_()[d.id] || {};
+  if (d.desbloqueo && d.desbloqueo.rev) BK_desbloqGuardar_(d.id, d.desbloqueo.rev, p.nombre);
   if (d.error) BK_log_('❌ No se pudo leer', (p.nombre || d.id) + ': ' + String(d.error).slice(0, 200));
   else {
     var cu = d.r.cuadre || {};
@@ -145,6 +146,8 @@ function BK_estado_() {
            movimientos: Math.max(0, BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_).getLastRow() - 1), por_leer: BK_porLeer_('').length,
            auto: (function () { try { return BK_autoEstado_(); } catch (e) { return null; } })(),
            sin_empresa_por: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = (x.estado === 'otro_doc' ? 'no_eecc ' : '') + (x.banco || '?'); o[k] = (o[k] || 0) + 1; }); return o; })(),
+           sin_cuenta_por: (function () { var o = {}; a.filter(function (x) { return !x.cuenta && x.estado !== 'otro_doc' && x.estado !== 'error'; }).forEach(function (x) { var k = x.banco || '?'; o[k] = (o[k] || 0) + 1; }); return o; })(),
+           desbloqueados: BK_desbloqCuantos_(),
            ultimo_orden: (function () { try { var h = BK_ss_().getSheetByName('_Orden'); if (!h || h.getLastRow() < 2) return null; var v = h.getRange(2, 1, h.getLastRow() - 1, 6).getValues(), l = String(v[v.length - 1][0]), t = {};
              v.forEach(function (r) { if (String(r[0]) === l) t[r[5] || 'mover'] = (t[r[5] || 'mover'] || 0) + 1; }); return { auto: /^auto/.test(l), cuando: String(v[v.length - 1][1]), acciones: t }; } catch (e) { return null; } })(),
            cruces: (function () { try { return JSON.parse(BK_props_().getProperty('BK_CRU_RES') || 'null'); } catch (e) { return null; } })() };

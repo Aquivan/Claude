@@ -31,6 +31,7 @@ var BK_CFG_ = [
   ['horario', '7-19', '⏰ Entre qué horas trabaja lo automático (hora de Lima), ej. 7-19. 0-24 = todo el día.'],
   ['vigilar', 'SI', '👀 Con el token de GitHub guardado (menú 🔑): la hoja mira la carpeta cada 15 minutos y, si llegó algo nuevo, llama al robot al momento sin esperar las horas. NO = solo a las horas.'],
   ['ordenarAuto', 'SI', '📂 Después de cada lectura, ordenar solo (sin preguntar): de 📥 Entrada a Empresa / Año / Banco, la otra copia del mismo estado de cuenta a la papelera y el de otro formato a «📑 Otros formatos». Queda en 🩺 Registro y se deshace con ↩️. NO = solo con el menú 📂 Ordenar.'],
+  ['desbloquear', 'SI', '🔓 Si un PDF tiene contraseña y el robot la abre (con las guardadas en 🔐 o el RUC de la empresa), lo deja SIN contraseña en el mismo archivo de Drive (mismo nombre y lugar). Drive guarda la versión con contraseña: se deshace con 🔐 Volver a poner la contraseña. NO = no los toca.'],
   ['ocr', 'SI', 'Leer PDF escaneados con OCR (RapidOCR, modelos PP-OCR de PaddleOCR).'],
   ['reintentarOcr', 'SI', 'Si un PDF con texto no cuadra, probar también leyéndolo con OCR.'],
   ['docling', 'NO', 'Respaldo pesado (Docling) para formatos raros que no cuadran. Tarda más.'],
@@ -76,6 +77,7 @@ function onOpen() {
     .addItem('🔑 Guardar token de GitHub (para 📥 Leer ahora)', 'BK_menuToken')
     .addItem('🔑 Guardar clave de IA de respaldo (Gemini)', 'BK_menuClaveIA')
     .addItem('🔐 Guardar contraseñas de los PDF', 'BK_menuContrasenas')
+    .addItem('🔐 Volver a poner la contraseña (PDF que quedaron sin ella)', 'BK_menuDeshacerDesbloqueo')
     .addItem('📖 Ayuda', 'BK_menuAyuda')
     .addToUi();
 }

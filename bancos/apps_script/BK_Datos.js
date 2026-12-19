@@ -93,6 +93,7 @@ function BK_guardarResultado_(d) {
   var pend = BK_pendInfo_()[d.id] || {};
   var info = { nombre: pend.nombre || '', ruta: pend.ruta || [], huella: pend.huella || d.md5 || '', carpeta: pend.carpeta || '' };
   if (!info.nombre) { try { var f = DriveApp.getFileById(d.id); info.nombre = f.getName(); info.huella = BK_huella_(f); } catch (e) { /* sin acceso */ } }
+  if (d.desbloqueo && d.desbloqueo.huella) info.huella = d.desbloqueo.huella;   // quedó sin contraseña: su huella nueva (así no se vuelve a leer)
   var hA = BK_hojaDatos_(BK_.H_DARCH, BK_ACOLS_), hM = BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_);
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);

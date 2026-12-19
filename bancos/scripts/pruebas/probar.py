@@ -135,6 +135,14 @@ def main():
     ok = all(rucs_por_nombre(t, emp) == esp for t, esp in casos)
     malos += 0 if ok else 1
     print(("✅" if ok else "❌"), "nombre de empresa mal leído o pegado →", [rucs_por_nombre(t, emp) for t, _ in casos])
+    # número de cuenta con la moneda y el tipo en medio (BanBif): «CTA SOLES CTE 0000…»; nunca el CCI ni «MANTENIMIENTO DE CUENTA»
+    from bk_bancos import cuenta_de
+    casos = [("CTA SOLES CTE 123456789012 CCI 038-123-123456789012-34", "123456789012"),
+             ("CTA DOLARES CTE 987654321098", "987654321098"),
+             ("15 MANTENIMIENTO DE CUENTA 12.50 340.00", "")]
+    ok = all(cuenta_de(t) == esp for t, esp in casos)
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "cuenta con moneda y tipo en medio →", [cuenta_de(t) for t, _ in casos])
     print("RESULTADO:", "todo bien" if not malos else "%d con problemas" % malos)
     sys.exit(1 if malos else 0)
 
