@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "6"
+VERSION_LECTOR = "7"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}
@@ -59,6 +59,16 @@ def bajar(fid, intentos=6):
                 continue
             raise
     raise RuntimeError("Drive no respondió")
+
+
+def sin_empresa(r):
+    """Para el registro público: solo números. Cuánto se parece el texto al nombre de una empresa del grupo (0 a 100)."""
+    malos = [x for x in (r.get("partes") or [r]) if not x.get("rucs")]
+    if not malos:
+        return ""
+    p = max([x.get("pista_empresa") or [0, 0] for x in malos], key=lambda v: max(v))
+    return "banco %s · nombre más parecido: cabecera %d %% · resto de la página %d %%" % (
+        str(malos[0].get("banco") or "?")[:12], p[0], p[1])
 
 
 def main():
@@ -111,6 +121,10 @@ def main():
                 print("  %d/%d · %s · %d mov. · %s · %d pág.%s · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
                       "sin_saldo": "❓ sin saldo", "otro_doc": "⏭️ no es estado de cuenta"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"],
                       " · %d estados de cuenta" % len(r["partes"]) if r.get("partes") else "", time.time() - t0))
+                if est != "otro_doc":
+                    pista = sin_empresa(r)
+                    if pista:
+                        print("    sin empresa · " + pista)
                 envio = {"tarea": "bk_resultado", "id": a["id"], "md5": a.get("md5", ""), "version": VERSION_LECTOR, "r": r}
             except Exception as e:  # noqa: BLE001
                 cuenta["error"] += 1

@@ -399,6 +399,12 @@ def _texto_libre(paginas):
     return "\n".join(out)
 
 
+def _texto_movs(paginas):
+    """Los renglones de movimientos (los que empiezan con fecha) de las primeras páginas."""
+    from bk_motor import lineas, fecha_partes
+    return "\n".join(L["texto"] for p in paginas[:2] for L in lineas(p["words"]) if L["w"] and fecha_partes(L["w"][0]["t"]))
+
+
 def _anio_nombre(nombre):
     """Fecha de corte que a veces trae el nombre del archivo: «…-260131» (AAMMDD), «01-26» (MM-AA), «2026»."""
     n = re.sub(r"\.[A-Za-z]+$", "", nombre or "")
@@ -426,30 +432,72 @@ def _limpio(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _nucleo(nombre):
+    return re.sub(r"\s+", " ", _SUFIJOS.sub(" ", _limpio(nombre or ""))).strip()
+
+
+_OCR_IGUAL = str.maketrans("01L58", "OIISB")
+
+
+def _parecido(nucleo, texto):
+    """0..1: lo más parecido al nombre (sin espacios) dentro del texto (sin espacios). Aguanta errores de OCR y espacios
+    de más o de menos («A & B» = «A&B», «CORPORACI0N»)."""
+    import difflib
+    # letras que el escáner confunde: 0/O, 1/l/I, 5/S, 8/B (se igualan en los dos lados)
+    n, t = (re.sub(r"\s+", "", x).translate(_OCR_IGUAL) for x in (nucleo, texto))
+    if not n or not t:
+        return 0.0
+    if n in t:
+        return 1.0
+    mejor = 0.0
+    for L in (len(n) - 1, len(n), len(n) + 1):
+        for i in range(0, max(1, len(t) - L + 1)):
+            sm = difflib.SequenceMatcher(None, n, t[i:i + L])
+            if sm.real_quick_ratio() > mejor and sm.quick_ratio() > mejor:
+                mejor = max(mejor, sm.ratio())
+    return mejor
+
+
 def rucs_por_nombre(arriba, empresas):
-    """RUC de la empresa del grupo cuyo nombre sale en la cabecera (sin «E.I.R.L.», «S.A.C.»…). Primero el nombre
-    seguido; si no, todas sus palabras (personas: «APELLIDO NOMBRE» o «NOMBRE APELLIDO»). Solo si es UNA empresa."""
+    """RUC de la empresa del grupo cuyo nombre sale en el texto (sin «E.I.R.L.», «S.A.C.»…). 1) el nombre seguido;
+    2) todas sus palabras (personas: «APELLIDO NOMBRE» o «NOMBRE APELLIDO»); 3) parecido de 88 % o más (OCR, espacios).
+    Solo si es UNA empresa: si dos son igual de posibles, no adivina."""
     if not empresas or not arriba:
         return []
     t = " " + _limpio(arriba) + " "
     pal = set(t.split())
-    seguidos, sueltos = [], []
+    seguidos, sueltos, parecidos = [], [], []
     for e in empresas:
         ruc = re.sub(r"\D", "", str(e.get("ruc") or ""))
-        nucleo = re.sub(r"\s+", " ", _SUFIJOS.sub(" ", _limpio(e.get("nombre") or ""))).strip()
+        nucleo = _nucleo(e.get("nombre"))
         if len(ruc) != 11 or len(nucleo) < 4:
             continue
         if " " + nucleo + " " in t:
-            seguidos.append((len(nucleo), ruc))
+            seguidos.append((len(nucleo), ruc, nucleo))
         elif len(nucleo.split()) >= 2 and all(w in pal for w in nucleo.split()):
-            sueltos.append((len(nucleo), ruc))
-    for l in (seguidos, sueltos):
+            sueltos.append((len(nucleo), ruc, nucleo))
+        elif len(nucleo.replace(" ", "")) >= 8:
+            r = _parecido(nucleo, t)
+            if r >= 0.88:
+                parecidos.append((round(r, 3), ruc, nucleo))
+    for l in (seguidos, sueltos, parecidos):
         if l:
+            # «ANDINA» dentro de «COMERCIAL ANDINA»: queda el nombre más largo; dos empresas distintas: no adivina
+            l = [x for x in l if not any(x[2] != y[2] and x[2] in y[2] for y in l)]
             l.sort(reverse=True)
-            if len(l) == 1 or l[0][0] > l[1][0]:
+            if len({x[1] for x in l}) == 1:
                 return [l[0][1]]
-            return []      # dos empresas igual de posibles: mejor no adivinar
+            return []
     return []
+
+
+def pista_nombre(texto, empresas):
+    """Para el registro público: cuánto se parece (en %) el texto al nombre más parecido de una empresa. Solo el número."""
+    t = _limpio(texto or "")
+    return int(round(100 * max([_parecido(_nucleo(e.get("nombre")), t) for e in empresas or [] if len(_nucleo(e.get("nombre"))) >= 4] or [0])))
+
+
+RX_MONTO_LINEA = re.compile(r"\d[\d,.]*[.,]\d{2}(?!\d)")
 
 
 def _ruc_por_clave():
@@ -487,9 +535,21 @@ def _cabecera(paginas, nombre):
             if 1 <= d <= 31 and 1 <= mm <= 12:
                 largas.append("%04d-%02d-%02d" % (a, mm, d))
         corte = max(largas) if largas else _anio_nombre(nombre)
+    # ¿de qué empresa es? RUC de la cabecera → RUC que abrió el PDF → nombre en la cabecera → nombre en los renglones
+    # SIN montos de la primera página y del pie (no en los movimientos: una transferencia entre empresas del grupo confundiría)
+    rucs, pista = rucs_de(arriba) or _ruc_por_clave(), None
+    if not rucs and _EMPRESAS:
+        sin_montos = "\n".join(L for L in libre.split("\n") if not RX_MONTO_LINEA.search(L))
+        rucs = rucs_por_nombre(arriba, _EMPRESAS)
+        if not rucs:     # fuera de la cabecera solo cuentan las empresas que NO salen en los movimientos (esas son contrapartes)
+            movs = _limpio(_texto_movs(paginas))
+            libres = [e for e in _EMPRESAS if _parecido(_nucleo(e.get("nombre")), movs) < 0.88]
+            rucs = rucs_por_nombre(sin_montos, libres)
+        if not rucs:
+            pista = [pista_nombre(arriba, _EMPRESAS), pista_nombre(sin_montos, _EMPRESAS)]
     return {"banco": banco[0], "banco_nombre": banco[1], "cuenta": cuenta,
             "moneda": moneda_de(arriba) if arriba.strip() else moneda_de(todo), "desde": desde, "hasta": hasta, "corte": corte,
-            "rucs": rucs_de(arriba) or _ruc_por_clave() or rucs_por_nombre(arriba, _EMPRESAS)}
+            "rucs": rucs, "pista_empresa": pista}
 
 
 def _intento(paginas, cab, metodo):

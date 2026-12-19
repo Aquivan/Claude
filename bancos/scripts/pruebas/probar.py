@@ -127,6 +127,14 @@ def main():
     ok = all(rucs_por_nombre(t, emp) == esp for t, esp in casos)
     malos += 0 if ok else 1
     print(("✅" if ok else "❌"), "empresa por su nombre en la cabecera →", [rucs_por_nombre(t, emp) for t, _ in casos])
+    # BanBif: nombre mal leído, pegado o con símbolos; y dos empresas distintas a la vez → no adivina
+    casos = [("CLIENTE C0MERCIAL ANDlNA E I R L", ["20111111111"]),       # cero por O, l por I
+             ("COMERCIALANDINAEIRL", ["20111111111"]),                    # todo pegado
+             ("COMERCIAL ANDINA EIRL y QUISPE MAMANI ROSA", []),           # dos empresas: mejor no adivinar
+             ("COMERCIAL ANDES", [])]                                      # parecido pero no igual
+    ok = all(rucs_por_nombre(t, emp) == esp for t, esp in casos)
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "nombre de empresa mal leído o pegado →", [rucs_por_nombre(t, emp) for t, _ in casos])
     print("RESULTADO:", "todo bien" if not malos else "%d con problemas" % malos)
     sys.exit(1 if malos else 0)
 
