@@ -32,7 +32,7 @@ on:
           - crear-proyecto
           - ejecutar
       tarea:
-        description: "Tarea remota (solo con accion=ejecutar): ping, estado, rehacer, libros, releer"
+        description: "Tarea remota (solo con accion=ejecutar): ping, estado, rehacer, libros, releer, cruzar, vacias, renombrar"
         required: false
         default: "ping"
       anio:

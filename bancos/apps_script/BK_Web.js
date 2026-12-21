@@ -41,6 +41,7 @@ function BK_tarea_(d) {
   if (t === 'bk_fin') return BK_fin_(d);
   if (t === 'estado') return BK_estado_();
   if (t === 'cruzar') { var cr = BK_cruzar_(); return { ok: cr.ok, cruzados: cr.ok_n, por_elegir: cr.posibles, sin_pareja: cr.sin, fuentes: cr.fuentes, error: cr.error }; }   // solo números
+  if (t === 'renombrar') { var rp = BK_renPlan_(null), rr = rp.length ? BK_renHacer_(rp, 'pedido') : { n: 0, fallas: 0 }; if (rr.n) BK_vistaArchivos_(BK_arch_()); return { ok: true, plan: rp.length, renombrados: rr.n, fallas: rr.fallas }; }   // solo con aprobación del usuario (solo números)
   if (t === 'vacias') return BK_vaciasPapelera_();   // solo con aprobación del usuario: carpetas de empresa sin archivos a la papelera (solo números)
   if (t === 'rehacer') { BK_rehacer_(); try { BK_ordenarAuto_(); } catch (e) { BK_log_('⚠️ Ordenar automático', String(e.message || e).slice(0, 300)); } return BK_estado_(); }
   if (t === 'libros') { var lr = BK_rehacerLibros_(null); return { ok: true, libros: lr.n, faltan: lr.faltan.length }; }
