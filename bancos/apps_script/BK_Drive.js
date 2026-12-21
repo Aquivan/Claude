@@ -230,10 +230,15 @@ function BK_rutaDe_(f, raiz) {
 /** Después de cada vuelta del robot (⚙️ Config → ordenarAuto = SI): ordena solo, sin preguntar. Las carpetas vacías no se tocan. */
 function BK_ordenarAuto_() {
   if (!BK_si_(BK_cfg_().ordenarAuto)) return null;
-  var o = BK_ordenarPlan_(false);
-  if (!o.total) return { total: 0 };
-  var r = BK_ordenarHacer_(o, true);
-  return { total: o.total, movidos: r.nm, papelera: r.borrar.length, fallas: r.fallas };
+  var o = BK_ordenarPlan_(false), res = { total: 0 }, movidos = [];
+  if (o.total) {
+    var r = BK_ordenarHacer_(o, true);
+    movidos = r.hecho.filter(function (x) { return !x[3]; }).map(function (x) { return x[0]; });
+    res = { total: o.total, movidos: r.nm, papelera: r.borrar.length, fallas: r.fallas };
+  }
+  var rn = BK_renombrarAuto_(movidos);   // ✏️ con su nombre nuevo (⚙️ renombrar); si falla, no traba el orden
+  if (rn && rn.n) { res.renombrados = rn.n; BK_vistaArchivos_(BK_arch_()); }
+  return res;
 }
 
 function BK_menuOrdenar() {
@@ -253,7 +258,9 @@ function BK_menuOrdenar() {
     if (p.quedan.length) txt += 'Se quedan en Entrada ' + p.quedan.length + ' (sin leer o sin empresa).\n\n';
     if (ui.alert('📂 Ordenar', txt + '¿Seguir? (se puede deshacer: la papelera de Drive guarda los archivos 30 días)', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
     var r = BK_ordenarHacer_(o, false);
-    ui.alert('✅ Listo: ' + r.nm + ' archivo(s) en su carpeta' + (r.borrar.length ? ', ' + r.borrar.length + ' copia(s) repetida(s) en la papelera' : '') + (r.nv ? ', ' + r.nv + ' carpeta(s) vacía(s) en la papelera' : '') +
+    var rn = BK_renombrarAuto_(r.hecho.filter(function (x) { return !x[3]; }).map(function (x) { return x[0]; }));
+    if (rn && rn.n) BK_vistaArchivos_(BK_arch_());
+    ui.alert('✅ Listo: ' + r.nm + ' archivo(s) en su carpeta' + (rn && rn.n ? ' (' + rn.n + ' con nombre nuevo ✏️)' : '') + (r.borrar.length ? ', ' + r.borrar.length + ' copia(s) repetida(s) en la papelera' : '') + (r.nv ? ', ' + r.nv + ' carpeta(s) vacía(s) en la papelera' : '') +
       '. «↩️ Deshacer el último ordenar» los regresa' + (r.borrar.length || r.nv ? ' (y los saca de la papelera)' : '') + '.');
   } catch (e) { ui.alert('❌ ' + e.message); }
 }

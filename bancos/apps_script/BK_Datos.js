@@ -78,7 +78,7 @@ function BK_fecha_(iso) {
 /** Borra los renglones de un archivo (están juntos: se borran por bloques, de abajo hacia arriba). */
 function BK_borrarDe_(h, id) {
   var n = h.getLastRow() - 1;
-  if (n < 1) return;
+  if (n < 1) return 0;
   var col = h.getRange(2, 1, n, 1).getValues(), bloques = [], ini = -1;
   for (var i = 0; i <= n; i++) {
     var es = i < n && String(col[i][0]) === String(id);
@@ -86,6 +86,7 @@ function BK_borrarDe_(h, id) {
     if (!es && ini >= 0) { bloques.push([ini + 2, i - ini]); ini = -1; }
   }
   for (var k = bloques.length - 1; k >= 0; k--) h.deleteRows(bloques[k][0], bloques[k][1]);
+  return bloques.length;
 }
 
 /** ¿A qué empresa pertenece? 1) la carpeta Empresa/… 2) una cuenta ya conocida 3) el RUC que trae la cabecera. */
@@ -113,7 +114,7 @@ function BK_guardarResultado_(d) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    BK_borrarDe_(hA, d.id);
+    if (!BK_borrarDe_(hA, d.id) && typeof BK_renNuevo_ === 'function') BK_renNuevo_(d.id);   // ✏️ primera vez: se renombra solo cuando esté en su carpeta
     BK_borrarDe_(hM, d.id);
     var a = { id: d.id, nombre: info.nombre, ruta: (info.ruta || []).join(' / '), huella: info.huella, version: d.version || '', leido: BK_ahora_(), carpeta: info.carpeta };
     if (d.error || !d.r) {

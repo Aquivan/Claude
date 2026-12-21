@@ -32,6 +32,7 @@ var BK_CFG_ = [
   ['vigilar', 'SI', '👀 Con el token de GitHub guardado (menú 🔑): la hoja mira la carpeta cada 15 minutos y, si llegó algo nuevo, llama al robot al momento sin esperar las horas. NO = solo a las horas.'],
   ['ordenarAuto', 'SI', '📂 Después de cada lectura, ordenar solo (sin preguntar): de 📥 Entrada a Empresa / Año / Banco, la otra copia del mismo estado de cuenta a la papelera y el de otro formato a «📑 Otros formatos». Queda en 🩺 Registro y se deshace con ↩️. NO = solo con el menú 📂 Ordenar.'],
   ['desbloquear', 'SI', '🔓 Si un PDF tiene contraseña y el robot la abre (con las guardadas en 🔐 o el RUC de la empresa), lo deja SIN contraseña en el mismo archivo de Drive (mismo nombre y lugar). Drive guarda la versión con contraseña: se deshace con 🔐 Volver a poner la contraseña. NO = no los toca.'],
+  ['renombrar', 'SI', '✏️ Poner a cada estado de cuenta un nombre claro con lo que leyó el robot: «2026-03 · BCP · S · 1234 · EMPRESA A.pdf» (año-mes, banco, moneda, últimos 4 de la cuenta, empresa). Se hace solo al ordenar y con lo nuevo que llega a la carpeta de su empresa; lo ya ordenado, con el menú ✏️ Renombrar. Se deshace con ↩️ Volver a los nombres de antes. NO = no cambia nombres.'],
   ['ocr', 'SI', 'Leer PDF escaneados con OCR (RapidOCR, modelos PP-OCR de PaddleOCR).'],
   ['reintentarOcr', 'SI', 'Si un PDF con texto no cuadra, probar también leyéndolo con OCR.'],
   ['docling', 'NO', 'Respaldo pesado (Docling) para formatos raros que no cuadran. Tarda más.'],
@@ -74,6 +75,8 @@ function onOpen() {
     .addSeparator()
     .addItem('📂 Ordenar 📥 Entrada y repetidos (muestra la lista antes)', 'BK_menuOrdenar')
     .addItem('↩️ Deshacer el último ordenar', 'BK_menuDeshacerOrden')
+    .addItem('✏️ Renombrar estados de cuenta (año-mes · banco · cuenta · empresa)', 'BK_menuRenombrar')
+    .addItem('↩️ Volver a los nombres de antes', 'BK_menuRenDeshacer')
     .addItem('🔁 Volver a leer TODO (después de mejorar el lector)', 'BK_menuReleer')
     .addSeparator()
     .addItem('📁 Abrir la carpeta de estados de cuenta', 'BK_menuCarpeta')

@@ -577,6 +577,10 @@ function BK_vistaArchivos_(A) {
   h.getRange(3, 1, filas.length, 1).setBackgrounds(fondos).setFontWeight('bold');
   h.getRange(3, 17, filas.length, 1).setWrap(false).setFontSize(8).setFontColor('#4b5563');
   r.setBorder(true, true, true, true, false, true, BK_.C.borde, SpreadsheetApp.BorderStyle.SOLID);
+  try {   // ✏️ si se renombró: el nombre original como nota en «Archivo»
+    var orig = BK_renOriginales_();
+    if (Object.keys(orig).length) h.getRange(3, NC, filas.length, 1).setNotes(orden.map(function (a) { return [orig[a.id] ? 'Nombre original: ' + orig[a.id] : '']; }));
+  } catch (e) { console.warn('notas nombre: ' + e.message); }
   [110, 170, 110, 140, 44, 80, 82, 82, 50, 105, 105, 105, 105, 90, 130, 46, 320, 260].forEach(function (w, i) { h.setColumnWidth(i + 1, w); });
   h.setFrozenRows(2); BK_congelarA_(h);
   h.setHiddenGridlines(true);

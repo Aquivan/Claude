@@ -156,6 +156,8 @@ function BK_estado_() {
            sin_empresa_ia: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = String(x.estado) + '|ia=' + JSON.stringify(x.ia); o[k] = (o[k] || 0) + 1; }); return o; })(),
            ia_clave: !!BK_props_().getProperty('BK_IA_CLAVE'), ia_empresa: BK_si_(BK_cfg_().iaEmpresa),
            sin_empresa_titular: a.filter(function (x) { return !x.empresa_ruc && x.estado !== 'otro_doc'; }).filter(function (x) { return x.titular; }).length,
+           renombrados: (function () { try { var h = BK_ss_().getSheetByName('_Nombres'); return h && h.getLastRow() > 1 ? h.getRange(2, 6, h.getLastRow() - 1, 1).getValues().filter(function (r) { return !r[0]; }).length : 0; } catch (e) { return null; } })(),
+           renombrar_pendientes: (function () { try { return JSON.parse(BK_props_().getProperty('BK_REN_NUEVOS') || '[]').length; } catch (e) { return null; } })(),
            empresas_extra: (function () { try { var l = BK_extraFilas_(); return { filas: l.length, con_ruc: l.filter(function (x) { return x.ruc.length === 11; }).length }; } catch (e) { return null; } })(),
            en_entrada: (function () { try { var p = BK_propuestaOrden_(), o = { para_mover: p.mover.length }; p.por.forEach(function (x) { o[x.por.slice(0, 2)] = (o[x.por.slice(0, 2)] || 0) + 1; }); return o; } catch (e) { return String(e.message).slice(0, 80); } })(),
            ultimo_orden: (function () { try { var h = BK_ss_().getSheetByName('_Orden'); if (!h || h.getLastRow() < 2) return null; var v = h.getRange(2, 1, h.getLastRow() - 1, 6).getValues(), l = String(v[v.length - 1][0]), t = {};
