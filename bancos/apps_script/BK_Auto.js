@@ -71,6 +71,8 @@ function BK_vigilar() {
       BK_rehacer_();
       BK_despuesDeLeer_();
       BK_log_('🏢 Empresas extra', 'cambió la pestaña: empresas reasignadas y pestañas al día');
+    } else if (BK_si_(BK_cfg_().ordenarAuto)) {
+      BK_ordenarAuto_();   // 📂 algo en Entrada ya tiene empresa (p. ej. se reconoció con 🔄 Rehacer): a su carpeta, sin esperar al robot
     }
   } catch (e0) { console.warn('extra: ' + e0.message); }
   try {

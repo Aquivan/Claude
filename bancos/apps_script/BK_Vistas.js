@@ -20,7 +20,9 @@ var BK_EST_ = { cuadra: ['✅', 'ok'], diferencia: ['⚠️', 'mal'], sin_saldo:
 
 function BK_menuRehacer() {
   BK_rehacer_();
-  SpreadsheetApp.getActiveSpreadsheet().toast('Pestañas al día.', '🏦 Bancos', 4);
+  var o = null;
+  try { o = BK_ordenarAuto_(); if (o && o.papelera) BK_vistaArchivos_(BK_arch_()); } catch (e) { BK_log_('⚠️ Ordenar automático', String(e.message || e).slice(0, 300)); }   // 📂 lo que ya tiene empresa sale de Entrada
+  SpreadsheetApp.getActiveSpreadsheet().toast('Pestañas al día.' + (o && o.movidos ? ' 📂 ' + o.movidos + ' archivo(s) movidos a su carpeta.' : ''), '🏦 Bancos', 5);
 }
 
 /** Rehace todas las pestañas (después de cada vuelta del robot y con el menú). */
