@@ -120,12 +120,15 @@ def empresa_con_ia(r, datos, o):
         return ""
     res = bk_ia.empresa(primera_pagina(datos, getattr(bk_leer, "_CLAVE_USADA", "")), o.get("empresas") or [], o)
     if not res:
+        for x in sin:
+            x["ia_revisado"] = "falló"
         return ""
     import re
     if res.get("ruc") not in {re.sub(r"\D", "", str(e.get("ruc") or "")) for e in o.get("empresas") or []}:
         res["ruc"] = None                     # solo vale una empresa de la lista
     for x in sin + ([r] if r.get("partes") and not r.get("rucs") else []):
         x["titular"] = x.get("titular") or res["titular"]
+        x["ia_revisado"] = "si" if res["ruc"] else "no"
         if res["ruc"]:
             x["rucs"], x["empresa_por"] = [res["ruc"]], "ia"
     return "si" if res["ruc"] else "no"
@@ -202,6 +205,9 @@ def main():
                             print("    🤖 IA: " + ("empresa reconocida por el titular" if ia == "si" else "el titular no es ninguna empresa de la lista"))
                     except Exception as e:  # noqa: BLE001   (si la IA falla, queda como estaba)
                         print("    🤖 IA no respondió (%s)" % type(e).__name__)
+                        for x in (r.get("partes") or [r]):
+                            if not x.get("rucs"):
+                                x["ia_revisado"] = "falló"     # no se vuelve a pedir en cada vuelta (🔁 Volver a leer TODO sí)
                 if est != "otro_doc":
                     sc = [x for x in (r.get("partes") or [r]) if not x.get("cuenta") and x["cuadre"]["estado"] != "otro_doc"]
                     if sc:

@@ -51,9 +51,12 @@ function BK_tarea_(d) {
 /** Archivos que hay que leer: nuevos, cambiados, de una versión anterior del lector o pedidos con «Volver a leer TODO». */
 function BK_porLeer_(version) {
   var arch = BK_archPorId_(), releer = Number(BK_props_().getProperty('BK_RELEER') || 0);
+  var conIA = BK_si_(BK_cfg_().iaEmpresa) && !!BK_props_().getProperty('BK_IA_CLAVE');
   return BK_listar_().filter(function (f) {
     var a = arch[f.id];
     if (!a) return true;
+    // 🤖 sin empresa y la IA aún no lo miró (p. ej. la clave se guardó después): solo esos se vuelven a leer
+    if (conIA && !a.empresa_ruc && a.estado !== 'otro_doc' && a.estado !== 'error' && !a.ia) return true;
     if (String(a.huella) !== String(f.md5)) return true;
     if (version && String(a.version) !== String(version)) return true;
     if (releer && a.leido && BK_ms_(a.leido) < releer) return true;

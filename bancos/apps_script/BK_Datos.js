@@ -6,7 +6,7 @@
  * cuenta se cruzan en fechas, los movimientos repetidos se marcan (columna dup) y no se suman dos veces.
  */
 var BK_ACOLS_ = ['id', 'nombre', 'ruta', 'huella', 'version', 'leido', 'empresa_ruc', 'empresa', 'asignado', 'banco', 'cuenta', 'moneda',
-  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta', 'mismo', 'titular'];
+  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta', 'mismo', 'titular', 'ia'];
 var BK_MCOLS_ = ['arch', 'empresa_ruc', 'empresa', 'banco', 'cuenta', 'moneda', 'fecha', 'fvalor', 'descripcion', 'operacion', 'cargo', 'abono',
   'saldo', 'itf', 'tipo', 'ruc', 'pagina', 'avisos', 'periodo', 'dup', 'cruce'];
 
@@ -136,7 +136,8 @@ function BK_guardarResultado_(d) {
         a.metodo = r.metodo || ''; a.paginas = r.paginas || 0; a.n = cu.n || 0; a.estado = cu.estado || '';
         a.si = cu.saldo_inicial; a.sf = cu.saldo_final; a.tc = cu.total_cargos; a.ta = cu.total_abonos; a.titf = cu.total_itf;
         a.dif = cu.diferencia; a.pag_error = cu.pagina_error || ''; a.avisos = (r.avisos || []).join(' · ').slice(0, 900);
-        a.titular = String(r.titular || '').slice(0, 120);   // el nombre del titular que se leyó (para ver de quién es si queda sin empresa)
+        a.titular = String(r.titular || '').slice(0, 120);
+        a.ia = r.ia_revisado || '';   // la IA ya miró de quién es (si / no / falló): no se vuelve a preguntar   // el nombre del titular que se leyó (para ver de quién es si queda sin empresa)
         if (a.empresa_ruc && a.cuenta) BK_guardarCuenta_(a.cuenta, a.empresa_ruc, BK_nombreBanco_(a.banco), a.moneda);
         var filas = (r.movimientos || []).map(function (m) {
           var o = { arch: d.id, empresa_ruc: a.empresa_ruc, empresa: a.empresa, banco: BK_nombreBanco_(a.banco), cuenta: a.cuenta, moneda: a.moneda,
