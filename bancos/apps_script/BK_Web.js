@@ -80,6 +80,7 @@ function BK_pendientes_(d) {
   var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves, desbloquear: BK_si_(cfg.desbloquear),
              empresas: BK_empresas_().map(function (e) { return { ruc: e.ruc, nombre: e.nombre }; }) };   // para reconocer la empresa por su nombre (BanBif)
   if (BK_si_(cfg.ia) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_clave = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }
+  if (BK_si_(cfg.iaEmpresa) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_empresa = true; op.ia_clave_emp = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }   // solo para decir de quién es
   if (va.length) BK_log_('🤖 Robot leyendo', va.length + ' archivo(s)' + (l.length > va.length ? ' (quedan ' + (l.length - va.length) + ' para la siguiente vuelta)' : ''));
   return { ok: true, token: ScriptApp.getOAuthToken(), archivos: va.map(function (f) { return { id: f.id, nombre: f.nombre, md5: f.md5 }; }),
            quedan: l.length - va.length, opciones: op };
@@ -148,6 +149,8 @@ function BK_estado_() {
            sin_empresa_por: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = (x.estado === 'otro_doc' ? 'no_eecc ' : '') + (x.banco || '?'); o[k] = (o[k] || 0) + 1; }); return o; })(),
            sin_cuenta_por: (function () { var o = {}; a.filter(function (x) { return !x.cuenta && x.estado !== 'otro_doc' && x.estado !== 'error'; }).forEach(function (x) { var k = x.banco || '?'; o[k] = (o[k] || 0) + 1; }); return o; })(),
            desbloqueados: BK_desbloqCuantos_(),
+           ia_clave: !!BK_props_().getProperty('BK_IA_CLAVE'), ia_empresa: BK_si_(BK_cfg_().iaEmpresa),
+           sin_empresa_titular: a.filter(function (x) { return !x.empresa_ruc && x.estado !== 'otro_doc'; }).filter(function (x) { return x.titular; }).length,
            en_entrada: (function () { try { var p = BK_propuestaOrden_(), o = { para_mover: p.mover.length }; p.por.forEach(function (x) { o[x.por.slice(0, 2)] = (o[x.por.slice(0, 2)] || 0) + 1; }); return o; } catch (e) { return String(e.message).slice(0, 80); } })(),
            ultimo_orden: (function () { try { var h = BK_ss_().getSheetByName('_Orden'); if (!h || h.getLastRow() < 2) return null; var v = h.getRange(2, 1, h.getLastRow() - 1, 6).getValues(), l = String(v[v.length - 1][0]), t = {};
              v.forEach(function (r) { if (String(r[0]) === l) t[r[5] || 'mover'] = (t[r[5] || 'mover'] || 0) + 1; }); return { auto: /^auto/.test(l), cuando: String(v[v.length - 1][1]), acciones: t }; } catch (e) { return null; } })(),

@@ -47,3 +47,38 @@ def leer(datos, cab, o):
     if d.get("saldo_final") is not None:
         res2["sf"] = float(d["saldo_final"])
     return {"metodo": "ia", "movimientos": movs, "cuadre": cuadrar(movs, res2), "columnas": []}
+
+
+PROMPT_EMPRESA = """Eres contador en Perú. Te paso la PRIMERA PÁGINA de un estado de cuenta bancario y la lista de empresas
+(y personas con RUC) de un grupo. Dime quién es el TITULAR de la cuenta: el cliente del banco a cuyo nombre está la
+cuenta (cabecera, «nombre de cuenta», «titular», «cliente», «señor(es)»). NO es titular quien aparece en los
+movimientos (clientes, proveedores, transferencias).
+Lista del grupo (RUC · nombre):
+%s
+Devuelve SOLO un JSON: {"titular": "nombre tal como sale en el documento", "ruc": "el RUC de la lista que es ese titular, o null",
+"seguridad": "alta" | "media" | "baja", "motivo": "frase corta"}.
+Es el mismo titular aunque el nombre esté en otro orden (APELLIDOS NOMBRES / NOMBRES APELLIDOS), abreviado, con o sin
+S.A.C./E.I.R.L., o con una letra distinta. Si el titular no está en la lista, "ruc": null. No inventes."""
+
+
+def empresa(pdf1, empresas, o):
+    """¿De cuál empresa del grupo es este estado de cuenta? pdf1 = primera página en PDF. Devuelve
+    {titular, ruc|None, seguridad, motivo}; el RUC solo vale si está en la lista (lo comprueba el que llama)."""
+    clave = o.get("ia_clave") or o.get("ia_clave_emp")
+    modelo = o.get("ia_modelo") or "gemini-2.5-flash"
+    if not clave or not pdf1 or not empresas:
+        return None
+    lista = "\n".join("%s · %s" % (re.sub(r"\D", "", str(e.get("ruc") or "")), str(e.get("nombre") or "")) for e in empresas)
+    cuerpo = {"contents": [{"parts": [{"inline_data": {"mime_type": "application/pdf", "data": base64.b64encode(pdf1).decode()}},
+                                      {"text": PROMPT_EMPRESA % lista}]}],
+              "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % modelo,
+                                 data=json.dumps(cuerpo).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": clave})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        res = json.loads(r.read().decode())
+    txt = re.sub(r"^```(?:json)?|```$", "", res["candidates"][0]["content"]["parts"][0]["text"].strip())
+    d = json.loads(txt)
+    validos = {re.sub(r"\D", "", str(e.get("ruc") or "")) for e in empresas}
+    ruc = re.sub(r"\D", "", str(d.get("ruc") or ""))
+    return {"titular": str(d.get("titular") or "")[:120], "ruc": ruc if ruc in validos and d.get("seguridad") != "baja" else None,
+            "seguridad": str(d.get("seguridad") or ""), "motivo": str(d.get("motivo") or "")[:200]}

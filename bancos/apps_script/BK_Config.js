@@ -35,6 +35,7 @@ var BK_CFG_ = [
   ['ocr', 'SI', 'Leer PDF escaneados con OCR (RapidOCR, modelos PP-OCR de PaddleOCR).'],
   ['reintentarOcr', 'SI', 'Si un PDF con texto no cuadra, probar también leyéndolo con OCR.'],
   ['docling', 'NO', 'Respaldo pesado (Docling) para formatos raros que no cuadran. Tarda más.'],
+  ['iaEmpresa', 'SI', '🤖 Si un estado de cuenta queda sin empresa (sin RUC, sin nombre parecido, sin cuenta conocida), la IA lee la primera página y dice quién es el titular y a cuál de sus empresas corresponde (aunque el nombre esté en otro orden o mal escrito). El sistema comprueba que esa empresa esté en su lista. Necesita la clave de IA (menú 🔑). NO = no se pregunta.'],
   ['ia', 'NO', 'Último respaldo: la IA (Gemini) lee el PDF si nada cuadra. Necesita la clave (menú 🏦 Bancos → 🔑).'],
   ['iaModelo', 'gemini-2.5-flash', 'Modelo de IA de respaldo.'],
   ['libros', 'SI', 'Rehacer solos los libros «🏦 Bancos Empresa Año» en Drive cuando llegan movimientos nuevos.'],

@@ -560,7 +560,7 @@ function BK_vistaArchivos_(A) {
     var per = String(a.periodo || ''), perT = /^\d{6}$/.test(per) ? BK_.MES[Number(per.slice(4)) - 1] + ' ' + per.slice(0, 4) : '';
     if (a.estado === 'otro_doc') return [est.otro_doc, a.empresa || '', BK_nombreBanco_(a.banco), '', '', '', '', '', '', '', '', '', '', '', met[a.metodo] || a.metodo, a.paginas, a.avisos,
       '=HYPERLINK("https://drive.google.com/file/d/' + a.id + '/view","' + String(a.nombre).replace(/"/g, "'").slice(0, 80) + '")'];
-    return [est[a.estado] || a.estado, a.empresa || '⚠️ Sin empresa', BK_nombreBanco_(a.banco), a.cuenta, BK_mon_(a.moneda), perT, a.desde, a.hasta, a.n,
+    return [est[a.estado] || a.estado, a.empresa ? a.empresa + (a.asignado === 'IA' ? ' 🤖' : '') : '⚠️ Sin empresa' + (a.titular ? ' · titular: ' + a.titular : ''), BK_nombreBanco_(a.banco), a.cuenta, BK_mon_(a.moneda), perT, a.desde, a.hasta, a.n,
       a.si, a.ta, a.tc, a.sf, a.estado === 'diferencia' ? a.dif : '', met[a.metodo] || a.metodo, a.paginas,
       a.estado === 'error' ? a.error : a.avisos, '=HYPERLINK("https://drive.google.com/file/d/' + a.id + '/view","' + String(a.nombre).replace(/"/g, "'").slice(0, 80) + '")'];
   });

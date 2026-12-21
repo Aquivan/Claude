@@ -6,7 +6,7 @@
  * cuenta se cruzan en fechas, los movimientos repetidos se marcan (columna dup) y no se suman dos veces.
  */
 var BK_ACOLS_ = ['id', 'nombre', 'ruta', 'huella', 'version', 'leido', 'empresa_ruc', 'empresa', 'asignado', 'banco', 'cuenta', 'moneda',
-  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta', 'mismo'];
+  'desde', 'hasta', 'periodo', 'metodo', 'paginas', 'n', 'estado', 'si', 'sf', 'tc', 'ta', 'titf', 'dif', 'pag_error', 'avisos', 'error', 'carpeta', 'mismo', 'titular'];
 var BK_MCOLS_ = ['arch', 'empresa_ruc', 'empresa', 'banco', 'cuenta', 'moneda', 'fecha', 'fvalor', 'descripcion', 'operacion', 'cargo', 'abono',
   'saldo', 'itf', 'tipo', 'ruc', 'pagina', 'avisos', 'periodo', 'dup', 'cruce'];
 
@@ -95,7 +95,9 @@ function BK_empresaDe_(info, r) {
   var c = BK_cuentas_()[BK_normCuenta_(r.cuenta)];
   if (c && c.ruc) { var e1 = BK_empresaPorRuc_(c.ruc); return { e: e1 || { ruc: c.ruc, nombre: c.ruc }, por: 'cuenta' }; }
   var rucs = r.rucs || [];
-  for (var i = 0; i < rucs.length; i++) { var e2 = BK_empresaPorRuc_(rucs[i]); if (e2) return { e: e2, por: 'RUC' }; }
+  for (var i = 0; i < rucs.length; i++) { var e2 = BK_empresaPorRuc_(rucs[i]); if (e2) return { e: e2, por: r.empresa_por === 'ia' ? 'IA' : 'RUC' }; }
+  var d = BK_cuentaBN_(r.cuenta);
+  if (d) return { e: BK_empresaPorRuc_(d.ruc) || d, por: 'cuenta BN (Detracciones)' };
   return { e: null, por: '' };
 }
 
@@ -134,6 +136,7 @@ function BK_guardarResultado_(d) {
         a.metodo = r.metodo || ''; a.paginas = r.paginas || 0; a.n = cu.n || 0; a.estado = cu.estado || '';
         a.si = cu.saldo_inicial; a.sf = cu.saldo_final; a.tc = cu.total_cargos; a.ta = cu.total_abonos; a.titf = cu.total_itf;
         a.dif = cu.diferencia; a.pag_error = cu.pagina_error || ''; a.avisos = (r.avisos || []).join(' · ').slice(0, 900);
+        a.titular = String(r.titular || '').slice(0, 120);   // el nombre del titular que se leyó (para ver de quién es si queda sin empresa)
         if (a.empresa_ruc && a.cuenta) BK_guardarCuenta_(a.cuenta, a.empresa_ruc, BK_nombreBanco_(a.banco), a.moneda);
         var filas = (r.movimientos || []).map(function (m) {
           var o = { arch: d.id, empresa_ruc: a.empresa_ruc, empresa: a.empresa, banco: BK_nombreBanco_(a.banco), cuenta: a.cuenta, moneda: a.moneda,
@@ -179,6 +182,10 @@ function BK_reasignarEmpresas_() {
       var c = cuentas[BK_normCuenta_(r[I.cuenta])];
       if (c && c.ruc) { e = BK_empresaPorRuc_(c.ruc) || { ruc: c.ruc, nombre: c.ruc }; por = 'cuenta'; }
     }
+    if (!e && paso === 3 && r[I.cuenta]) {          // cuenta de detracciones: SUNAT dice de quién es (hoja Detracciones · Grupo)
+      var d = BK_cuentaBN_(r[I.cuenta]);
+      if (d) { e = BK_empresaPorRuc_(d.ruc) || d; por = 'cuenta BN (Detracciones)'; }
+    }
     if (!e) return;
     nuevo[r[I.id]] = { e: e, por: por };
     r[I.empresa_ruc] = e.ruc; r[I.empresa] = e.nombre; r[I.asignado] = por; cambia = true;
@@ -189,6 +196,8 @@ function BK_reasignarEmpresas_() {
   };
   v.forEach(function (r) { mirar(r, 1); });   // 1) la carpeta donde usted lo puso
   v.forEach(function (r) { mirar(r, 2); });   // 2) su número de cuenta (también los que se acaban de reconocer)
+  v.forEach(function (r) { mirar(r, 3); });   // 3) la cuenta del Banco de la Nación que SUNAT tiene en Detracciones
+  v.forEach(function (r) { mirar(r, 2); });   //    y otra vez por cuenta (los demás meses de esa misma cuenta)
   if (!cambia) return 0;
   ['empresa_ruc', 'empresa', 'asignado'].forEach(function (c) { hA.getRange(2, I[c] + 1, n, 1).setNumberFormat('@').setValues(v.map(function (r) { return [r[I[c]]]; })); });
   var hM = BK_hojaDatos_(BK_.H_DMOV, BK_MCOLS_), nm = hM.getLastRow() - 1;
@@ -200,8 +209,33 @@ function BK_reasignarEmpresas_() {
     hM.getRange(2, J.empresa + 1, nm, 1).setNumberFormat('@').setValues(en);
   }
   var k = Object.keys(nuevo).length;
-  BK_log_('🏢 Empresa reconocida', k + ' archivo(s) que estaban sin empresa (por la carpeta donde usted los puso o por su número de cuenta)');
+  var porQue = {}; Object.keys(nuevo).forEach(function (id) { porQue[nuevo[id].por] = (porQue[nuevo[id].por] || 0) + 1; });
+  BK_log_('🏢 Empresa reconocida', k + ' archivo(s) que estaban sin empresa · ' + Object.keys(porQue).map(function (p) { return p + ': ' + porQue[p]; }).join(' · '));
   return k;
+}
+
+/** Cuentas del Banco de la Nación (detracciones) de cada empresa, según SUNAT: en la hoja Detracciones · Grupo, cuando la
+ *  empresa es la que VENDE, «Cuenta BN» es SU cuenta. {dígitos sin ceros a la izquierda: {ruc, nombre}}. Si falla, {}. */
+var BK_CTA_BN_ = null;
+function BK_cuentaBN_(cuenta) {
+  var k = String(cuenta || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (k.length < 6) return null;
+  if (!BK_CTA_BN_) {
+    BK_CTA_BN_ = {};
+    try {
+      var ss = BK_cruAbrir_('det', BK_cfg_());
+      var T = ss && BK_cruTabla_(ss.getSheetByName('Detracciones'), 3), c = T && T.col;
+      if (c && c['Cuenta BN'] !== undefined) T.filas.forEach(function (f) {
+        if (/pagu|adquir|COMPRA/i.test(String(f[c['Rol']] || ''))) return;          // compra: la cuenta es del proveedor
+        var x = String(f[c['Cuenta BN']] || '').replace(/\D/g, '').replace(/^0+/, ''), ruc = BK_cruRuc_(f[c['RUC empresa']]);
+        if (!x || ruc.length !== 11) return;
+        var y = BK_CTA_BN_[x];
+        BK_CTA_BN_[x] = y && y.ruc !== ruc ? { ruc: '', nombre: '' } : { ruc: ruc, nombre: String(f[c['Empresa']] || ruc) };   // dos RUC: no se adivina
+      });
+    } catch (e) { console.warn('cuentas BN: ' + e.message); }
+  }
+  var d = BK_CTA_BN_[k];
+  return d && d.ruc ? d : null;
 }
 
 /** Marca los movimientos repetidos entre estados de cuenta de la misma cuenta que se cruzan en fechas. */

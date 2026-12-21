@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION_LECTOR = "9"
+VERSION_LECTOR = "10"
 URL = os.environ.get("BK_URL", "")
 CLAVE = os.environ.get("BK_CLAVE", "")
 DRV = {"token": ""}
@@ -96,6 +96,41 @@ def desbloquear(fid, datos):
     return {"rev": rev, "huella": "%s-%d" % (f.get("size", len(datos)), round(t.timestamp() * 1000))}
 
 
+def primera_pagina(datos, clave):
+    """La primera página del PDF (ya sin contraseña), para que la IA mire solo la cabecera."""
+    import io
+    import pikepdf
+    import bk_leer
+    limpio, _ = bk_leer.abrir_pdf(datos, [clave] if clave else [])
+    with pikepdf.open(io.BytesIO(limpio)) as p:
+        nuevo = pikepdf.new()
+        nuevo.pages.append(p.pages[0])
+        out = io.BytesIO()
+        nuevo.save(out)
+        return out.getvalue()
+
+
+def empresa_con_ia(r, datos, o):
+    """Si quedó sin empresa: la IA dice quién es el titular y a cuál empresa del grupo corresponde (⚙️ iaEmpresa).
+    Solo se acepta un RUC que esté en la lista. Devuelve 'si' / 'no' / '' (no se preguntó)."""
+    import bk_ia
+    import bk_leer
+    sin = [x for x in (r.get("partes") or [r]) if not x.get("rucs") and x["cuadre"]["estado"] != "otro_doc"]
+    if not sin or not o.get("ia_empresa") or b"%PDF" not in datos[:4096]:
+        return ""
+    res = bk_ia.empresa(primera_pagina(datos, getattr(bk_leer, "_CLAVE_USADA", "")), o.get("empresas") or [], o)
+    if not res:
+        return ""
+    import re
+    if res.get("ruc") not in {re.sub(r"\D", "", str(e.get("ruc") or "")) for e in o.get("empresas") or []}:
+        res["ruc"] = None                     # solo vale una empresa de la lista
+    for x in sin + ([r] if r.get("partes") and not r.get("rucs") else []):
+        x["titular"] = x.get("titular") or res["titular"]
+        if res["ruc"]:
+            x["rucs"], x["empresa_por"] = [res["ruc"]], "ia"
+    return "si" if res["ruc"] else "no"
+
+
 def sin_empresa(r):
     """Para el registro público: solo números. Cuánto se parece el texto al nombre de una empresa del grupo (0 a 100)."""
     malos = [x for x in (r.get("partes") or [r]) if not x.get("rucs")]
@@ -116,6 +151,7 @@ def main():
     solo_mirar = os.environ.get("BK_SOLO_MIRAR") == "1"
     cuenta = {"cuadra": 0, "diferencia": 0, "sin_saldo": 0, "error": 0, "otro_doc": 0}
     movs_total = n_desbloq = n_sincta = 0
+    n_ia = {"si": 0, "no": 0}
     inicio = time.time()
     vistos = set()
     quedan = 0
@@ -137,8 +173,9 @@ def main():
             print("::add-mask::" + str(e.get("ruc") or ""))
             if len(str(e.get("nombre") or "")) >= 4:
                 print("::add-mask::" + str(e.get("nombre")))
-        if o.get("ia_clave"):
-            print("::add-mask::" + o["ia_clave"])
+        for k in ("ia_clave", "ia_clave_emp"):
+            if o.get(k):
+                print("::add-mask::" + o[k])
         archivos = [a for a in (p.get("archivos") or []) if a["id"] not in vistos]   # uno que la hoja no guardó no se repite en esta corrida
         quedan = int(p.get("quedan", 0) or 0)
         print("Tanda %d · archivos por leer: %d (quedan después: %d)" % (tanda, len(archivos), quedan))
@@ -157,6 +194,14 @@ def main():
                 print("  %d/%d · %s · %d mov. · %s · %d pág.%s · %.0f s" % (k, len(archivos), {"cuadra": "✅ cuadra", "diferencia": "⚠️ diferencia",
                       "sin_saldo": "❓ sin saldo", "otro_doc": "⏭️ no es estado de cuenta"}[est], r["cuadre"]["n"], r["metodo"], r["paginas"],
                       " · %d estados de cuenta" % len(r["partes"]) if r.get("partes") else "", time.time() - t0))
+                if est != "otro_doc" and o.get("ia_empresa"):
+                    try:
+                        ia = empresa_con_ia(r, datos, o)
+                        if ia:
+                            n_ia[ia] += 1
+                            print("    🤖 IA: " + ("empresa reconocida por el titular" if ia == "si" else "el titular no es ninguna empresa de la lista"))
+                    except Exception as e:  # noqa: BLE001   (si la IA falla, queda como estaba)
+                        print("    🤖 IA no respondió (%s)" % type(e).__name__)
                 if est != "otro_doc":
                     sc = [x for x in (r.get("partes") or [r]) if not x.get("cuenta") and x["cuadre"]["estado"] != "otro_doc"]
                     if sc:
@@ -196,7 +241,8 @@ def main():
         puerta({"tarea": "bk_fin", "cuenta": cuenta, "movimientos": movs_total, "quedan": quedan})
     print("RESUMEN: %d archivo(s) · ✅ %d cuadran · ⚠️ %d con diferencia · ❓ %d sin saldo · ❌ %d error · ⏭️ %d no son estados de cuenta · %d movimientos" % (
         sum(cuenta.values()), cuenta["cuadra"], cuenta["diferencia"], cuenta["sin_saldo"], cuenta["error"], cuenta["otro_doc"], movs_total) +
-        (" · 🔓 %d quedaron sin contraseña" % n_desbloq if n_desbloq else "") + (" · %d sin número de cuenta" % n_sincta if n_sincta else ""))
+        (" · 🔓 %d quedaron sin contraseña" % n_desbloq if n_desbloq else "") + (" · %d sin número de cuenta" % n_sincta if n_sincta else "") +
+        (" · 🤖 IA: %d empresa(s) reconocida(s), %d titular(es) fuera de la lista" % (n_ia["si"], n_ia["no"]) if n_ia["si"] or n_ia["no"] else ""))
 
 
 if __name__ == "__main__":

@@ -141,6 +141,13 @@ def main():
     ok = all(rucs_por_nombre(t, emp) == esp for t, esp in casos)
     malos += 0 if ok else 1
     print(("✅" if ok else "❌"), "nombre de empresa mal leído o pegado →", [rucs_por_nombre(t, emp) for t, _ in casos])
+    # titular de la cuenta (para mostrarlo en la hoja y dárselo a la IA): nombres inventados
+    from bk_leer import titular_de
+    casos = [("NOMBRE DE CUENTA    : PEREZ ROJAS ANA D.LEG. 940-\nNUMERO DE CUENTA : 00-000-000000", "PEREZ ROJAS ANA"),
+             ("Titular: Comercial Andina SAC  RUC: 20111111111", "COMERCIAL ANDINA SAC"), ("ESTADO DE CUENTA", "")]
+    ok = all(titular_de(t) == esp for t, esp in casos)
+    malos += 0 if ok else 1
+    print(("✅" if ok else "❌"), "titular de la cuenta →", [titular_de(t) for t, _ in casos])
     # número de cuenta con la moneda y el tipo en medio (BanBif): «CTA SOLES CTE 0000…»; nunca el CCI ni «MANTENIMIENTO DE CUENTA»
     from bk_bancos import cuenta_de
     casos = [("CTA SOLES CTE 123456789012 CCI 038-123-123456789012-34", "123456789012"),

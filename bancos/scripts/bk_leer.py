@@ -500,6 +500,23 @@ def pista_nombre(texto, empresas):
 RX_MONTO_LINEA = re.compile(r"\d[\d,.]*[.,]\d{2}(?!\d)")
 
 
+RX_TITULAR = re.compile(r"(?:NOMBRE DE (?:LA )?CUENTA|TITULAR(?: DE LA CUENTA)?|CLIENTE|RAZON SOCIAL|SENOR(?:ES)?|SR\.?(?:ES)?)\s*:\s*"
+                        r"([A-Z0-9Ñ&.,'/ \-]{4,90}?)(?=\s{2,}|\s+(?:RUC|R\.U\.C|CUENTA|N(?:RO|°)|NUMERO|MONEDA|FECHA|DIRECCION|PERIODO|DEL\b)|$)", re.M)
+
+
+def titular_de(texto):
+    """Nombre del titular de la cuenta según la cabecera («NOMBRE DE CUENTA : …», «TITULAR: …», «CLIENTE: …»). Solo se
+    usa para mostrarlo en la hoja (nunca en el registro público) y como pista para la IA. '' si no lo dice."""
+    for L in plano(texto or "").split("\n"):
+        m = RX_TITULAR.search(L)
+        if m:
+            t = re.sub(r"\s+", " ", m.group(1))
+            t = re.sub(r"\bD\.?\s?LEG\.?.*$", "", t).strip(" .,-")      # «D.LEG. 940» = cuenta de detracciones, no es parte del nombre
+            if len(re.sub(r"[^A-ZÑ]", "", t)) >= 4:
+                return t[:90]
+    return ""
+
+
 def _ruc_por_clave():
     """El banco puso como contraseña el RUC del cliente: si abrió con el RUC de una empresa del grupo, es de esa empresa."""
     c = re.sub(r"\D", "", _CLAVE_USADA or "")
@@ -549,7 +566,7 @@ def _cabecera(paginas, nombre):
             pista = [pista_nombre(arriba, _EMPRESAS), pista_nombre(sin_montos, _EMPRESAS)]
     return {"banco": banco[0], "banco_nombre": banco[1], "cuenta": cuenta,
             "moneda": moneda_de(arriba) if arriba.strip() else moneda_de(todo), "desde": desde, "hasta": hasta, "corte": corte,
-            "rucs": rucs, "pista_empresa": pista}
+            "rucs": rucs, "pista_empresa": pista, "titular": titular_de(arriba) or titular_de(libre)}
 
 
 def _intento(paginas, cab, metodo):
