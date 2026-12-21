@@ -152,6 +152,7 @@ function BK_estado_() {
            sin_empresa_por: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = (x.estado === 'otro_doc' ? 'no_eecc ' : '') + (x.banco || '?'); o[k] = (o[k] || 0) + 1; }); return o; })(),
            sin_cuenta_por: (function () { var o = {}; a.filter(function (x) { return !x.cuenta && x.estado !== 'otro_doc' && x.estado !== 'error'; }).forEach(function (x) { var k = x.banco || '?'; o[k] = (o[k] || 0) + 1; }); return o; })(),
            desbloqueados: BK_desbloqCuantos_(),
+           sin_empresa_ia: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = String(x.estado) + '|ia=' + JSON.stringify(x.ia); o[k] = (o[k] || 0) + 1; }); return o; })(),
            ia_clave: !!BK_props_().getProperty('BK_IA_CLAVE'), ia_empresa: BK_si_(BK_cfg_().iaEmpresa),
            sin_empresa_titular: a.filter(function (x) { return !x.empresa_ruc && x.estado !== 'otro_doc'; }).filter(function (x) { return x.titular; }).length,
            en_entrada: (function () { try { var p = BK_propuestaOrden_(), o = { para_mover: p.mover.length }; p.por.forEach(function (x) { o[x.por.slice(0, 2)] = (o[x.por.slice(0, 2)] || 0) + 1; }); return o; } catch (e) { return String(e.message).slice(0, 80); } })(),
