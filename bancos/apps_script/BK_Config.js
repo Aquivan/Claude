@@ -90,6 +90,10 @@ function onEdit(e) {
   BK_EN_ONEDIT_ = true;
   try { if (e && e.range && BK_cruEditar_(e)) return; } catch (x) { console.warn(x); }
   try { BK_vistaEditar_(e); } catch (x) { console.warn(x); }
+  try {
+    if (e && e.range && e.range.getSheet().getName() === BK_EXTRA_.HOJA && e.range.getColumn() === 1)
+      BK_ss_().toast('Anotado. Se aplica sola en unos 15 minutos, o al instante con 🏦 Bancos → 🔄 Rehacer pestañas.', '🏢 Empresas extra', 6);
+  } catch (x) { console.warn(x); }
 }
 
 /* ------------------------------------------------------------ ⚙️ Config */
@@ -174,11 +178,17 @@ function BK_normCuenta_(c) { return String(c || '').replace(/\D/g, ''); }
 /* ------------------------------------------------------------ empresas */
 
 /** [{ruc, nombre, activo}] — la lista del grupo que instala el despliegue (_EmpresasPrivadas.js, cifrada en el repositorio). */
+var BK_EMP_CACHE_ = null;
 function BK_empresas_() {
-  if (typeof EMPRESAS_PRIVADAS_ === 'undefined') return [];
-  return (EMPRESAS_PRIVADAS_.empresas || []).map(function (e) {
+  if (BK_EMP_CACHE_) return BK_EMP_CACHE_.slice();
+  var l = (typeof EMPRESAS_PRIVADAS_ === 'undefined' ? [] : (EMPRESAS_PRIVADAS_.empresas || [])).map(function (e) {
     return { ruc: String(e.ruc).trim(), nombre: String(e.nombre || '').trim(), activo: e.activo !== false };
   }).filter(function (e) { return e.ruc; });
+  var hay = {}; l.forEach(function (e) { hay[e.ruc] = 1; });
+  // 🏢 Empresas extra (personas o empresas fuera de la lista del grupo que usted agregó con su RUC)
+  if (typeof BK_extra_ === 'function') BK_extra_().forEach(function (e) { if (!hay[e.ruc]) { hay[e.ruc] = 1; l.push(e); } });
+  BK_EMP_CACHE_ = l;
+  return l.slice();
 }
 
 function BK_empresaPorRuc_(ruc) {

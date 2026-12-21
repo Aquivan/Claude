@@ -57,6 +57,7 @@ function BK_porLeer_(version) {
     if (!a) return true;
     // 🤖 sin empresa y la IA aún no lo miró (p. ej. la clave se guardó después): solo esos se vuelven a leer
     if (conIA && !a.empresa_ruc && a.estado !== 'otro_doc' && a.estado !== 'error' && !a.ia) return true;
+    if (conIA && !a.empresa_ruc && a.ia === 'falló' && Date.now() - BK_ms_(a.leido) > 3600e3) return true;   // Gemini no respondió: otra vez, 1 h después
     if (String(a.huella) !== String(f.md5)) return true;
     if (version && String(a.version) !== String(version)) return true;
     if (releer && a.leido && BK_ms_(a.leido) < releer) return true;

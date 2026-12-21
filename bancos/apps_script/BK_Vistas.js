@@ -29,7 +29,9 @@ function BK_rehacer_() {
   var lock = LockService.getScriptLock();   // que no llegue un resultado del robot mientras se marcan los repetidos
   if (lock.tryLock(60000)) {
     try {
+      try { BK_props_().setProperty('BK_EXTRA_HUELLA', BK_extraHuella_()); } catch (e9) { /* sin pestaña */ }
       try { BK_reasignarEmpresas_(); } catch (e0) { console.warn('reasignar: ' + e0.message); }   // 🏢 los «sin empresa» que usted ya puso en su carpeta
+      BK_extraSugerir_();   // 🏢 los titulares que nadie reconoce: a la pestaña Empresas extra, para que usted escriba su RUC
       BK_marcarDup_();
     } finally { lock.releaseLock(); }
   }
@@ -46,7 +48,7 @@ function BK_rehacer_() {
   var ss = BK_ss_();
   try { if (ss.getSheetByName(BK_.H_GRU)) BK_hojaGrupos_(false); } catch (e) { console.warn('grupos: ' + e.message); }   // empresas nuevas
   var pos = 0;
-  [BK_.H_PANEL, BK_.H_GEN, BK_.H_MOV, BK_.H_CRU, BK_.H_ARCH, BK_.H_CFG, BK_.H_GRU, BK_.H_REG, BK_.H_AYU].forEach(function (n) {
+  [BK_.H_PANEL, BK_.H_GEN, BK_.H_MOV, BK_.H_CRU, BK_.H_ARCH, BK_.H_CFG, BK_EXTRA_.HOJA, BK_.H_GRU, BK_.H_REG, BK_.H_AYU].forEach(function (n) {
     var h = ss.getSheetByName(n);
     if (h) { ss.setActiveSheet(h); ss.moveActiveSheet(++pos); }
   });
@@ -560,7 +562,7 @@ function BK_vistaArchivos_(A) {
     var per = String(a.periodo || ''), perT = /^\d{6}$/.test(per) ? BK_.MES[Number(per.slice(4)) - 1] + ' ' + per.slice(0, 4) : '';
     if (a.estado === 'otro_doc') return [est.otro_doc, a.empresa || '', BK_nombreBanco_(a.banco), '', '', '', '', '', '', '', '', '', '', '', met[a.metodo] || a.metodo, a.paginas, a.avisos,
       '=HYPERLINK("https://drive.google.com/file/d/' + a.id + '/view","' + String(a.nombre).replace(/"/g, "'").slice(0, 80) + '")'];
-    return [est[a.estado] || a.estado, a.empresa ? a.empresa + (a.asignado === 'IA' ? ' 🤖' : '') : '⚠️ Sin empresa' + (a.titular ? ' · titular: ' + a.titular : ''), BK_nombreBanco_(a.banco), a.cuenta, BK_mon_(a.moneda), perT, a.desde, a.hasta, a.n,
+    return [est[a.estado] || a.estado, a.empresa ? a.empresa + (a.asignado === 'IA' ? ' 🤖' : '') : '⚠️ Sin empresa' + (a.titular ? ' · titular: ' + a.titular + ' → escriba su RUC en 🏢 Empresas extra' : ''), BK_nombreBanco_(a.banco), a.cuenta, BK_mon_(a.moneda), perT, a.desde, a.hasta, a.n,
       a.si, a.ta, a.tc, a.sf, a.estado === 'diferencia' ? a.dif : '', met[a.metodo] || a.metodo, a.paginas,
       a.estado === 'error' ? a.error : a.avisos, '=HYPERLINK("https://drive.google.com/file/d/' + a.id + '/view","' + String(a.nombre).replace(/"/g, "'").slice(0, 80) + '")'];
   });

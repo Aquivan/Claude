@@ -65,6 +65,14 @@ function BK_asegurarVigilante_() {
 
 /** Cada 15 minutos (activador): si llegó algo nuevo y ya terminó de subirse, llama al robot. */
 function BK_vigilar() {
+  try {   // 🏢 ¿escribió un RUC en Empresas extra? se aplica sin esperar al robot
+    var hx = BK_extraHuella_();
+    if (BK_extraHoja_(false) && hx !== BK_props_().getProperty('BK_EXTRA_HUELLA')) {
+      BK_rehacer_();
+      BK_despuesDeLeer_();
+      BK_log_('🏢 Empresas extra', 'cambió la pestaña: empresas reasignadas y pestañas al día');
+    }
+  } catch (e0) { console.warn('extra: ' + e0.message); }
   try {
     var cfg = BK_cfg_();
     if (!BK_si_(cfg.vigilar) || !BK_si_(cfg.automatico) || !BK_enHorario_(cfg)) return;

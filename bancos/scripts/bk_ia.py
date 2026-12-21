@@ -7,6 +7,8 @@ no se usa.
 import base64
 import json
 import re
+import time
+import urllib.error
 import urllib.request
 
 from bk_cuadre import cuadrar
@@ -74,8 +76,16 @@ def empresa(pdf1, empresas, o):
               "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % modelo,
                                  data=json.dumps(cuerpo).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": clave})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        res = json.loads(r.read().decode())
+    res = None
+    for intento in range(3):   # Gemini gratis: si dice «demasiadas a la vez» (429) u «ocupado» (5xx), se espera y se reintenta
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                res = json.loads(r.read().decode())
+            break
+        except urllib.error.HTTPError as e:
+            if intento == 2 or not (e.code == 429 or e.code >= 500):
+                raise
+            time.sleep(20 * (intento + 1))
     txt = re.sub(r"^```(?:json)?|```$", "", res["candidates"][0]["content"]["parts"][0]["text"].strip())
     d = json.loads(txt)
     validos = {re.sub(r"\D", "", str(e.get("ruc") or "")) for e in empresas}

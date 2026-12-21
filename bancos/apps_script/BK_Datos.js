@@ -98,6 +98,8 @@ function BK_empresaDe_(info, r) {
   for (var i = 0; i < rucs.length; i++) { var e2 = BK_empresaPorRuc_(rucs[i]); if (e2) return { e: e2, por: r.empresa_por === 'ia' ? 'IA' : 'RUC' }; }
   var d = BK_cuentaBN_(r.cuenta);
   if (d) return { e: BK_empresaPorRuc_(d.ruc) || d, por: 'cuenta BN (Detracciones)' };
+  var t = r.titular && BK_empresaPorTitular_(r.titular);   // 🏢 el titular es una empresa de la lista o una «extra»
+  if (t) return { e: t, por: 'titular' };
   return { e: null, por: '' };
 }
 
@@ -187,6 +189,10 @@ function BK_reasignarEmpresas_() {
       var d = BK_cuentaBN_(r[I.cuenta]);
       if (d) { e = BK_empresaPorRuc_(d.ruc) || d; por = 'cuenta BN (Detracciones)'; }
     }
+    if (!e && paso === 4 && r[I.titular]) {        // el titular que leyó el robot (o la IA) es de la lista o de 🏢 Empresas extra
+      var t = BK_empresaPorTitular_(r[I.titular]);
+      if (t) { e = t; por = 'titular'; }
+    }
     if (!e) return;
     nuevo[r[I.id]] = { e: e, por: por };
     r[I.empresa_ruc] = e.ruc; r[I.empresa] = e.nombre; r[I.asignado] = por; cambia = true;
@@ -198,6 +204,7 @@ function BK_reasignarEmpresas_() {
   v.forEach(function (r) { mirar(r, 1); });   // 1) la carpeta donde usted lo puso
   v.forEach(function (r) { mirar(r, 2); });   // 2) su número de cuenta (también los que se acaban de reconocer)
   v.forEach(function (r) { mirar(r, 3); });   // 3) la cuenta del Banco de la Nación que SUNAT tiene en Detracciones
+  v.forEach(function (r) { mirar(r, 4); });   // 4) el titular (🏢 Empresas extra incluidas)
   v.forEach(function (r) { mirar(r, 2); });   //    y otra vez por cuenta (los demás meses de esa misma cuenta)
   if (!cambia) return 0;
   ['empresa_ruc', 'empresa', 'asignado'].forEach(function (c) { hA.getRange(2, I[c] + 1, n, 1).setNumberFormat('@').setValues(v.map(function (r) { return [r[I[c]]]; })); });

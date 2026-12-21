@@ -33,6 +33,7 @@ Lee los **estados de cuenta de todos los bancos** de todas las empresas del grup
    | 🔎 Movimientos | todos los movimientos, con filtros (también por «🔗 Cruce») |
    | 🔗 Cruces (opcional) | segunda etapa: resumen por empresa y año, lo 🟡 por elegir y lo que está en Detracciones o Declaraciones sin movimiento en el banco (ver abajo) |
    | 📂 Archivos | cada archivo leído, con su estado y un enlace |
+   | 🏢 Empresas extra | titulares que no están en la lista del grupo (la hoja los anota sola); usted escribe su RUC y sus estados de cuenta quedan con empresa, sin releer |
    | ⚙️ Config | interruptores y cuentas conocidas |
    | 👥 Grupos (opcional) | usted elige qué empresas van juntas; cada grupo sale como «👥 Nombre» en el filtro Empresa del Panel, General y Movimientos, con su total. Se crea con el menú 👥 y se apaga con ⚙️ Config → grupos = NO |
    | 🩺 Registro | qué hizo el robot con cada archivo |
