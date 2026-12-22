@@ -624,10 +624,39 @@ def cierre():
         except Exception:  # noqa: BLE001
             pass
     if ctx.get("modo") == "pedido" and not ctx.get("terminado"):
-        malo = os.environ.get("IGUALAR_RESULT") == "failure"
-        if malo:
-            paso("No se pudo guardar el respaldo en el Environment de la empresa (la lista y SUNAT_CLAVES sí quedaron).", False)
-        fin(not malo)
+        fin(comprobar_pedido(ctx))
+
+
+def comprobar_pedido(ctx):
+    """Comprobación final: se mira en GitHub que la empresa quedó con TODO lo que se escribió en la ventanita.
+    Si falta algo, la ventanita lo dice con ❌ y qué volver a escribir (no se da por terminado en silencio)."""
+    p = ctx.get("pedido") or {}
+    ruc = p.get("ruc", "")
+    if not ruc or p.get("accion") in ("baja", "alta_activa"):
+        return True
+    falta = []
+    try:
+        if ruc not in set(ctx.get("en_lista") or []):
+            falta.append("en la lista de empresas")
+        claves = claves_leer(os.environ.get("SUNAT_CLAVES", ""))
+        e = envs_de_empresas().get(ruc, {})
+        if p.get("usuario") and p.get("clave"):
+            if claves.get(ruc) != (p["usuario"], p["clave"]):
+                falta.append("la clave SOL en SUNAT_CLAVES")
+            if not e.get("tiene"):
+                falta.append("la clave SOL en el respaldo (Environment)")
+        if p.get("cid") and p.get("csec") and not e.get("sire"):
+            falta.append("la credencial SIRE en el respaldo (Environment)")
+    except Exception as x:  # noqa: BLE001
+        falta.append("no se pudo comprobar (%s)" % type(x).__name__)
+    if os.environ.get("IGUALAR_RESULT") == "failure" and not falta:
+        falta.append("el paso del respaldo terminó con error")
+    if falta:
+        paso("Comprobación final: FALTA %s. Vuelva a abrir la ventanita, elija la empresa y escriba de nuevo solo eso." % "; ".join(falta), False,
+             publico="Comprobación final: falta %d cosa(s)" % len(falta))
+        return False
+    paso("Comprobación final: la empresa quedó completa en GitHub (lista, clave SOL%s y respaldo)" % (", credencial SIRE" if p.get("cid") else ""), True)
+    return True
 
 
 if __name__ == "__main__":
