@@ -463,6 +463,8 @@ var TG_COMANDOS_ = [
   ['lectores', '🧾 Qué IA lee los vouchers y en qué orden (administradores)'],
   ['ia', '🤖 IA de cada tarea: audios, RUC, vouchers… y sus respaldos (administradores)'],
   ['modelos', '🔭 Modelos de IA nuevos: buscarlos y probarlos (administradores)'],
+  ['empresa', '🏢 Agregar o cambiar una empresa: RUC, clave SOL, SIRE (administradores)'],
+  ['claveia', '🔑 Agregar o cambiar una clave de IA para todas las hojas (administradores)'],
   ['recordatorios', '⏰ Mis recordatorios'],
   ['avisos', '🔔 Elegir mis avisos'],
   ['cancelar', '✖ Cancelar / detener todo lo pendiente'],

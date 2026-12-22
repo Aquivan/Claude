@@ -17,6 +17,7 @@ function TGNV_tg_(ctx, texto) {
   var k = String(texto).trim(), p = PropertiesService.getScriptProperties();
   p.setProperty('CIA_KEY_NVIDIA', k);
   p.setProperty('IA_KEY_NVIDIA', k);
+  try { if (typeof EMP_iaCambioLocal_ === 'function') EMP_iaCambioLocal_('IA_KEY_NVIDIA'); } catch (e) {}   // 🔑 pasa a la ventanita central y a todas las hojas
   TG_enviar_(ctx.chatId, '🔑 <b>Clave de NVIDIA guardada</b> (borré su mensaje; no queda en el chat). Pruebo los modelos gratis de hoy…');
   TGNV_probar_(ctx);
   return true;

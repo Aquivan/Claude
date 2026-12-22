@@ -97,6 +97,7 @@ function TG_manejar_(u) {
   TG_marcarUso_(ss, usuario);
   var ctx = { ss: ss, chatId: chatId, usuario: usuario, nombre: nombre, msgId: m.message_id,
     grupo: grupo, deId: m.from && m.from.id, efimeroId: m.ephemeral_message_id };   // 👻 comando efímero en un grupo
+  try { if (m.text && TGEM_tg_(ctx, texto)) return; } catch (eEm) {}   // 🏢🔑 empresas y claves de IA: el mensaje con datos se borra al llegar (TG_Empresas.js) — antes que todo
   if (m.text && TGNV_tg_(ctx, texto)) return;   // 🟩 clave de NVIDIA: se borra el mensaje y se guarda oculta (TG_Nvidia.js) — antes que todo lo demás
   // ↩️ Respondió (citó) un mensaje: la IA recibe ese texto (o solo la parte que citó) para saber de qué habla.
   if (m.reply_to_message) ctx.citado = (m.quote && m.quote.text) || m.reply_to_message.text || m.reply_to_message.caption || '';
@@ -284,6 +285,8 @@ function TG_comando_(ctx, texto) {
     case 'ultima': case 'ultimaejecucion': return TGX_ultimaTG_(ctx);   // ⏱ última vuelta de la hoja de Vouchers (TG_Tandas.js)
     case 'tandas': return TGX_listaTG_(ctx);   // 🗑 deshacer una tanda de vouchers
     case 'lectores': case 'lector': return LECT_tg_(ctx, 'lectores ' + (arg || '')) || TG_enviar_(chatId, 'Solo para administradores.');   // 🧾 lectores de vouchers (TG_Lectores.js)
+    case 'empresa': case 'empresas': return TGEM_empComando_(ctx);   // 🏢 empresa nueva o cambio (TG_Empresas.js)
+    case 'claveia': case 'clave_ia': case 'claves': return TGEM_iaComando_(ctx);   // 🔑 claves de IA para todas las hojas (TG_Empresas.js)
     case 'nvidia': return TGNV_comando_(ctx);   // 🟩 probar modelos gratis de NVIDIA y elegir uno (TG_Nvidia.js)
     case 'sire': return TGS_comandoTG_(ctx, arg);   // ⚡ SIRE solo reporte (rápido): /sire empresa e 202601-202609
     case 'ruc': return TG_enviar_(chatId, RPN_consulta_(ctx.ss, arg, { origen: 'tg', chat: chatId }));   // 🔎 RUC por nombre
@@ -548,6 +551,7 @@ function TG_alBoton_(ss, q) {
     efimeroMsg: q.message && q.message.ephemeral_message_id };   // 👻 botón tocado dentro de un mensaje efímero
   if (d === 'x') { TG_responderBoton_(q.id, 'Listo'); TG_llamar_('editMessageReplyMarkup', { chat_id: chatId, message_id: ctx.msgId, reply_markup: { inline_keyboard: [] } }); return; }
   if (d.indexOf('c:') === 0) { TG_responderBoton_(q.id); return TG_comando_(ctx, '/' + d.slice(2)); }
+  if (d.indexOf('tgem:') === 0) { TG_responderBoton_(q.id); return TGEM_boton_(ctx, d.slice(5)); }   // 🏢🔑 TG_Empresas.js
   if (d.indexOf('mc:') === 0) {   // 🪪 opción del 📋 Menú en tarjeta: la respuesta va aparte y el menú queda (TG_Tarjeta.js)
     TG_responderBoton_(q.id);
     var cm = { }; Object.keys(ctx).forEach(function (k) { cm[k] = ctx[k]; }); cm.esBoton = false; cm.msgId = null; cm.botonId = null;
