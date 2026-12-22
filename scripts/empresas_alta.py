@@ -76,9 +76,13 @@ def abrir(s, k=None):
     return json.loads(bytes(a ^ b for a, b in zip(c, _flujo(k, n, len(c)))).decode("utf-8"))
 
 
+TAPADOS = set()
+
+
 def tapar(*vals):
     for v in vals:
         if v and len(str(v)) >= 3:
+            TAPADOS.add(str(v))
             print("::add-mask::%s" % v, flush=True)
 
 
@@ -362,8 +366,8 @@ def principal():
         print("Ventanita activada en todas las hojas (se reinstalan).")
     sc = os.environ.get("SUNAT_CLAVES", "")
     claves = claves_leer(sc)
-    for u, c in claves.values():
-        tapar(u, c)
+    # (los usuarios y claves de SUNAT_CLAVES no se tapan uno por uno: aquí no se escriben, y una clave de solo números
+    #  que aparezca dentro de un RUC haría que GitHub descarte la lista de empresas para igualar)
     envs = {}
     lista = lista_leer()
     en_lista = {str(e.get("ruc")) for e in lista.get("empresas", [])}
@@ -430,7 +434,11 @@ def principal():
         print("Revisión: %d empresa(s) para igualar, %d nueva(s) desde GitHub." % (len(ctx["igualar"]), len(ctx["nuevas"])))
     guardar_ctx(ctx)
     # sin llaves { }: GitHub tapa toda salida que contenga una línea de un secreto, y CLASPRC_JSON tiene líneas «{» y «}»
-    gh_out("igualar", ",".join('"%s"' % x["ruc"] for x in ctx["igualar"]))
+    salida = ",".join('"%s"' % x["ruc"] for x in ctx["igualar"])
+    choques = sum(1 for v in TAPADOS if v in salida)
+    if choques:
+        print("::warning::Un dato tapado coincide con parte de un RUC: GitHub no dejaría pasar la lista; el respaldo de esa empresa queda para la próxima revisión.")
+    gh_out("igualar", salida)
     gh_out("padron", "si" if ctx["nuevas"] else "no")
 
 
