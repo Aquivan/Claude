@@ -390,7 +390,8 @@ def principal():
             print("::warning::No se encontró el pedido anterior (GitHub ya lo borró o no era un pedido).")
             ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
             return
-        tapar(p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec"))
+        # se tapa por precaución (aquí no se escriben), salvo lo que es parte del RUC: taparlo haría que GitHub no deje pasar la lista
+        tapar(*[v for v in (p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec")) if v and str(v) not in str(p.get("ruc", ""))])
         p = dict(p, accion="guardar")
         ctx["pedido"] = p
         e = envs_de_empresas().get(p["ruc"], {})
@@ -402,7 +403,8 @@ def principal():
             print("::warning::Pedido no encontrado"); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
             return
         p = abrir(r["sobre"])
-        tapar(p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec"))
+        # se tapa por precaución (aquí no se escriben), salvo lo que es parte del RUC: taparlo haría que GitHub no deje pasar la lista
+        tapar(*[v for v in (p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec")) if v and str(v) not in str(p.get("ruc", ""))])
         ctx["pedido"] = p
         ruc = p["ruc"]
         paso("🔐 Pedido recibido")
