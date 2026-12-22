@@ -791,7 +791,10 @@ function HCP_menuReverificar() {
 
 var HCP_MODELOS_GEMINI_ = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 
-function HCP_geminiKey_() { return PropertiesService.getScriptProperties().getProperty('HON_GEMINI_KEY') || ''; }
+function HCP_geminiKey_() {
+  try { if (typeof EMP_iaSync_ === 'function') EMP_iaSync_(); } catch (e) {}   // 🔑 la de la ventanita «🔑 Claves de IA» (todas las hojas)
+  return PropertiesService.getScriptProperties().getProperty('HON_GEMINI_KEY') || '';
+}
 
 function HCP_guardarGemini() {
   var ui = SpreadsheetApp.getUi();
@@ -800,6 +803,7 @@ function HCP_guardarGemini() {
   var k = r.getResponseText().trim(), props = PropertiesService.getScriptProperties();
   if (!k) { props.deleteProperty('HON_GEMINI_KEY'); ui.alert('Clave borrada: las capturas se leerán con el lector de texto de Drive.'); return; }
   props.setProperty('HON_GEMINI_KEY', k);
+  try { if (typeof EMP_iaCambioLocal_ === 'function') EMP_iaCambioLocal_('HON_GEMINI_KEY'); } catch (e) {}   // 🔑 pasa a la ventanita central
   // prueba corta
   var ok = false, det = '';
   for (var i = 0; i < HCP_MODELOS_GEMINI_.length && !ok; i++) {

@@ -70,6 +70,10 @@ def escribir_js():
     if os.path.exists(form):
         with open(os.path.join(os.path.dirname(ruta), "_EmpresasFormulario.js"), "w", encoding="utf-8") as f:
             f.write("// Copiado al instalar desde .github/actions/empresas/EMP_Formulario.js (igual en todas las hojas).\n" + open(form, encoding="utf-8").read())
+    ia = os.path.join(os.path.dirname(os.path.abspath(__file__)), "EMP_Ia.js")   # 🔑 Claves de IA (la misma en todas las hojas)
+    if os.path.exists(ia) and os.path.exists(form):
+        with open(os.path.join(os.path.dirname(ruta), "_EmpresasIA.js"), "w", encoding="utf-8") as f:
+            f.write("// Copiado al instalar desde .github/actions/empresas/EMP_Ia.js (igual en todas las hojas).\n" + open(ia, encoding="utf-8").read())
     print("Lista de empresas lista para la hoja" + (" (con la ventanita 🏢 Empresas" + (" activa" if conf["hub"] else ", aún sin hoja central") + ")" if conf["k"] else "") + ".")
 
 

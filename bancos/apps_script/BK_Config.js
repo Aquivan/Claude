@@ -256,6 +256,7 @@ function BK_menuClaveIA() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   var t = String(r.getResponseText() || '').trim();
   if (t) BK_props_().setProperty('BK_IA_CLAVE', t); else BK_props_().deleteProperty('BK_IA_CLAVE');
+  try { if (t && typeof EMP_iaCambioLocal_ === 'function') EMP_iaCambioLocal_('BK_IA_CLAVE'); } catch (e) {}   // 🔑 la nueva pasa a la ventanita central (y a las demás hojas)
   ui.alert(t ? '✅ Clave guardada.' : 'Clave borrada.');
 }
 
@@ -275,4 +276,10 @@ function BK_menuContrasenas() {
 
 function BK_contrasenas_() {
   try { return JSON.parse(BK_props_().getProperty('BK_CLAVES_PDF') || '[]'); } catch (e) { return []; }
+}
+
+/** 🔑 Clave de Gemini: la de la ventanita «🔑 Claves de IA» (todas las hojas), o la de esta hoja si no hay. */
+function BK_iaClave_() {
+  try { if (typeof EMP_iaSync_ === 'function') EMP_iaSync_(); } catch (e) {}
+  return BK_props_().getProperty('BK_IA_CLAVE') || '';
 }

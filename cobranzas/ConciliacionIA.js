@@ -74,8 +74,12 @@ function CIA_propClave_(prov) { return /^NVIDIA/.test(prov) ? 'CIA_KEY_NVIDIA' :
 
 /** IA elegida en la fila 11 de esta pestaña y su clave propia. */
 function CIA_ia_(sh) {
+  try { if (typeof EMP_iaSync_ === 'function') EMP_iaSync_(); } catch (e) {}   // 🔑 clave de la ventanita central
   var prov = String(sh.getRange('B11').getValue() || '').trim();
-  if (!IA_PROVEEDORES_[prov]) prov = 'Gemini (Google)';
+  if (!IA_PROVEEDORES_[prov]) {   // sin IA elegida: la ⭐ de esta hoja en «🔑 Claves de IA» (o Gemini, como antes)
+    var pf = {}; try { if (typeof EMP_iaPreferida_ === 'function') pf = EMP_iaPreferida_(); } catch (e2) {}
+    prov = pf.nombre && IA_PROVEEDORES_[pf.nombre] ? pf.nombre : 'Gemini (Google)';
+  }
   var clave = PropertiesService.getScriptProperties().getProperty(CIA_propClave_(prov)) || '';
   return { proveedor: prov, modelo: '', clave: clave };
 }
@@ -91,6 +95,7 @@ function CIA_menuGuardarClave() {
   if (!k) { ui.alert('No se guardó: la clave estaba vacía.'); return; }
   if (/^NVIDIA/.test(ia.proveedor) && !/^nvapi-/.test(k)) { ui.alert('Esa clave no parece de NVIDIA (empieza con nvapi-). No se guardó.'); return; }
   PropertiesService.getScriptProperties().setProperty(CIA_propClave_(ia.proveedor), k);
+  try { if (typeof EMP_iaCambioLocal_ === 'function') EMP_iaCambioLocal_(CIA_propClave_(ia.proveedor)); } catch (e) {}   // 🔑 pasa a todas las hojas
   ui.alert('Clave de ' + ia.proveedor + ' guardada para el 🧠 Asistente IA.');
 }
 

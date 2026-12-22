@@ -13,6 +13,10 @@ var BK_EMP_ = { WORKFLOW: 'empresas-alta.yml', REVISAR_MIN: 60, PASOS_MAX: 40 };
 /** Lo que piden las ventanitas (de esta hoja o, ya abierto el sobre, de las otras). */
 function BK_empAtender_(o) {
   var p = BK_props_();
+  if (/^ia_/.test(String(o.accion || ''))) {   // 🔑 Claves de IA (_EmpresasIA.js)
+    if (typeof EMP_iaAtender_ !== 'function') throw new Error('La ventanita de claves de IA aún no está instalada en la hoja 🏦 Bancos.');
+    return EMP_iaAtender_(o);
+  }
   if (o.accion === 'info') {
     var info = {}; try { info = JSON.parse(p.getProperty('EMP_INFO') || '{}'); } catch (e) {}
     var tok = p.getProperty('EMP_TOKEN_OK');
@@ -64,6 +68,34 @@ function BK_empLlamarRobot_(modo, id) {
 /** Tareas del robot 🏢 Empresas (puerta de tareas, con su clave). Solo números y textos cortos en el registro. */
 function BK_empTarea_(d) {
   var p = BK_props_();
+  // 🔑 Claves de IA ↔ secreto IA_CLAVES de GitHub (respaldo; y si alguien lo cambia allá, se trae)
+  if (d.tarea === 'emp_ia_dar') {
+    if (typeof EMP_iaLeer_ !== 'function') return { ok: false, error: 'claves de IA no instaladas' };
+    var ia = EMP_iaLeer_();
+    return { ok: true, sobre: EMP_sellar_({ claves: ia.claves, ver: ia.ver }), gh: ia.gh_ts || '', n: Object.keys(ia.claves).length };
+  }
+  if (d.tarea === 'emp_ia_visto') {
+    if (typeof EMP_iaLeer_ !== 'function') return { ok: false };
+    var iv = EMP_iaLeer_();
+    if (d.gh) { iv.gh_ts = String(d.gh); p.setProperty('EMP_IA', JSON.stringify(iv)); }
+    return { ok: true, gh: iv.gh_ts || '', n: Object.keys(iv.claves).length };
+  }
+  if (d.tarea === 'emp_ia_poner') {   // lo cambiado a mano en GitHub (vale lo más reciente): llega cerrado con la llave
+    if (typeof EMP_iaLeer_ !== 'function') return { ok: false };
+    var x = EMP_abrirSobre_(d.sobre), di = EMP_iaLeer_(), n = 0;
+    (x.claves || []).forEach(function (c) {
+      var e = di.claves[c.id], cat = EMP_iaCat_(c.id);
+      if (!c.clave || (e && e.clave === c.clave)) return;
+      if (!cat && !(c.base && c.modelo)) return;
+      di.claves[c.id] = { id: c.id, nombre: cat ? cat.nombre : (c.nombre || c.id), tipo: cat ? cat.tipo : 'openai', base: cat ? cat.base : c.base,
+        imagen: cat ? cat.imagen : !!c.imagen, modelo: c.modelo || (e && e.modelo) || '', usar: e ? e.usar !== false : (cat ? cat.gratis !== false : true),
+        clave: c.clave, cuando: EMP_iaAhora_(), donde: 'GitHub (IA_CLAVES)', probada: null, prev: e ? { clave: e.clave, cuando: e.cuando } : null };
+      n++;
+    });
+    if (d.gh) di.gh_ts = String(d.gh);
+    if (n) EMP_iaEscribirCentral_(di, 'github'); else p.setProperty('EMP_IA', JSON.stringify(di));
+    return { ok: true, n: n };
+  }
   if (d.tarea === 'emp_dar') {
     var s = p.getProperty('EMP_PED_' + d.id);
     return s ? { ok: true, sobre: s } : { ok: false, error: 'pedido no encontrado (ya se atendió o venció)' };

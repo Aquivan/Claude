@@ -147,6 +147,21 @@ Opcional: ⚙️ Config → `cruces` = SI / NO. Corre solo después de cada lect
   - Si SUNAT_CLAVES cambia, vuelve a cerrar `empresas.llave.2`.
 - **Registro de GitHub:** solo cantidades. Los datos viajan cerrados (sobres y artefacto).
 
+### 🔑 Claves de IA (misma idea, para las claves de IA)
+
+- Código común: `.github/actions/empresas/EMP_Ia.js`, copiado en cada proyecto como `_EmpresasIA.js` (no se sube).
+- La hoja central (Bancos) guarda las claves en su propiedad `EMP_IA` y prueba cada una antes de aceptarla.
+- Cada hoja la pide cerrada con la llave (`ia_dar`), como mucho cada 10 minutos, al usar la IA (`EMP_iaSync_`). La
+  escribe donde su código ya la busca: `IA_KEY_…` / `CIA_KEY_…` (por la dirección de la API), `BK_IA_CLAVE`,
+  `HON_GEMINI_KEY`, `GEMINI_API_KEY`.
+- Lo que una hoja ya tenía se aporta solo. Un cambio hecho con un menú 🔑 viejo (`EMP_iaCambioLocal_`) pasa a la
+  central.
+- Respaldo: el robot `empresas-alta.yml` (modo `ia` y en cada revisión) mantiene el secreto `IA_CLAVES`, una línea por
+  clave:
+  - `gemini AIza…`
+  - otra IA: `x-nombre CLAVE https://api…/v1 modelo Nombre`
+  Si se cambia a mano en GitHub, la central lo trae.
+
 ### Primera vez: el permiso EMPRESAS_TOKEN (una sola vez)
 
 GitHub no deja que un robot cambie secretos con su permiso normal.

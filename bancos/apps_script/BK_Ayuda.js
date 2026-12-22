@@ -58,6 +58,10 @@ var BK_AYUDA_ = [
     'En los dos sentidos: si cambia una clave directamente en GitHub, la hoja lo nota sola cada hora (o al momento con «🔄 Traer cambios de GitHub ahora») y vale el cambio más reciente. Al elegir una empresa, la ventanita muestra la clave tapada (••••12), cuándo y dónde se cambió por última vez. ' +
     'Para cambiar solo una cosa (p. ej. la clave), deje vacío lo demás. «⏸️ Desactivar» deja de bajarla sin borrarla (y «▶️ Volver a activar» la devuelve). ' +
     'Una sola vez hace falta el permiso EMPRESAS_TOKEN en GitHub (las instrucciones están en el README de bancos). Las claves nunca quedan en una celda ni en el registro de GitHub: viajan cerradas con una llave.'],
+  ['16. 🔑 Claves de IA (una vez, para todas las hojas)', 'Menú 🏢 Empresas → 🔑 Claves de IA (en TODAS las hojas). Elija la IA (Gemini, NVIDIA, Groq, OpenRouter, Qwen, Mistral, OpenAI, Claude, DeepSeek, Grok… o «➕ Otra IA», cualquiera compatible con OpenAI: nombre, dirección y modelo), pegue la clave y 💾 Probar y guardar: se prueba antes (si la IA no la acepta, no se guarda) y todas las hojas la toman solas en unos minutos, en el lugar donde cada una ya la buscaba. ' +
+    'Las claves que ya tenía en alguna hoja aparecen solas (no hay que volver a escribirlas). Si cambia una clave con el menú 🔑 viejo de una hoja, ese cambio también pasa a todas. Cada clave se ve tapada (••••1234) con fecha y dónde se cambió; ✏️ Cambiar, 🗑️ Quitar (de todas las hojas) y ↩️ Deshacer (vuelve la anterior). ' +
+    'Las de pago empiezan ⏸️ apagadas. ⬆️ cambia el orden (la primera encendida es la de por defecto). En Cobranzas y Vouchers se puede elegir la ⭐ IA de esa hoja: la usa la función que no tenga otra elegida. ' +
+    'Respaldo en GitHub: secreto IA_CLAVES (una línea por clave, «gemini AIza…»); si lo cambia allá a mano, la revisión de cada hora lo trae. Si la hoja central no responde, cada hoja sigue con la última clave que tenía.'],
   ['Palabras', 'OCR: leer texto de una imagen. ITF: impuesto a las transacciones financieras. Abono: entrada de dinero. Cargo: salida. Saldo final: con cuánto cerró el mes.']
 ];
 

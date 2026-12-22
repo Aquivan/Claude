@@ -54,7 +54,7 @@ function BK_tarea_(d) {
 /** Archivos que hay que leer: nuevos, cambiados, de una versión anterior del lector o pedidos con «Volver a leer TODO». */
 function BK_porLeer_(version) {
   var arch = BK_archPorId_(), releer = Number(BK_props_().getProperty('BK_RELEER') || 0);
-  var conIA = BK_si_(BK_cfg_().iaEmpresa) && !!BK_props_().getProperty('BK_IA_CLAVE');
+  var conIA = BK_si_(BK_cfg_().iaEmpresa) && !!BK_iaClave_();
   return BK_listar_().filter(function (f) {
     var a = arch[f.id];
     if (!a) return true;
@@ -86,8 +86,8 @@ function BK_pendientes_(d) {
   var claves = BK_contrasenas_().concat(BK_empresas_().map(function (e) { return e.ruc; }));
   var op = { ocr: BK_si_(cfg.ocr), reintentar_ocr: BK_si_(cfg.reintentarOcr), docling: BK_si_(cfg.docling), contrasenas: claves, desbloquear: BK_si_(cfg.desbloquear),
              empresas: BK_empresas_().map(function (e) { return { ruc: e.ruc, nombre: e.nombre }; }) };   // para reconocer la empresa por su nombre (BanBif)
-  if (BK_si_(cfg.ia) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_clave = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }
-  if (BK_si_(cfg.iaEmpresa) && BK_props_().getProperty('BK_IA_CLAVE')) { op.ia_empresa = true; op.ia_clave_emp = BK_props_().getProperty('BK_IA_CLAVE'); op.ia_modelo = cfg.iaModelo; }   // solo para decir de quién es
+  if (BK_si_(cfg.ia) && BK_iaClave_()) { op.ia_clave = BK_iaClave_(); op.ia_modelo = cfg.iaModelo; }
+  if (BK_si_(cfg.iaEmpresa) && BK_iaClave_()) { op.ia_empresa = true; op.ia_clave_emp = BK_iaClave_(); op.ia_modelo = cfg.iaModelo; }   // solo para decir de quién es
   if (va.length) BK_log_('🤖 Robot leyendo', va.length + ' archivo(s)' + (l.length > va.length ? ' (quedan ' + (l.length - va.length) + ' para la siguiente vuelta)' : ''));
   return { ok: true, token: ScriptApp.getOAuthToken(), archivos: va.map(function (f) { return { id: f.id, nombre: f.nombre, md5: f.md5 }; }),
            quedan: l.length - va.length, opciones: op };
@@ -157,7 +157,7 @@ function BK_estado_() {
            sin_cuenta_por: (function () { var o = {}; a.filter(function (x) { return !x.cuenta && x.estado !== 'otro_doc' && x.estado !== 'error'; }).forEach(function (x) { var k = x.banco || '?'; o[k] = (o[k] || 0) + 1; }); return o; })(),
            desbloqueados: BK_desbloqCuantos_(),
            sin_empresa_ia: (function () { var o = {}; a.filter(function (x) { return !x.empresa_ruc; }).forEach(function (x) { var k = String(x.estado) + '|ia=' + JSON.stringify(x.ia); o[k] = (o[k] || 0) + 1; }); return o; })(),
-           ia_clave: !!BK_props_().getProperty('BK_IA_CLAVE'), ia_empresa: BK_si_(BK_cfg_().iaEmpresa),
+           ia_clave: !!BK_iaClave_(), ia_empresa: BK_si_(BK_cfg_().iaEmpresa),
            sin_empresa_titular: a.filter(function (x) { return !x.empresa_ruc && x.estado !== 'otro_doc'; }).filter(function (x) { return x.titular; }).length,
            renombrados: (function () { try { var h = BK_ss_().getSheetByName('_Nombres'); return h && h.getLastRow() > 1 ? h.getRange(2, 6, h.getLastRow() - 1, 1).getValues().filter(function (r) { return !r[0]; }).length : 0; } catch (e) { return null; } })(),
            renombrar_pendientes: (function () { try { return JSON.parse(BK_props_().getProperty('BK_REN_NUEVOS') || '[]').length; } catch (e) { return null; } })(),

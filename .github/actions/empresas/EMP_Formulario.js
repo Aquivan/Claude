@@ -20,6 +20,8 @@ function EMP_menu_() {
     SpreadsheetApp.getUi().createMenu('🏢 Empresas')
       .addItem('➕ Agregar o cambiar empresa', 'EMP_abrir')
       .addItem('🔄 Traer cambios de GitHub ahora', 'EMP_menuTraer')
+      .addSeparator()
+      .addItem('🔑 Claves de IA (una vez, para todas las hojas)', 'EMP_iaAbrir')
       .addToUi();
   } catch (e) { /* sin interfaz (activador) */ }
   try { EMP_pestanaVouchers_(); } catch (e2) { /* no traba */ }

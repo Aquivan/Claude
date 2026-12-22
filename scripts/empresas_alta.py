@@ -348,6 +348,57 @@ def leer_ctx():
     return ctx
 
 
+# ------------------------------------------------------------------ 🔑 claves de IA ↔ secreto IA_CLAVES (respaldo)
+# Una línea por clave:  «gemini AIza…»  ·  otra IA:  «x-nombre CLAVE https://api…/v1 modelo Nombre de la IA»
+
+def ia_leer(txt):
+    out = []
+    for linea in (txt or "").splitlines():
+        p = linea.strip().split(None, 4)
+        if len(p) < 2 or p[0].startswith("#"):
+            continue
+        x = {"id": p[0].lower(), "clave": p[1]}
+        if len(p) >= 4:
+            x.update(base=p[2], modelo="" if p[3] == "-" else p[3], nombre=p[4] if len(p) > 4 else p[0])
+        out.append(x)
+    return out
+
+
+def ia_lineas(claves):
+    out = []
+    for i, e in sorted((claves or {}).items()):
+        if not e.get("clave"):
+            continue
+        if i.startswith("x-"):
+            out.append(" ".join([i, e["clave"], e.get("base", ""), e.get("modelo") or "-", e.get("nombre") or i]))
+        else:
+            out.append("%s %s" % (i, e["clave"]))
+    return "\n".join(out)
+
+
+def ia_github(modo):
+    r = hoja("emp_ia_dar")
+    if not r.get("ok"):
+        return
+    claves = abrir(r["sobre"]).get("claves") or {}
+    sec = os.environ.get("IA_CLAVES", "")
+    tapar(*[e.get("clave") for e in claves.values()] + [x["clave"] for x in ia_leer(sec)])
+    gh = ts_secreto("IA_CLAVES")
+    if modo != "ia" and gh and gh != r.get("gh", ""):   # alguien cambió IA_CLAVES a mano en GitHub: se trae (vale lo más reciente)
+        q = hoja("emp_ia_poner", sobre=sellar({"claves": ia_leer(sec)}), gh=gh)
+        print("🔑 Claves de IA: %d cambio(s) traído(s) de GitHub." % int(q.get("n") or 0))
+        return
+    texto = ia_lineas(claves)
+    if not claves and not sec.strip():
+        return
+    if texto.strip() != sec.strip():
+        secreto_poner("IA_CLAVES", texto or "# sin claves")
+        gh = ts_secreto("IA_CLAVES")
+        print("🔑 Claves de IA: respaldo en GitHub al día (%d clave(s))." % len(claves))
+    if gh:
+        hoja("emp_ia_visto", gh=gh)
+
+
 def principal():
     modo = os.environ.get("MODO", "revisar")
     ctx = {"modo": modo, "pedido": None, "igualar": [], "lista": "", "nuevas": [], "copias": False, "hist": {}, "token": False,
@@ -367,6 +418,14 @@ def principal():
         secreto_poner("EMPRESAS_HUB", os.environ["BK_URL"])
         ctx["reinstalar"] = True
         print("Ventanita activada en todas las hojas (se reinstalan).")
+    if modo in ("ia", "revisar", "todo"):
+        try:
+            ia_github(modo)
+        except Exception as e:  # noqa: BLE001
+            print("::warning::🔑 Claves de IA: no se pudo poner al día el respaldo (%s)." % type(e).__name__)
+    if modo == "ia":
+        ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
+        return
     sc = os.environ.get("SUNAT_CLAVES", "")
     claves = claves_leer(sc)
     # (los usuarios y claves de SUNAT_CLAVES no se tapan uno por uno: aquí no se escriben, y una clave de solo números

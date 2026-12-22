@@ -32,7 +32,18 @@ var IA_PROVEEDORES_ = {
   'NVIDIA · modelo elegido': { tipo: 'openai', url: 'https://integrate.api.nvidia.com/v1/chat/completions', sinPensar: true, modelo: 'moonshotai/kimi-k3.1-pro', modeloProp: 'IA_NVIDIA_MODELO', imagen: true, sinFormatoJson: true, pausa: 1600 },
 };
 
+/** 🔑 Las IA que usted agregó en «🏢 Empresas → 🔑 Claves de IA» («Otra»): se suman a la lista (_EmpresasIA.js). */
+function IA_extraProv_() {
+  try {
+    if (typeof EMP_iaExtra_ !== 'function') return;
+    EMP_iaExtra_().forEach(function (x) {
+      if (x && x.nombre && x.url && !IA_PROVEEDORES_[x.nombre]) IA_PROVEEDORES_[x.nombre] = { tipo: 'openai', url: x.url, modelo: x.modelo || '', imagen: !!x.imagen, pausa: 1500, extraEmp: true };
+    });
+  } catch (e) {}
+}
+
 function IA_nombresProveedores_() {
+  IA_extraProv_();
   return Object.keys(IA_PROVEEDORES_);
 }
 
@@ -42,6 +53,7 @@ function IA_propClave_(proveedor) {
 }
 
 function IA_clave_(proveedor) {
+  try { if (typeof EMP_iaSync_ === 'function') EMP_iaSync_(); } catch (e) {}   // 🔑 trae la clave de la ventanita central (cada 10 min)
   var p = PropertiesService.getScriptProperties();
   var k = p.getProperty(IA_propClave_(proveedor));
   if (!k && IA_PROVEEDORES_[proveedor] && IA_PROVEEDORES_[proveedor].tipo === 'gemini') k = p.getProperty('GEMINI_API_KEY');
@@ -50,6 +62,7 @@ function IA_clave_(proveedor) {
 
 function IA_guardarClave_(proveedor, clave) {
   PropertiesService.getScriptProperties().setProperty(IA_propClave_(proveedor), String(clave).trim());
+  try { if (typeof EMP_iaCambioLocal_ === 'function') EMP_iaCambioLocal_(IA_propClave_(proveedor)); } catch (e) {}   // 🔑 pasa a todas las hojas
 }
 
 /**
@@ -77,6 +90,7 @@ function IA_llamar_(opts) {
 
 /** Arma la consulta HTTP (sin mandarla): {url, params, prov, json, proveedor}. La usan IA_llamar_ y la lectura en paralelo. */
 function IA_peticion_(opts) {
+  IA_extraProv_();
   var prov = IA_PROVEEDORES_[opts.proveedor];
   if (!prov) throw new Error('Proveedor de IA desconocido: ' + opts.proveedor);
   var clave = opts.clave || IA_clave_(opts.proveedor);
