@@ -130,7 +130,7 @@ jobs:
       fail-fast: false
       matrix:
         x: ${{ fromJSON(needs.principal.outputs.igualar) }}
-    environment: ${{ matrix.x.ruc }}
+    environment: ${{ format('{0}{1}', matrix.x.a, matrix.x.b) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -145,7 +145,7 @@ jobs:
         env:
           PEDIDO_ID: ${{ inputs.id }}
           MATRIZ_I: ${{ matrix.x.i }}
-          E_RUC_MATRIZ: ${{ matrix.x.ruc }}
+          E_RUC_MATRIZ: ${{ format('{0}{1}', matrix.x.a, matrix.x.b) }}
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
           EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}

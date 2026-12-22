@@ -428,7 +428,8 @@ def principal():
             lista_cerrar(lista)
         print("Revisión: %d empresa(s) para igualar, %d nueva(s) desde GitHub." % (len(ctx["igualar"]), len(ctx["nuevas"])))
     guardar_ctx(ctx)
-    gh_out("igualar", json.dumps([{"i": i, "ruc": x["ruc"]} for i, x in enumerate(ctx["igualar"])]))
+    # el RUC va partido en dos: GitHub tapa el RUC entero y entonces no deja pasar la lista al paso siguiente
+    gh_out("igualar", json.dumps([{"i": i, "a": x["ruc"][:5], "b": x["ruc"][5:]} for i, x in enumerate(ctx["igualar"])]))
     gh_out("padron", "si" if ctx["nuevas"] else "no")
 
 
