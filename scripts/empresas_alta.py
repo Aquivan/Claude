@@ -321,18 +321,6 @@ def llave2_al_dia():
 
 # ------------------------------------------------------------------ partes
 
-def _diag_tapado(texto):
-    """Solo cantidades y largos: ¿qué parte tapada por GitHub aparece dentro de un texto?"""
-    fuentes = {"SUNAT_CLAVES (líneas)": [l.strip() for l in os.environ.get("SUNAT_CLAVES", "").splitlines()],
-               "SUNAT_CLAVES (entero)": [os.environ.get("SUNAT_CLAVES", "").strip()],
-               "usuario/clave": [v for par in claves_leer(os.environ.get("SUNAT_CLAVES", "")).values() for v in par],
-               "CLASPRC (líneas)": [l.strip() for l in os.environ.get("CLASPRC_JSON", "").splitlines()]}
-    for nombre, vals in fuentes.items():
-        largos = sorted({len(v) for v in vals if v and v in texto})
-        print("diagnóstico tapado · %s: %s" % (nombre, ("SÍ (largos %s)" % largos) if largos else "no"))
-    print("diagnóstico · SUNAT_CLAVES en forma: %s, %d línea(s)" % ("JSON" if os.environ.get("SUNAT_CLAVES", "").strip().startswith("{") else "líneas", len(os.environ.get("SUNAT_CLAVES", "").splitlines())))
-
-
 def gh_out(nombre, valor):
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
         f.write("%s=%s\n" % (nombre, valor))
@@ -365,7 +353,7 @@ def principal():
     hoja("emp_info", token=tok)
     if not tok:
         paso("Falta el permiso de GitHub para guardar claves (secreto EMPRESAS_TOKEN, con «Secrets» y «Environments» en lectura y escritura). Vea 📖 Ayuda → 🏢 Empresas.", False)
-        ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "[]"); fin(False)
+        ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", ""); fin(False)
         return
     # ¿las demás hojas ya conocen la dirección de la hoja central? (la primera vez se les instala)
     if os.environ.get("BK_URL") and api("GET", "/repos/%s/actions/secrets/EMPRESAS_HUB" % REPO)[0] == 404:
@@ -382,7 +370,7 @@ def principal():
     if modo == "pedido":
         r = hoja("emp_dar", id=PEDIDO_ID)
         if not r.get("sobre"):
-            print("::warning::Pedido no encontrado"); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "[]")
+            print("::warning::Pedido no encontrado"); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
             return
         p = abrir(r["sobre"])
         tapar(p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec"))
@@ -390,7 +378,7 @@ def principal():
         ruc = p["ruc"]
         paso("🔐 Pedido recibido")
         if not ruc_valido(ruc):
-            paso("El RUC no es válido (revise los 11 números).", False); fin(False); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "[]")
+            paso("El RUC no es válido (revise los 11 números).", False); fin(False); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
             return
         if p.get("usuario") and p.get("clave"):
             cid, csec = p.get("cid"), p.get("csec")
@@ -398,7 +386,7 @@ def principal():
                 ok = probar_sire(ruc, p["usuario"], p["clave"], cid, csec)
                 if ok is False:
                     paso("SUNAT NO aceptó el usuario/clave SOL o la credencial SIRE: no se guardó nada. Revise y vuelva a intentar.", False)
-                    fin(False); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "[]")
+                    fin(False); ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
                     return
                 paso("SUNAT aceptó la clave SOL y la credencial SIRE" if ok else "⚠️ SUNAT no respondió a la prueba: se guarda igual", True if ok else None)
             else:
@@ -440,9 +428,8 @@ def principal():
             lista_cerrar(lista)
         print("Revisión: %d empresa(s) para igualar, %d nueva(s) desde GitHub." % (len(ctx["igualar"]), len(ctx["nuevas"])))
     guardar_ctx(ctx)
-    _diag_tapado(json.dumps([{"i": i, "a": x["ruc"][:5], "b": x["ruc"][5:]} for i, x in enumerate(ctx["igualar"])]))
-    # el RUC va partido en dos: GitHub tapa el RUC entero y entonces no deja pasar la lista al paso siguiente
-    gh_out("igualar", json.dumps([{"i": i, "a": x["ruc"][:5], "b": x["ruc"][5:]} for i, x in enumerate(ctx["igualar"])]))
+    # sin llaves { }: GitHub tapa toda salida que contenga una línea de un secreto, y CLASPRC_JSON tiene líneas «{» y «}»
+    gh_out("igualar", ",".join('"%s"' % x["ruc"] for x in ctx["igualar"]))
     gh_out("padron", "si" if ctx["nuevas"] else "no")
 
 

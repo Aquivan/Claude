@@ -121,16 +121,16 @@ jobs:
 
   igualar:
     needs: principal
-    if: needs.principal.outputs.igualar != '' && needs.principal.outputs.igualar != '[]'
-    name: "Igualar ${{ matrix.x.i }}"
+    if: needs.principal.outputs.igualar != ''
+    name: "Igualar ${{ strategy.job-index }}"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       max-parallel: 1        # una tras otra: cada una ve SUNAT_CLAVES como lo dejó la anterior
       fail-fast: false
       matrix:
-        x: ${{ fromJSON(needs.principal.outputs.igualar) }}
-    environment: ${{ format('{0}{1}', matrix.x.a, matrix.x.b) }}
+        ruc: ${{ fromJSON(format('[{0}]', needs.principal.outputs.igualar)) }}
+    environment: ${{ matrix.ruc }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -144,8 +144,8 @@ jobs:
       - name: Environment ↔ SUNAT_CLAVES
         env:
           PEDIDO_ID: ${{ inputs.id }}
-          MATRIZ_I: ${{ matrix.x.i }}
-          E_RUC_MATRIZ: ${{ format('{0}{1}', matrix.x.a, matrix.x.b) }}
+          MATRIZ_I: ${{ strategy.job-index }}
+          E_RUC_MATRIZ: ${{ matrix.ruc }}
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
           EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}
@@ -156,7 +156,7 @@ jobs:
         run: python3 scripts/empresas_alta.py igualar
       - uses: actions/upload-artifact@v4
         with:
-          name: emp-igualar-${{ matrix.x.i }}
+          name: emp-igualar-${{ strategy.job-index }}
           path: salida/igualar-*.sellado
           retention-days: 1
 
