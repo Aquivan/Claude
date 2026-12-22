@@ -5,6 +5,7 @@
 
 function onOpen() {
   try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
+  try { GR_empNuevas_(); } catch (e) {}   // 🏢 empresas nuevas de la ventanita → pestaña 🏢 Empresas
   var ui = SpreadsheetApp.getUi();
   ui.createMenu('🚚 Guías')
     .addItem('➕ 1. Nueva guía rápida (empresa + factura)', 'GR_menuNuevaRapida')
@@ -367,6 +368,7 @@ function GR_hojaAyuda_(ss) {
     ['🚚 GUÍAS DE REMISIÓN REMITENTE · GRUPO', ''],
     ['', ''],
     ['Una vez', 'En 🏢 Empresas: serie de guía (ej. TQQ1), serie de factura (ej. FQQ1) y la partida. La clave de Quesito/SOL NO va en la hoja.'],
+    ['Empresa nueva', 'Si agrega una empresa con el menú 🏢 Empresas → ➕ Agregar o cambiar empresa (en cualquier hoja), aparece SOLA en 🏢 Empresas de esta hoja al abrirla, Activa = SI. Para emitir en SUNAT usa su clave SOL, ya guardada en GitHub. Complete lo amarillo (series, partida y correo de Quesito si emite desde Quesito). Se agrega una sola vez: si borra la fila, no vuelve.'],
     ['', 'Las pestañas 🚛 🚗 👤 📍 se llenan solas con lo que va usando (y con 🚛 Buscar en el MTC / 📍 Buscar direcciones por RUC).'],
     ['1. Crear', 'Menú 🚚 Guías → ➕ 1. Nueva guía rápida: empresa + N° de factura (o de cotización). Puede copiar el transporte de la guía anterior.'],
     ['2. Traer datos', '📥 2. Traer datos de la factura: cliente, productos y dirección. Primero el SIRE (al instante); Quesito solo si hace falta (1–3 min, no crea nada).'],
@@ -395,4 +397,35 @@ function GR_hojaAyuda_(ss) {
   sh.getRange(3, 1, L.length - 2, 1).setFontWeight('bold').setFontColor('#1565c0');
   sh.setColumnWidth(1, 150); sh.setColumnWidth(2, 820);
   return sh;
+}
+
+/** 🏢 Empresas nuevas de la ventanita «➕ Agregar o cambiar empresa» (las que la lista del grupo marca con «alta»):
+ *  se suman SOLAS a la pestaña 🏢 Empresas de Guías, cada RUC una sola vez (si borra la fila a propósito, no vuelve).
+ *  Queda Activa = SI para emitir en SUNAT (usa la clave SOL de la empresa, ya guardada en GitHub); en amarillo lo que
+ *  solo usted sabe (punto de partida, series, correo de Quesito). Sin avisos; si falla no traba nada. */
+function GR_empNuevas_() {
+  if (typeof EMPRESAS_PRIVADAS_ === 'undefined') return 0;
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(GR_EMP_);
+  if (!sh) return 0;
+  var p = PropertiesService.getScriptProperties(), vistas = JSON.parse(p.getProperty('GR_EMP_VISTAS') || '{}');
+  var ya = {};
+  if (sh.getLastRow() > 1) sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues().forEach(function (f) { ya[String(f[0]).replace(/\D/g, '')] = 1; });
+  var n = 0;
+  (EMPRESAS_PRIVADAS_.empresas || []).forEach(function (e) {
+    var r = String(e.ruc || '');
+    if (!e.alta || e.activo === false || !/^\d{11}$/.test(r) || vistas[r]) return;
+    vistas[r] = 1;
+    if (ya[r]) return;
+    var g = e.guias || {}, fila = sh.getLastRow() + 1;
+    sh.getRange(fila, 1, 1, 10).setValues([[String(e.corto || ''), r, String(e.razon_social || e.nombre || ''), '', String(g.serie || ''), '', '', '0000',
+      g.activo || 'SI', '']]);
+    [4, 5, 6, 7, 10].forEach(function (c) {   // lo que falta llenar (solo usted lo sabe)
+      var celda = sh.getRange(fila, c);
+      if (!String(celda.getValue())) celda.setBackground('#FFF59D');
+    });
+    sh.getRange(fila, 1).setNote('🏢 Agregada sola desde la ventanita «Agregar o cambiar empresa». Complete lo amarillo: correo de Quesito (si emite desde Quesito), serie de guía, ubigeo y dirección de partida, serie de factura. Para emitir en SUNAT usa la clave SOL ya guardada.');
+    n++;
+  });
+  p.setProperty('GR_EMP_VISTAS', JSON.stringify(vistas));
+  return n;
 }

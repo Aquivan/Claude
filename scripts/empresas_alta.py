@@ -265,7 +265,7 @@ def lista_poner(d, p, razon=""):
         e = {k: v for k, v in base.items() if k not in ("guias",)}
         e.update({"ruc": p["ruc"], "nombre": razon or p.get("corto") or p["ruc"], "razon_social": razon or "",
                   "corto": p.get("corto") or "", "tipo": p.get("tipo") or "ambos", "periodo": p.get("periodo") or "",
-                  "periodo_hasta": "", "activo": True})
+                  "periodo_hasta": "", "activo": True, "alta": time.strftime("%Y-%m-%d")})   # «alta»: las hojas con pestaña propia la suman solas
         emps.append(e)
         return "nueva"
     antes = json.dumps(e, sort_keys=True)
@@ -393,6 +393,13 @@ def principal():
         # se tapa por precaución (aquí no se escriben), salvo lo que es parte del RUC: taparlo haría que GitHub no deje pasar la lista
         tapar(*[v for v in (p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec")) if v and str(v) not in str(p.get("ruc", ""))])
         p = dict(p, accion="guardar")
+        if p["ruc"] in (viejo.get("nuevas") or []):   # empresa nueva de ese pedido sin la marca «alta» (de antes de la marca)
+            for x in lista.get("empresas", []):
+                if str(x.get("ruc")) == p["ruc"] and not x.get("alta"):
+                    x["alta"] = time.strftime("%Y-%m-%d")
+                    ctx["lista"] = "cambiada"
+                    lista_cerrar(lista)
+                    print("Lista: marca de empresa nueva puesta (para Guías y Vouchers).")
         ctx["pedido"] = p
         e = envs_de_empresas().get(p["ruc"], {})
         ctx["igualar"].append({"ruc": p["ruc"], "desde": "pedido", "tiene": bool(e.get("tiene")), "sire": bool(e.get("sire"))})
