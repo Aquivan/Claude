@@ -321,6 +321,18 @@ def llave2_al_dia():
 
 # ------------------------------------------------------------------ partes
 
+def _diag_tapado(texto):
+    """Solo cantidades y largos: ¿qué parte tapada por GitHub aparece dentro de un texto?"""
+    fuentes = {"SUNAT_CLAVES (líneas)": [l.strip() for l in os.environ.get("SUNAT_CLAVES", "").splitlines()],
+               "SUNAT_CLAVES (entero)": [os.environ.get("SUNAT_CLAVES", "").strip()],
+               "usuario/clave": [v for par in claves_leer(os.environ.get("SUNAT_CLAVES", "")).values() for v in par],
+               "CLASPRC (líneas)": [l.strip() for l in os.environ.get("CLASPRC_JSON", "").splitlines()]}
+    for nombre, vals in fuentes.items():
+        largos = sorted({len(v) for v in vals if v and v in texto})
+        print("diagnóstico tapado · %s: %s" % (nombre, ("SÍ (largos %s)" % largos) if largos else "no"))
+    print("diagnóstico · SUNAT_CLAVES en forma: %s, %d línea(s)" % ("JSON" if os.environ.get("SUNAT_CLAVES", "").strip().startswith("{") else "líneas", len(os.environ.get("SUNAT_CLAVES", "").splitlines())))
+
+
 def gh_out(nombre, valor):
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
         f.write("%s=%s\n" % (nombre, valor))
@@ -428,6 +440,7 @@ def principal():
             lista_cerrar(lista)
         print("Revisión: %d empresa(s) para igualar, %d nueva(s) desde GitHub." % (len(ctx["igualar"]), len(ctx["nuevas"])))
     guardar_ctx(ctx)
+    _diag_tapado(json.dumps([{"i": i, "a": x["ruc"][:5], "b": x["ruc"][5:]} for i, x in enumerate(ctx["igualar"])]))
     # el RUC va partido en dos: GitHub tapa el RUC entero y entonces no deja pasar la lista al paso siguiente
     gh_out("igualar", json.dumps([{"i": i, "a": x["ruc"][:5], "b": x["ruc"][5:]} for i, x in enumerate(ctx["igualar"])]))
     gh_out("padron", "si" if ctx["nuevas"] else "no")
