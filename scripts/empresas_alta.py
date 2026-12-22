@@ -379,8 +379,10 @@ def ia_lineas(claves):
 def ia_github(modo):
     r = hoja("emp_ia_dar")
     if not r.get("ok"):
+        print("🔑 Claves de IA: la hoja central aún no las tiene instaladas.")
         return
     claves = abrir(r["sobre"]).get("claves") or {}
+    print("🔑 Claves de IA: la hoja central tiene %d · respaldo en GitHub: %s." % (len(claves), "SÍ" if os.environ.get("IA_CLAVES", "").strip() else "todavía no"))
     sec = os.environ.get("IA_CLAVES", "")
     tapar(*[e.get("clave") for e in claves.values()] + [x["clave"] for x in ia_leer(sec)])
     gh = ts_secreto("IA_CLAVES")
