@@ -408,7 +408,8 @@ def principal():
         if (p.get("usuario") and p.get("clave")) or (p.get("cid") and p.get("csec")):
             ctx["igualar"].append({"ruc": ruc, "desde": "pedido"})
     else:
-        visto = (hoja("emp_visto") or {}).get("visto") or {}
+        visto = {} if modo == "todo" else ((hoja("emp_visto") or {}).get("visto") or {})   # «todo»: revisar todas otra vez
+        ctx["visto_antes"] = visto
         sc_ts = ts_secreto("SUNAT_CLAVES")
         cambio_sc = bool(sc_ts) and sc_ts != visto.get("sc")
         envs = envs_de_empresas()
@@ -461,10 +462,13 @@ def razon():
 def igualar():
     """Dentro del Environment de UNA empresa: SUNAT_* del Environment ↔ su línea de SUNAT_CLAVES (y la credencial SIRE)."""
     ctx = leer_ctx()
-    ruc = os.environ.get("E_RUC_MATRIZ", "")
-    x = next((y for y in ctx.get("igualar", []) if y["ruc"] == ruc), None)
-    if not x:
+    # la empresa sale de la lista cerrada por su número de orden (el RUC no va en el registro de GitHub)
+    lista = ctx.get("igualar", [])
+    i = int(os.environ.get("MATRIZ_I", "-1") or -1)
+    if not 0 <= i < len(lista):
         return
+    x = lista[i]
+    ruc = x["ruc"]
     sc = os.environ.get("SUNAT_CLAVES", "")
     claves = claves_leer(sc)
     eu, ec, ecid, ecs = (os.environ.get(k, "") for k in ("E_USU", "E_CLA", "E_CID", "E_CSE"))
@@ -570,7 +574,15 @@ def cierre():
                        "sire": bool(e.get("sire")), "cambio": (hist.get(r) or {}).get("cuando", ""), "donde": (hist.get(r) or {}).get("donde", ""),
                        "distinto": "" if e.get("tiene") else "sin respaldo en Environment todavía"}
             previo[r] = e.get("ts", "")
-        visto = {"sc": ts_secreto("SUNAT_CLAVES"), "env": previo}
+        # lo que debía igualarse y no llegó a hacerse (el trabajo falló o no corrió) queda como antes, para la próxima vuelta
+        antes = ctx.get("visto_antes") or {}
+        listos = {h.get("ruc") for h in hechos}
+        faltan = [x["ruc"] for x in ctx.get("igualar", []) if x["ruc"] not in listos]
+        for r in faltan:
+            previo[r] = (antes.get("env") or {}).get(r, "")
+        visto = {"sc": antes.get("sc", "") if faltan and ctx.get("modo") != "pedido" else ts_secreto("SUNAT_CLAVES"), "env": previo}
+        if faltan:
+            print("Quedan %d empresa(s) para la próxima revisión." % len(faltan))
         reg = "revisión de GitHub: %d igualada(s)" % sum(1 for h in hechos if h.get("hecho")) if ctx.get("modo") != "pedido" else ""
         hoja("emp_info", info=info, visto=visto, token=True, registro=reg if reg and sum(1 for h in hechos if h.get("hecho")) else None)
         print("Ventanita al día: %d empresa(s)." % len(info))

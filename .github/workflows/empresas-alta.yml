@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "pedido (lo pone la hoja) o revisar (comparar GitHub con la lista)"
+        description: "pedido (lo pone la hoja), revisar (comparar GitHub con la lista) o todo (revisar todas las empresas otra vez)"
         required: true
         default: "revisar"
       id:
@@ -145,7 +145,6 @@ jobs:
         env:
           PEDIDO_ID: ${{ inputs.id }}
           MATRIZ_I: ${{ strategy.job-index }}
-          E_RUC_MATRIZ: ${{ matrix.ruc }}
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
           EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}
