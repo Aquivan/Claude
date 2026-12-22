@@ -104,6 +104,9 @@ def hoja(tarea, **kw):
 
 
 PEDIDO_ID = os.environ.get("PEDIDO_ID", "")
+CORRIDA = PEDIDO_ID if os.environ.get("MODO") == "recuperar" else ""   # en «recuperar» el id es una corrida, no un pedido de la hoja
+if CORRIDA:
+    PEDIDO_ID = ""
 
 
 def paso(texto, bien=None, publico=None):
@@ -371,6 +374,28 @@ def principal():
     envs = {}
     lista = lista_leer()
     en_lista = {str(e.get("ruc")) for e in lista.get("empresas", [])}
+    if modo == "recuperar":
+        # lo que se escribió en un pedido anterior, desde el trabajo cerrado que dejó ese pedido (GitHub lo guarda 1 día):
+        # vuelve a poner el respaldo (Environment) y la copia de Kontaflux sin que haya que escribir otra vez
+        corrida = re.sub(r"\D", "", CORRIDA)
+        d = "/tmp/recuperar"
+        r = subprocess.run(["gh", "run", "download", corrida, "--repo", REPO, "-n", "emp-principal", "-D", d], capture_output=True)
+        viejo = {}
+        try:
+            viejo = abrir(open(os.path.join(d, "ctx.sellado")).read()) if r.returncode == 0 else {}
+        except Exception:  # noqa: BLE001
+            viejo = {}
+        p = viejo.get("pedido") or {}
+        if not p.get("ruc"):
+            print("::warning::No se encontró el pedido anterior (GitHub ya lo borró o no era un pedido).")
+            ctx["terminado"] = True; guardar_ctx(ctx); gh_out("igualar", "")
+            return
+        tapar(p.get("usuario"), p.get("clave"), p.get("cid"), p.get("csec"))
+        p = dict(p, accion="guardar")
+        ctx["pedido"] = p
+        e = envs_de_empresas().get(p["ruc"], {})
+        ctx["igualar"].append({"ruc": p["ruc"], "desde": "pedido", "tiene": bool(e.get("tiene")), "sire": bool(e.get("sire"))})
+        print("Pedido anterior recuperado: clave SOL %s · credencial SIRE %s." % ("SÍ" if p.get("clave") else "NO", "SÍ" if p.get("cid") and p.get("csec") else "NO"))
     if modo == "pedido":
         r = hoja("emp_dar", id=PEDIDO_ID)
         if not r.get("sobre"):
@@ -623,6 +648,8 @@ def cierre():
                 "SÍ" if envs.get(ult, {}).get("tiene") else "NO", "SÍ" if envs.get(ult, {}).get("sire") else "NO"))
         except Exception:  # noqa: BLE001
             pass
+    if ctx.get("modo") == "recuperar" and not ctx.get("terminado"):
+        comprobar_pedido(ctx)
     if ctx.get("modo") == "pedido" and not ctx.get("terminado"):
         fin(comprobar_pedido(ctx))
 

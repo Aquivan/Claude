@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "pedido (lo pone la hoja), revisar (comparar GitHub con la lista) o todo (revisar todas las empresas otra vez)"
+        description: "pedido (lo pone la hoja), revisar (comparar GitHub con la lista) o todo (revisar todas las empresas otra vez) o recuperar (con id = número de la corrida de un pedido de hace menos de 1 día)"
         required: true
         default: "revisar"
       id:
@@ -84,6 +84,7 @@ jobs:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
           EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/empresas_alta.py principal
 
       - name: Padrón de SUNAT en caché (razón social de las empresas nuevas)
