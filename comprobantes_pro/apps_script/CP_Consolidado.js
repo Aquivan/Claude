@@ -243,7 +243,7 @@ function CP_consolidado_() {
   h.getRange(6, 3, 1, NC - 2).merge().setValue((unaEmp ? '🏢 ' + unaEmp.nombre + ' mes por mes (' + (completa ? 'completa' : 'resumen') + ')' :
     vista.toLowerCase() + ' · ' + marc.length + ' de ' + lista.length + ' empresa(s) marcada(s)') +
     (faltaCompleto && completa ? '   ⚠️ algunas cifras faltan: use el menú «Consolidado (actualizar)» una vez' : '') +
-    '   ·   actualizado ' + CP_ahora_().slice(0, 16)).setFontWeight('bold').setFontColor('#674EA7');
+    '   ·   actualizado ' + CP_fechaHora_(CP_ahora_())).setFontWeight('bold').setFontColor('#674EA7');
 
   // filas 7-8: grupos y títulos
   var GR = { v: ['💰 VENTAS', '#1D4ED8'], c: ['🛒 COMPRAS', '#15803D'], i: ['🧮 IGV', '#7C3AED'], p: ['💵 A PAGAR', '#B91C1C'], r: ['📈 RENTA', '#A64D79'] };

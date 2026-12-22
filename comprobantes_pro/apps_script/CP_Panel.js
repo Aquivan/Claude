@@ -86,7 +86,7 @@ function CP_pnlMes_(est, ruc, per, libros) {
     if (lib === 'venta') ve += +x[9] || 0; else co += +x[9] || 0;
     nota.push(nom + ': ' + c + ' comprobante(s)' + (falta ? ' · faltan ' + falta : '') + ' · total S/ ' + Number(x[9] || 0).toFixed(2) + ' · IGV S/ ' + Number(x[8] || 0).toFixed(2) +
       (sire ? '\n   SIRE: ' + sire + (x[21] ? ' — ' + x[21] : '') : '') + (+x[13] ? '\n   ⚠ observados SUNAT: ' + x[13] : '') + (+x[14] ? '\n   ⛔ SSCO: ' + x[14] : '') +
-      (err ? '\n   ❌ ' + err : '') + '\n   actualizado ' + String(x[16]).slice(0, 16));
+      (err ? '\n   ❌ ' + err : '') + '\n   actualizado ' + CP_fechaHora_(x[16]));
   });
   return [ic, nota.join('\n'), n, ve, co];
 }
@@ -118,7 +118,7 @@ function CP_panel_(anio) {
   h.getRange('C2:D2').merge();
   h.getRange('C2').setValue(anio).setFontWeight('bold').setFontSize(13).setHorizontalAlignment('center').setBackground('#E0E7FF').setFontColor('#3730A3')
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(lista, true).build());
-  h.getRange(2, 6, 1, N - 5).merge().setValue('Compras y ventas del SIRE con XML, datos, PDF, versiones del SIRE y liquidación de IGV · actualizado ' + CP_ahora_().slice(0, 16))
+  h.getRange(2, 6, 1, N - 5).merge().setValue('Compras y ventas del SIRE con XML, datos, PDF, versiones del SIRE y liquidación de IGV · actualizado ' + CP_fechaHora_(CP_ahora_()))
     .setFontColor(CP_.GRIS).setFontSize(9).setHorizontalAlignment('right');
   h.setRowHeight(2, 30);
 

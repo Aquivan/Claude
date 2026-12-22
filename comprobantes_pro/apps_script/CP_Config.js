@@ -101,6 +101,12 @@ function CP_ss_() {
 }
 
 function CP_ahora_() { return Utilities.formatDate(new Date(), CP_.ZONA, 'yyyy-MM-dd HH:mm:ss'); }
+/** Fecha y hora para leer: «22/12/2026 15:47» (la hoja a veces devuelve la fecha como fecha y otras como texto). */
+function CP_fechaHora_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, CP_.ZONA, 'dd/MM/yyyy HH:mm');
+  var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] : '') : String(v || '');
+}
 function CP_hoy_() { return Utilities.formatDate(new Date(), CP_.ZONA, 'yyyy-MM-dd'); }
 
 /** AAAAMM del mes anterior (o de n meses atrás). */
