@@ -285,6 +285,7 @@ function EMP_iaExtra_() { try { return JSON.parse(PropertiesService.getScriptPro
 function EMP_iaDatos() {
   var c = EMP_conf_(), r = { listo: !!(c.k && (EMP_soyCentral_() || c.hub)), proyecto: EMP_iaProyecto_(), hoja: EMP_iaNombreHoja_(), aviso: '' };
   if (!r.listo) { r.aviso = 'La ventanita aún no está activa en esta hoja: ábrala en la hoja 🏦 Bancos.'; return r; }
+  try { EMP_iaSync_(true); } catch (e0) {}   // al abrir: junta al momento las claves que esta hoja ya tenía
   try { var x = EMP_llamar_({ accion: 'ia_ver' }); r.claves = x.claves; r.pref = (x.pref || {})[r.proyecto] || ''; r.cat = x.cat; r.gh = x.gh; }
   catch (e) { r.aviso = '⚠️ ' + e.message; }
   return r;
