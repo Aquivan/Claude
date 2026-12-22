@@ -25,6 +25,7 @@ var CP_CFG_DEF_ = { motor: 'github', paralelo: 24, xml: true, json: true, pdf: t
 
 function onOpen() {
   try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
+  try { CP_empNuevas_(); } catch (e) {}   // 🏢 empresas nuevas de la ventanita → pestaña 🏢 Empresas
   var ui = SpreadsheetApp.getUi();
   try { var ss = SpreadsheetApp.getActiveSpreadsheet(); if (/Comprobantes SUNAT/.test(ss.getName())) ss.rename(CP_.TITULO); } catch (e) {}   // nombre nuevo
   ui.createMenu('⚡ Kontaflux')

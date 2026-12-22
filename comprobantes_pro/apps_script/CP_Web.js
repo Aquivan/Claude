@@ -52,6 +52,7 @@ function doPost(e) {
   if (d.accion === 'tarea') return salida(CP_tareaWeb_(d));   // puerta de tareas remotas (clave persistente, no llave de un solo uso)
   if (d.accion === 'claves_emp') {   // 🏢 robot «Empresas»: credencial nueva, cerrada con la llave de la ventanita (_EmpresasFormulario.js)
     try {
+      try { CP_empNuevas_(); } catch (x0) {}   // primero la fila de la empresa nueva, luego su credencial
       var n = 0;
       (EMP_abrirSobre_(d.sobre).cred || []).forEach(function (c) { if (/^\d{11}$/.test(String(c.ruc || ''))) { CP_guardarCred_(c.ruc, c); n++; } });
       if (n) CP_log_('🔑 Claves al día (🏢 Empresas)', n + ' empresa(s)', 'desde la ventanita o GitHub');

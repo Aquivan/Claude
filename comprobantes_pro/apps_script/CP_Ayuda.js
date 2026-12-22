@@ -6,6 +6,7 @@ var CP_AYUDA_ = [
   ['¿Qué hace?', 'Baja las COMPRAS y las VENTAS de cada empresa desde el SIRE de SUNAT, con el XML, los datos (JSON) y un PDF armado con esos datos de cada comprobante. ' +
     'Lo guarda en Drive y arma un libro por empresa y año con comprobantes, productos, notas de crédito y detracciones. No depende de ninguna otra hoja.'],
   ['Primeros pasos', '1) ⚙️ Configuración → 🔑 Guardar token de GitHub.  2) 🏢 Empresas: cargar las del grupo.  3) ⬇️ Descargar… o ⚡ Mes anterior.'],
+  ['🏢 Empresa nueva (ventanita)', 'Una empresa agregada con el menú 🏢 Empresas → ➕ Agregar o cambiar empresa (en cualquier hoja) aparece SOLA en la pestaña 🏢 Empresas de Kontaflux, marcada como Activa, junto con su clave SOL y su credencial SIRE para el motor Apps Script. Cada empresa se agrega una sola vez: si borra su fila a propósito, no vuelve; para no descargarla, mejor desmarque «Activa».'],
   ['⬇️ Descargar…', 'Elija empresas, meses (desde / hasta), libros (🛒 Compras, 💰 Ventas o ambos) y qué guardar: solo XML, solo datos (JSON), sin JSON, PDF, validar. Lo que ya está en Drive no se vuelve a bajar.'],
   ['Motores', '🚀 GitHub: el más rápido (≈1 minuto por mes y empresa, 24 comprobantes a la vez). ⚙️ Apps Script: funciona sin GitHub, por tramos de 4,5 minutos ' +
     'en segundo plano; necesita las claves en la hoja (🔑 Traer claves SUNAT desde GitHub o 🔑 Escribir claves). Ambos dejan el mismo resultado.'],

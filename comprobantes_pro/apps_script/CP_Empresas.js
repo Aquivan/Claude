@@ -46,6 +46,34 @@ function CP_menuCargarEmpresas() {
   } catch (e) { ui.alert('❌ ' + e.message); }
 }
 
+/** 🏢 Empresas nuevas de la lista del grupo (agregadas con la ventanita 🏢 Empresas): se suman SOLAS a esta pestaña,
+ *  cada RUC una sola vez (si después borra la fila a propósito, no vuelve). Sin avisos; si falla no traba nada.
+ *  La primera vez solo anota las que ya están (no agrega de golpe las que usted dejó fuera). Devuelve cuántas agregó. */
+function CP_empNuevas_() {
+  try {
+    if (typeof EMPRESAS_PRIVADAS_ === 'undefined') return 0;
+    var p = PropertiesService.getScriptProperties(), vistas = JSON.parse(p.getProperty('CP_EMP_VISTAS') || 'null');
+    var lista = (EMPRESAS_PRIVADAS_.empresas || []).filter(function (e) { return e.activo !== false && /^\d{11}$/.test(String(e.ruc)); });
+    var ya = {}; CP_empresas_(false).forEach(function (e) { ya[e.ruc] = 1; });
+    if (!vistas) {   // primera vez: lo que ya estaba en la lista cuenta como visto, salvo lo nuevo de la ventanita
+      vistas = {};
+      lista.forEach(function (e) { if (ya[String(e.ruc)]) vistas[String(e.ruc)] = 1; });
+    }
+    var h = CP_hojaEmp_(), n = 0;
+    lista.forEach(function (e) {
+      var r = String(e.ruc);
+      if (vistas[r]) return;
+      vistas[r] = 1;
+      if (ya[r]) return;
+      h.appendRow([r, String(e.razon_social || e.nombre || '').trim(), true, '', '', '']);
+      n++;
+    });
+    p.setProperty('CP_EMP_VISTAS', JSON.stringify(vistas));
+    if (n) { try { CP_formatoEmp_(); } catch (x) {} try { CP_log_('🏢 Empresa nueva', n + ' empresa(s)', 'agregada(s) desde la ventanita 🏢 Empresas'); } catch (x) {} }
+    return n;
+  } catch (e) { return 0; }
+}
+
 function CP_formatoEmp_() {
   var h = CP_hojaEmp_(), n = Math.max(1, h.getLastRow() - 1);
   h.getRange(2, 1, n, 1).setNumberFormat('@');
