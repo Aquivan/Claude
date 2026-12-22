@@ -410,7 +410,8 @@ def principal():
             paso("Clave guardada en GitHub (SUNAT_CLAVES)", True)
             ctx["hist"][ruc] = {"cuando": time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() - 5 * 3600)), "donde": "ventanita"}
         if (p.get("usuario") and p.get("clave")) or (p.get("cid") and p.get("csec")):
-            ctx["igualar"].append({"ruc": ruc, "desde": "pedido"})
+            e = envs_de_empresas().get(ruc, {})
+            ctx["igualar"].append({"ruc": ruc, "desde": "pedido", "tiene": bool(e.get("tiene")), "sire": bool(e.get("sire"))})
     else:
         visto = {} if modo == "todo" else ((hoja("emp_visto") or {}).get("visto") or {})   # «todo»: revisar todas otra vez
         ctx["visto_antes"] = visto
@@ -422,7 +423,8 @@ def principal():
             env_cambio = e.get("ts") and e.get("ts") != (visto.get("env") or {}).get(ruc)
             if ruc not in envs or not e.get("tiene") or env_cambio or (cambio_sc and ruc in claves):
                 if ruc in claves or e.get("tiene"):
-                    ctx["igualar"].append({"ruc": ruc, "desde": "revisar", "env_ts": e.get("ts", ""), "sc_ts": sc_ts if cambio_sc else ""})
+                    ctx["igualar"].append({"ruc": ruc, "desde": "revisar", "env_ts": e.get("ts", ""), "sc_ts": sc_ts if cambio_sc else "",
+                                           "tiene": bool(e.get("tiene")), "sire": bool(e.get("sire"))})
         # una empresa agregada a mano en GitHub (línea o Environment) que no está en la lista → a la lista
         for ruc in sorted((set(claves) | {r for r, e in envs.items() if e.get("tiene")}) - en_lista):
             if ruc_valido(ruc):
@@ -485,6 +487,12 @@ def igualar():
     sc = os.environ.get("SUNAT_CLAVES", "")
     claves = claves_leer(sc)
     eu, ec, ecid, ecs = (os.environ.get(k, "") for k in ("E_USU", "E_CLA", "E_CID", "E_CSE"))
+    # si el Environment de la empresa no tiene el dato, GitHub da el secreto del repositorio con el mismo nombre
+    # (otra empresa o uno general): ese no vale como respaldo de esta empresa
+    if not x.get("tiene", True):
+        eu = ec = ""
+    if not x.get("sire", True):
+        ecid = ecs = ""
     tapar(eu, ec, ecid, ecs, *(claves.get(ruc) or ()))
     res = {"ruc": ruc, "hecho": ""}
     p = ctx.get("pedido") if x.get("desde") == "pedido" else None
