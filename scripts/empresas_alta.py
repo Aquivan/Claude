@@ -432,6 +432,10 @@ def principal():
             ctx["lista"] = "nueva"
             lista_cerrar(lista)
         print("Revisión: %d empresa(s) para igualar, %d nueva(s) desde GitHub." % (len(ctx["igualar"]), len(ctx["nuevas"])))
+    try:
+        ctx["ultima"] = str(lista_leer().get("empresas", [{}])[-1].get("ruc", ""))
+    except Exception:  # noqa: BLE001
+        pass
     guardar_ctx(ctx)
     # sin llaves { }: GitHub tapa toda salida que contenga una línea de un secreto, y CLASPRC_JSON tiene líneas «{» y «}»
     salida = ",".join('"%s"' % x["ruc"] for x in ctx["igualar"])
@@ -594,6 +598,15 @@ def cierre():
         reg = "revisión de GitHub: %d igualada(s)" % sum(1 for h in hechos if h.get("hecho")) if ctx.get("modo") != "pedido" else ""
         hoja("emp_info", info=info, visto=visto, token=True, registro=reg if reg and sum(1 for h in hechos if h.get("hecho")) else None)
         print("Ventanita al día: %d empresa(s)." % len(info))
+        con = [r for r in envs if envs[r].get("tiene")]
+        print("Respaldo en GitHub: %d con clave SOL, %d con credencial SIRE, %d sin respaldo." % (
+            len(con), sum(1 for r in envs if envs[r].get("sire")), sum(1 for r in info if not envs.get(r, {}).get("tiene"))))
+        try:   # la última agregada a la lista (sin decir cuál)
+            ult = ctx.get("ultima", "")
+            print("La empresa más nueva: clave SOL en el respaldo %s · SIRE %s." % (
+                "SÍ" if envs.get(ult, {}).get("tiene") else "NO", "SÍ" if envs.get(ult, {}).get("sire") else "NO"))
+        except Exception:  # noqa: BLE001
+            pass
     if ctx.get("modo") == "pedido" and not ctx.get("terminado"):
         malo = os.environ.get("IGUALAR_RESULT") == "failure"
         if malo:
