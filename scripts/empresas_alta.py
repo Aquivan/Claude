@@ -434,6 +434,7 @@ def principal():
         print("Revisión: %d empresa(s) para igualar, %d nueva(s) desde GitHub." % (len(ctx["igualar"]), len(ctx["nuevas"])))
     try:
         ctx["ultima"] = str(lista_leer().get("empresas", [{}])[-1].get("ruc", ""))
+        ctx["en_lista"] = sorted(str(e.get("ruc")) for e in lista_leer().get("empresas", []))
     except Exception:  # noqa: BLE001
         pass
     guardar_ctx(ctx)
@@ -601,6 +602,13 @@ def cierre():
         con = [r for r in envs if envs[r].get("tiene")]
         print("Respaldo en GitHub: %d con clave SOL, %d con credencial SIRE, %d sin respaldo." % (
             len(con), sum(1 for r in envs if envs[r].get("sire")), sum(1 for r in info if not envs.get(r, {}).get("tiene"))))
+        en_lista = set(ctx.get("en_lista") or [])
+        for n, r in enumerate(sorted(info)):
+            if not envs.get(r, {}).get("tiene") or r == ctx.get("ultima"):
+                print("· empresa %s: en la lista %s · en SUNAT_CLAVES %s · Environment %s · clave en Environment %s · SIRE %s" % (
+                    "más nueva" if r == ctx.get("ultima") else "sin respaldo", "SÍ" if r in en_lista else "NO", "SÍ" if r in claves else "NO",
+                    "SÍ" if r in envs else "NO", "SÍ" if envs.get(r, {}).get("tiene") else "NO", "SÍ" if envs.get(r, {}).get("sire") else "NO"))
+        print("Totales: lista %d · SUNAT_CLAVES %d · Environments %d" % (len(en_lista), len(claves), len(envs)))
         try:   # la última agregada a la lista (sin decir cuál)
             ult = ctx.get("ultima", "")
             print("La empresa más nueva: clave SOL en el respaldo %s · SIRE %s." % (
