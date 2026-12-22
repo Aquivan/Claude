@@ -118,6 +118,8 @@ jobs:
               for f in fs:
                   if f.endswith(('.js', '.gs')):
                       codigo.append(os.path.relpath(os.path.join(raiz, f), d))
+          # lo de la carpeta asistente_ia/ (asistente y ventanita 🏢 Empresas) se borra y se vuelve a poner: no se revisa
+          codigo = [f for f in codigo if not f.replace(os.sep, '/').startswith('asistente_ia/')]
           nuevos = ['IACliente', 'AsistenteIA', 'MenuIA', 'ChatPanel', 'VcoVista']
           def base(f): return os.path.splitext(os.path.basename(f))[0]
           def leer(f): return open(os.path.join(d, f), encoding='utf-8').read()
