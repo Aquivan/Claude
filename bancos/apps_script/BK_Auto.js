@@ -65,6 +65,7 @@ function BK_asegurarVigilante_() {
 
 /** Cada 15 minutos (activador): si llegó algo nuevo y ya terminó de subirse, llama al robot. */
 function BK_vigilar() {
+  BK_empRevisarAuto_();   // 🏢 una vez por hora: ¿alguien cambió una clave en GitHub?
   try {   // 🏢 ¿escribió un RUC en Empresas extra? se aplica sin esperar al robot
     var hx = BK_extraHuella_();
     if (BK_extraHoja_(false) && hx !== BK_props_().getProperty('BK_EXTRA_HUELLA')) {

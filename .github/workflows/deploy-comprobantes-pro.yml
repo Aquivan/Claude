@@ -16,6 +16,7 @@ on:
       - 'empresas.cifrado'
       - 'comprobantes_pro/apps_script/**'
       - '.github/workflows/deploy-comprobantes-pro.yml'
+      - '.github/actions/empresas/**'
   workflow_dispatch:
     inputs:
       accion:
@@ -68,6 +69,7 @@ jobs:
           llave1: ${{ secrets.CLASPRC_JSON }}
           llave2: ${{ secrets.SUNAT_CLAVES }}
           js: comprobantes_pro/apps_script/_EmpresasPrivadas.js
+          hub: ${{ secrets.EMPRESAS_HUB }}
 
       - uses: actions/setup-node@v4
         with:

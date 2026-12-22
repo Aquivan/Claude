@@ -18,6 +18,14 @@ inputs:
     description: "Opcional: ruta de un archivo .js de Apps Script donde dejar la lista (var EMPRESAS_PRIVADAS_)"
     required: false
     default: ""
+  hub:
+    description: "secrets.EMPRESAS_HUB: dirección de la hoja central de la ventanita 🏢 Empresas (vacío = aún no activa)"
+    required: false
+    default: ""
+  proyecto:
+    description: "Opcional: nombre del proyecto para la ventanita (si no, la primera carpeta de js)"
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -26,4 +34,6 @@ runs:
         LL1: ${{ inputs.llave1 }}
         LL2: ${{ inputs.llave2 }}
         JS_DESTINO: ${{ inputs.js }}
+        EMP_HUB: ${{ inputs.hub }}
+        EMP_PROYECTO: ${{ inputs.proyecto }}
       run: python3 "$GITHUB_ACTION_PATH/abrir.py"

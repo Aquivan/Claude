@@ -17,6 +17,7 @@ function doPost(e) {
   var salida = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
+  if (d.accion === 'emp') return salida(typeof BK_empPuerta_ === 'function' && typeof EMP_abrirSobre_ === 'function' ? BK_empPuerta_(d) : { ok: false, error: 'ventanita no instalada' });   // 🏢 pedido de otra hoja (cerrado con la llave)
   if (d.accion !== 'tarea') return salida({ ok: false, error: 'acción desconocida' });
   if (!BK_tareaAuth_(d.clave)) return salida({ ok: false, error: 'clave incorrecta' });
   try { return salida(BK_tarea_(d)); } catch (x) { BK_log_('❌ Tarea ' + d.tarea, x.message); return salida({ ok: false, error: String(x.message || x).slice(0, 300) }); }
@@ -34,6 +35,7 @@ function BK_tareaAuth_(clave) {
 function BK_tarea_(d) {
   var t = String(d.tarea || '');
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'bancos', empresas: BK_empresas_().length };
+  if (/^emp_/.test(t)) return BK_empTarea_(d) || { ok: false, error: 'tarea desconocida: ' + t };   // 🏢 robot «Empresas» (BK_Empresas.js)
   if (t === 'bk_contar') { var c = BK_porLeer_(d.version); return { ok: true, n: c.length, automatico: BK_tocaAuto_(d.evento || '') }; }   // ⏰ la vuelta de cada hora trabaja solo cuando toca (BK_Auto.js)
   if (t === 'bk_pendientes') return BK_pendientes_(d);
   if (t === 'bk_token') return { ok: true, token: ScriptApp.getOAuthToken() };

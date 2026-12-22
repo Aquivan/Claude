@@ -86,6 +86,7 @@ function onOpen() {
     .addItem('🔐 Volver a poner la contraseña (PDF que quedaron sin ella)', 'BK_menuDeshacerDesbloqueo')
     .addItem('📖 Ayuda', 'BK_menuAyuda')
     .addToUi();
+  if (typeof EMP_menu_ === 'function') EMP_menu_();   // 🏢 Empresas (la misma ventanita en todas las hojas)
 }
 
 var BK_EN_ONEDIT_ = false;   // en onEdit (activador simple) no se puede pedir nada a internet: el tipo de cambio sale de lo guardado

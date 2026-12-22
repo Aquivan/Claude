@@ -56,10 +56,21 @@ def escribir_js():
         return
     lista = json.load(open(DESTINO, encoding="utf-8"))
     ruta = ruta if os.path.isabs(ruta) else os.path.join(RAIZ, ruta)
+    # 🏢 la ventanita «Agregar o cambiar empresa» (EMP_Formulario.js): su llave sale de la clave privada 1 (la misma
+    # receta en el robot «🏢 Empresas») y la dirección de la hoja central del secreto EMPRESAS_HUB (si ya existe)
+    ll1 = os.environ.get("LL1", "")
+    conf = {"k": hashlib.sha256(("kf-form-v1|" + ll1).encode()).hexdigest() if ll1 else "",
+            "hub": os.environ.get("EMP_HUB", "").strip(),
+            "proyecto": os.environ.get("EMP_PROYECTO", "").strip() or os.path.relpath(ruta, RAIZ).split(os.sep)[0]}
     with open(ruta, "w", encoding="utf-8") as f:
         f.write("// Generado al instalar (lista de empresas del grupo). NO se guarda en el repositorio.\n"
-                "var EMPRESAS_PRIVADAS_ = " + json.dumps(lista, ensure_ascii=False) + ";\n")
-    print("Lista de empresas lista para la hoja.")
+                "var EMPRESAS_PRIVADAS_ = " + json.dumps(lista, ensure_ascii=False) + ";\n"
+                "var EMP_CONF_ = " + json.dumps(conf) + ";\n")
+    form = os.path.join(os.path.dirname(os.path.abspath(__file__)), "EMP_Formulario.js")
+    if os.path.exists(form):
+        with open(os.path.join(os.path.dirname(ruta), "_EmpresasFormulario.js"), "w", encoding="utf-8") as f:
+            f.write("// Copiado al instalar desde .github/actions/empresas/EMP_Formulario.js (igual en todas las hojas).\n" + open(form, encoding="utf-8").read())
+    print("Lista de empresas lista para la hoja" + (" (con la ventanita 🏢 Empresas" + (" activa" if conf["hub"] else ", aún sin hoja central") + ")" if conf["k"] else "") + ".")
 
 
 if os.path.exists(DESTINO):

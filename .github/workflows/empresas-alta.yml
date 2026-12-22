@@ -1,0 +1,185 @@
+# 🏢 Empresas: el robot de la ventanita «➕ Agregar o cambiar empresa» (menú 🏢 Empresas de cualquier hoja).
+#   pedido  = lo que alguien guardó en la ventanita (lo trae de la hoja central 🏦 Bancos, cerrado con la llave):
+#             prueba la clave en SUNAT, agrega/cambia la empresa en la lista cifrada, guarda la clave en SUNAT_CLAVES y en
+#             el Environment de la empresa (respaldo), reinstala las hojas y pone al día la copia de las que la usan.
+#   revisar = (cada hora, desde la hoja central) ¿alguien cambió una clave a mano en GitHub? iguala la lista y el
+#             Environment (vale el cambio más reciente) y la ventanita lo muestra.
+# Necesita el secreto EMPRESAS_TOKEN (un token de GitHub solo para este repositorio con «Secrets» y «Environments»
+# en lectura y escritura): GitHub no deja que un robot cambie secretos con su permiso normal.
+# En este registro NUNCA salen RUC, nombres, usuarios ni claves: solo cantidades y SÍ/NO.
+name: "🏢 Empresas (ventanita)"
+run-name: "🏢 Empresas · ${{ inputs.modo }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "pedido (lo pone la hoja) o revisar (comparar GitHub con la lista)"
+        required: true
+        default: "revisar"
+      id:
+        description: "Lo pone la hoja (número de pedido). No lo escriba a mano."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: empresas-alta
+  cancel-in-progress: false
+
+env:
+  RAMA: claude/python-codes-izve18
+
+jobs:
+  principal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      igualar: ${{ steps.p.outputs.igualar }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/python-codes-izve18
+
+      - name: Direcciones de las hojas (central y las que guardan copia de la clave)
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] || { echo "::error::Falta el secret CLASPRC_JSON"; exit 1; }
+          npm install -g @google/clasp@3.3.0 >/dev/null 2>&1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; chmod 600 "$HOME/.clasprc.json"
+          dir_de() {   # carpeta, comienzo de la descripción → dirección de su aplicación web (no se imprime)
+            [ -f "$1/.clasp.json" ] || return 0
+            ( cd "$1" && clasp --json list-deployments 2>/dev/null | python3 -c "
+          import json,sys
+          t=sys.stdin.read()
+          try: d=json.loads(t[t.index('['):])
+          except Exception: d=[]
+          b=[x for x in d if (x.get('description') or '').startswith('$2')]
+          print(b[0]['deploymentId'] if b else '')" )
+          }
+          for par in "BK_URL bancos/apps_script Bancos" "DET_URL detracciones/apps_script Detracciones" "NOT_URL notificaciones/apps_script Notificaciones" "CP_URL comprobantes_pro/apps_script Kontaflux"; do
+            set -- $par
+            ID=""; for i in 1 2 3; do ID=$(dir_de "$2" "$3"); [ -n "$ID" ] && break; sleep $((i*10)); done
+            if [ -n "$ID" ]; then echo "::add-mask::$ID"; echo "$1=https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_ENV"; else echo "Sin dirección: $3"; fi
+          done
+          rm -f "$HOME/.clasprc.json"
+          CLAVE=$(python3 -c "import hashlib,os;print(hashlib.sha256(('kf-tareas-v1|'+os.environ['CLASPRC_JSON']).encode()).hexdigest())")
+          echo "::add-mask::$CLAVE"; echo "BK_CLAVE=$CLAVE" >> "$GITHUB_ENV"
+
+      - name: 🔐 Lista de empresas (va cifrada en el repositorio)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+
+      - name: Pedido o revisión
+        id: p
+        env:
+          MODO: ${{ inputs.modo }}
+          PEDIDO_ID: ${{ inputs.id }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
+          EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}
+        run: python3 scripts/empresas_alta.py principal
+
+      - name: Padrón de SUNAT en caché (razón social de las empresas nuevas)
+        id: cache
+        if: steps.p.outputs.padron == 'si'
+        uses: actions/cache/restore@v4
+        with:
+          path: padron_reducido_ruc.zip
+          key: padron-ruc-x
+          restore-keys: padron-ruc-
+
+      - name: Bajar el padrón de SUNAT (si no está en caché)
+        if: steps.p.outputs.padron == 'si' && steps.cache.outputs.cache-matched-key == ''
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          for url in https://www.sunat.gob.pe/descargaPRR/padron_reducido_ruc.zip https://www2.sunat.gob.pe/padron_reducido_ruc.zip; do
+            if curl -fsSL --retry 2 --max-time 900 -A "Mozilla/5.0" -o padron_reducido_ruc.zip "$url" && unzip -tq padron_reducido_ruc.zip >/dev/null; then exit 0; fi
+          done
+          rm -f padron_reducido_ruc.zip
+
+      - name: Razón social
+        if: steps.p.outputs.padron == 'si'
+        env:
+          PEDIDO_ID: ${{ inputs.id }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: python3 scripts/empresas_alta.py razon
+
+      - name: Guardar el trabajo (cerrado con la llave)
+        uses: actions/upload-artifact@v4
+        with:
+          name: emp-principal
+          path: salida/
+          retention-days: 1
+
+  igualar:
+    needs: principal
+    if: needs.principal.outputs.igualar != '' && needs.principal.outputs.igualar != '[]'
+    name: "Igualar ${{ matrix.x.i }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      max-parallel: 1        # una tras otra: cada una ve SUNAT_CLAVES como lo dejó la anterior
+      fail-fast: false
+      matrix:
+        x: ${{ fromJSON(needs.principal.outputs.igualar) }}
+    environment: ${{ matrix.x.ruc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/python-codes-izve18
+          sparse-checkout: scripts/empresas_alta.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: emp-principal
+          path: salida/
+      - name: Environment ↔ SUNAT_CLAVES
+        env:
+          PEDIDO_ID: ${{ inputs.id }}
+          MATRIZ_I: ${{ matrix.x.i }}
+          E_RUC_MATRIZ: ${{ matrix.x.ruc }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
+          EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}
+          E_USU: ${{ secrets.SUNAT_USUARIO }}
+          E_CLA: ${{ secrets.SUNAT_CLAVE }}
+          E_CID: ${{ secrets.SIRE_CLIENT_ID }}
+          E_CSE: ${{ secrets.SIRE_CLIENT_SECRET }}
+        run: python3 scripts/empresas_alta.py igualar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emp-igualar-${{ matrix.x.i }}
+          path: salida/igualar-*.sellado
+          retention-days: 1
+
+  cierre:
+    needs: [principal, igualar]
+    if: always() && needs.principal.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/python-codes-izve18
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: emp-*
+          path: salida/
+          merge-multiple: true
+      - name: Subir la lista, reinstalar las hojas, copias de la clave y la ventanita al día
+        env:
+          PEDIDO_ID: ${{ inputs.id }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SUNAT_CLAVES: ${{ secrets.SUNAT_CLAVES }}
+          EMPRESAS_TOKEN: ${{ secrets.EMPRESAS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          IGUALAR_RESULT: ${{ needs.igualar.result }}
+        run: python3 scripts/empresas_alta.py cierre

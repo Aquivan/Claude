@@ -34,6 +34,7 @@ var HON_PARAMETROS = [
 ];
 
 function onOpen() {
+  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
   SpreadsheetApp.getUi().createMenu('🧑‍💼 Honorarios')
     .addItem('🔄 Actualizar todo (datos + PDF en Drive)', 'HON_menuActualizarTodo')
     .addItem('📥 Solo actualizar datos', 'HON_menuActualizarDatos')

@@ -34,6 +34,7 @@ var DET_PARAMETROS = [
 ];
 
 function onOpen() {
+  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
   SpreadsheetApp.getUi().createMenu('🏦 Detracciones')
     .addItem('🔄 Actualizar todo (datos + constancias en Drive)', 'DET_menuActualizar')
     .addItem('📄 Solo ordenar constancias en Drive', 'DET_menuConstancias')

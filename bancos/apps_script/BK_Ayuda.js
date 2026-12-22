@@ -52,6 +52,12 @@ var BK_AYUDA_ = [
     'En 🔎 Movimientos la columna «🔗 Cruce» dice ✅ con qué se cruzó, 🟡 si hay varias posibilidades o ⬜ si no tiene pareja (filtro «🔗 Cruce» en B4). ' +
     'En la pestaña 🔗 Cruces: resumen por empresa y año, lo 🟡 por elegir (escoja en la lista «Elija»; se guarda solo) y lo que está en Detracciones o Declaraciones y no apareció en el banco. ' +
     'Corre solo tras cada lectura y con el menú 🔗 Cruzar ahora. Las hojas se buscan solas en su Drive (o ponga su enlace en ⚙️ Config). Deshacer: menú 🗑️ Quitar cruces. Apagar: ⚙️ Config → cruces = NO.'],
+  ['15. 🏢 Empresas: agregar o cambiar una empresa (una sola vez, para todas las hojas)', 'Menú 🏢 Empresas → ➕ Agregar o cambiar empresa (está en TODAS las hojas: Bancos, SIRE, Cobranzas, Kontaflux, Detracciones, Guías, Honorarios, Notificaciones, Retenciones y Vouchers). ' +
+    'Escriba una sola vez: RUC, usuario y clave SOL, credencial SIRE (client id y secret, si tiene), nombre corto, qué bajar (compras, ventas o ambos) y desde qué mes. La razón social la trae el robot de SUNAT. ' +
+    'Al 💾 Guardar, el robot: prueba la clave en SUNAT (si no la acepta, no guarda nada), agrega la empresa a la lista cifrada del grupo (todas las hojas se ponen al día solas en unos minutos), guarda la clave en GitHub (SUNAT_CLAVES y, de respaldo, en el Environment de la empresa) y pone al día la copia que usan Detracciones, Notificaciones y Kontaflux. La ventanita muestra ✅/❌ de cada paso. ' +
+    'En los dos sentidos: si cambia una clave directamente en GitHub, la hoja lo nota sola cada hora (o al momento con «🔄 Traer cambios de GitHub ahora») y vale el cambio más reciente. Al elegir una empresa, la ventanita muestra la clave tapada (••••12), cuándo y dónde se cambió por última vez. ' +
+    'Para cambiar solo una cosa (p. ej. la clave), deje vacío lo demás. «⏸️ Desactivar» deja de bajarla sin borrarla (y «▶️ Volver a activar» la devuelve). ' +
+    'Una sola vez hace falta el permiso EMPRESAS_TOKEN en GitHub (las instrucciones están en el README de bancos). Las claves nunca quedan en una celda ni en el registro de GitHub: viajan cerradas con una llave.'],
   ['Palabras', 'OCR: leer texto de una imagen. ITF: impuesto a las transacciones financieras. Abono: entrada de dinero. Cargo: salida. Saldo final: con cuánto cerró el mes.']
 ];
 

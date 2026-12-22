@@ -50,6 +50,15 @@ function doPost(e) {
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
   if (d.accion === 'tarea') return salida(CP_tareaWeb_(d));   // puerta de tareas remotas (clave persistente, no llave de un solo uso)
+  if (d.accion === 'claves_emp') {   // 🏢 robot «Empresas»: credencial nueva, cerrada con la llave de la ventanita (_EmpresasFormulario.js)
+    try {
+      var n = 0;
+      (EMP_abrirSobre_(d.sobre).cred || []).forEach(function (c) { if (/^\d{11}$/.test(String(c.ruc || ''))) { CP_guardarCred_(c.ruc, c); n++; } });
+      if (n) CP_log_('🔑 Claves al día (🏢 Empresas)', n + ' empresa(s)', 'desde la ventanita o GitHub');
+      try { CP_formatoEmp_(); } catch (x2) {}
+      return salida({ ok: true, guardadas: n });
+    } catch (x) { return salida({ ok: false, error: String(x.message || x).slice(0, 120) }); }
+  }
   var pedido = CP_llaves_()[d.llave];
   if (!d.llave || !pedido) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
   var ruc = String(d.ruc || '');

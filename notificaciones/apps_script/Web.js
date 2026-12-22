@@ -102,6 +102,9 @@ function doPost(e) {
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return salida({ ok: false, error: 'pedido ilegible' }); }
   if (d.accion === 'tarea') return salida(NOT_tareaWeb_(d));   // 🔧 puerta de tareas remotas (NOT_Tarea.js)
+  if (d.accion === 'claves_emp') {   // 🏢 robot «Empresas»: la clave SOL nueva, cerrada con la llave de la ventanita (_EmpresasFormulario.js)
+    try { return salida(NOT_webClaves_({ claves: EMP_abrirSobre_(d.sobre).claves })); } catch (x) { return salida({ ok: false, error: String(x.message || x).slice(0, 120) }); }
+  }
   if (!d.llave || !NOT_llaves_()[d.llave]) return salida({ ok: false, error: 'llave vencida o desconocida (pida la descarga desde la hoja)' });
   if (d.accion === 'claves') return salida(NOT_webClaves_(d));   // 🔑 robot «Claves SOL a la hoja» (NOT_Motor.js)
   if (!/^\d{11}$/.test(String(d.ruc || ''))) return salida({ ok: false, error: 'RUC no válido' });

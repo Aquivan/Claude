@@ -18,6 +18,7 @@ on:
     paths:
       - 'empresas.cifrado'
       - 'retenciones/apps_script/**'
+      - '.github/actions/empresas/**'
   workflow_dispatch:
     inputs:
       accion:
@@ -68,6 +69,7 @@ jobs:
           llave1: ${{ secrets.CLASPRC_JSON }}
           llave2: ${{ secrets.SUNAT_CLAVES }}
           js: retenciones/apps_script/_EmpresasPrivadas.js
+          hub: ${{ secrets.EMPRESAS_HUB }}
 
       - name: Preparar Node.js
         uses: actions/setup-node@v4

@@ -130,6 +130,39 @@ Opcional: ⚙️ Config → `cruces` = SI / NO. Corre solo después de cada lect
 - 🗑️ Quitar cruces (menú) borra la columna y la pestaña; lo elegido a mano se conserva.
 - Pagos a SUNAT con boleta NPS que no están en Declaraciones · Grupo quedan ⬜.
 
+## 🏢 Empresas: la ventanita para agregar o cambiar empresas (todas las hojas)
+
+- **Dónde:** menú 🏢 Empresas → ➕ Agregar o cambiar empresa, en todas las hojas. Código común en
+  `.github/actions/empresas/EMP_Formulario.js`, que la acción de la lista copia en cada proyecto como
+  `_EmpresasFormulario.js` (no se sube al repositorio).
+- **Hoja central:** esta hoja (Bancos), en `BK_Empresas.js`. Las demás le mandan el pedido a su aplicación web
+  (`accion: 'emp'`), cerrado con la llave `sha256('kf-form-v1|' + CLASPRC_JSON)`. Esta hoja guarda el pedido cerrado,
+  llama al robot y muestra los pasos.
+- **Robot:** `.github/workflows/empresas-alta.yml` con `scripts/empresas_alta.py`.
+  - `pedido`: prueba la clave en SUNAT; cambia la lista cifrada y SUNAT_CLAVES; guarda el Environment (un trabajo por
+    empresa); trae la razón social del padrón; sube la lista; reinstala las hojas; manda las copias de la clave
+    (`accion: 'claves_emp'` en Detracciones, Notificaciones y Kontaflux).
+  - `revisar`: cada hora, desde el vigilante de esta hoja. Compara las fechas de cambio de SUNAT_CLAVES y de cada
+    Environment y vale la más reciente.
+  - Si SUNAT_CLAVES cambia, vuelve a cerrar `empresas.llave.2`.
+- **Registro de GitHub:** solo cantidades. Los datos viajan cerrados (sobres y artefacto).
+
+### Primera vez: el permiso EMPRESAS_TOKEN (una sola vez)
+
+GitHub no deja que un robot cambie secretos con su permiso normal.
+
+1. En GitHub: su foto → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate
+   new token.
+2. Repository access: **Only select repositories** → `Claude`.
+3. Permissions → Repository permissions:
+   - **Secrets: Read and write**
+   - **Environments: Read and write**
+   - (Metadata queda en Read.)
+4. Copie el token y guárdelo en el repositorio: Settings → Secrets and variables → Actions → New repository secret →
+   nombre `EMPRESAS_TOKEN`.
+5. Abra la hoja Bancos → 🏢 Empresas → 🔄 Traer cambios de GitHub ahora. La primera vez también activa la ventanita en
+   las demás hojas, que se reinstalan solas.
+
 ## Pendiente
 
 Cruzar cada movimiento con los vouchers (N° de operación, monto y fecha ±3 días).

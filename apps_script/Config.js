@@ -16,6 +16,7 @@
 var CLAVES_GITHUB_ = ['GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO', 'GITHUB_BRANCH', 'GITHUB_WORKFLOW'];
 
 function onOpen() {
+  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
   SpreadsheetApp.getUi()
     .createMenu('SIRE SUNAT')
     .addItem('📊 Actualizar Panel de Control (Carátula)', 'menuActualizarPanelDeControl')

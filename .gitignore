@@ -4,3 +4,4 @@ notificaciones/datos/
 # Lista de empresas generada al instalar las hojas (nunca al repositorio)
 _EmpresasPrivadas.js
 /empresas.json
+_EmpresasFormulario.js

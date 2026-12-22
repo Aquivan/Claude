@@ -34,6 +34,7 @@ var RET_PARAMETROS = [
 ];
 
 function onOpen() {
+  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
   SpreadsheetApp.getUi().createMenu('🧾 Retenciones')
     .addItem('🔄 Actualizar todo (datos + PDF en Drive)', 'RET_menuActualizarTodo')
     .addItem('📥 Solo actualizar datos', 'RET_menuActualizarDatos')

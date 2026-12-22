@@ -4,6 +4,7 @@
  */
 
 function onOpen() {
+  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { /* 🏢 Empresas: la misma ventanita en todas las hojas */ }
   var ui = SpreadsheetApp.getUi();
   ui.createMenu('🚚 Guías')
     .addItem('➕ 1. Nueva guía rápida (empresa + factura)', 'GR_menuNuevaRapida')

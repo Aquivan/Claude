@@ -19,6 +19,7 @@ on:
       - 'bancos/apps_script/**'
       - '.github/workflows/deploy-bancos.yml'
       - 'empresas.cifrado'
+      - '.github/actions/empresas/**'
   workflow_dispatch:
     inputs:
       accion:
@@ -68,6 +69,7 @@ jobs:
           llave1: ${{ secrets.CLASPRC_JSON }}
           llave2: ${{ secrets.SUNAT_CLAVES }}
           js: bancos/apps_script/_EmpresasPrivadas.js
+          hub: ${{ secrets.EMPRESAS_HUB }}
 
       - name: Preparar Node.js
         uses: actions/setup-node@v4

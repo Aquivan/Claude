@@ -14,7 +14,7 @@ name: Asistente IA en hoja Vouchers
 on:
   push:
     branches: [claude/python-codes-izve18]
-    paths: ['vouchers_ia/**', 'cobranzas/ChatPanel.html', 'cobranzas/VcoVista.html', 'cobranzas/RucVista.html', 'cobranzas/LectoresVista.html', 'cobranzas/IATVista.html', 'cobranzas/ConciliacionIA.js', '.github/workflows/asistente-vouchers.yml']
+    paths: ['.github/actions/empresas/**', 'empresas.cifrado', 'vouchers_ia/**', 'cobranzas/ChatPanel.html', 'cobranzas/VcoVista.html', 'cobranzas/RucVista.html', 'cobranzas/LectoresVista.html', 'cobranzas/IATVista.html', 'cobranzas/ConciliacionIA.js', '.github/workflows/asistente-vouchers.yml']
   # 🔁 Regla del usuario (01/12/2026): el Asistente IA de Cobranzas y el de la hoja Vouchers deben ser SIEMPRE iguales.
   # Por eso también corre después de CADA despliegue de Cobranzas (el filtro de rutas de arriba a veces no lo disparaba).
   workflow_run:
@@ -210,6 +210,31 @@ jobs:
           diff -ruN --strip-trailing-cr -x '.clasp.json' -x 'asistente_ia' /tmp/original /tmp/hoja | grep -E '^([+-][^+-]|\+\+\+)' || true
           echo "=========== CARPETA asistente_ia ==========="
           ls -la /tmp/hoja/asistente_ia
+
+      - name: 🏢 Empresas — la misma ventanita que en las demás hojas (y la lista de empresas para su pestaña 🏢 Empresas)
+        uses: ./.github/actions/empresas
+        with:
+          llave1: ${{ secrets.CLASPRC_JSON }}
+          llave2: ${{ secrets.SUNAT_CLAVES }}
+          js: /tmp/hoja/asistente_ia/_EmpresasPrivadas.js
+          hub: ${{ secrets.EMPRESAS_HUB }}
+          proyecto: vouchers
+
+      - name: 🏢 Menú Empresas en onOpen (si no estaba)
+        run: |
+          python3 - <<'PY'
+          import os, re
+          d = '/tmp/hoja'
+          for raiz, _, fs in os.walk(d):
+              for f in fs:
+                  if not f.endswith(('.js', '.gs')) or f.startswith('_Empresas'):
+                      continue
+                  ruta = os.path.join(raiz, f); t = open(ruta, encoding='utf-8').read()
+                  if re.search(r'function\s+onOpen\s*\(', t) and 'EMP_menu_' not in t:
+                      t = re.sub(r'(function\s+onOpen\s*\([^)]*\)\s*\{)', r"\1\n  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { Logger.log('Menu Empresas: ' + e.message); }", t, count=1)
+                      open(ruta, 'w', encoding='utf-8').write(t); print('Menú 🏢 Empresas agregado en onOpen.')
+          PY
+          rm -f "$GITHUB_WORKSPACE/empresas.json"
 
       - name: Subir a la hoja Vouchers
         if: github.event_name == 'push' || github.event_name == 'workflow_run' || inputs.accion == 'subir'
