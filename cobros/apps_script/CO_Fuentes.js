@@ -77,6 +77,7 @@ function CO_traerDepositos_(cfg) {
     var d = { k: k, e: e, en: emp[e] || String(r[c.empresa] || e), b: b, cu: cu.replace(/\D/g, '').slice(-4), mo: mo, f: f, m: a, op: op, g: String(r[c.descripcion] || '').slice(0, 120), r: String(r[c.ruc] || '').replace(/\D/g, '') };
     if (d.r === e) d.r = '';
     if ((cargos[e + '|' + mo + '|' + a] || []).some(function (x) { return x[1] !== cu && Math.abs(CO_dia_(x[0]) - CO_dia_(f)) <= 1; })) d.no = 'Entre cuentas propias';   // salió de otra cuenta de la misma empresa
+    if (/NO REALIZAD|EXTORNO|DEVOLUCION DE TRANSF/.test(CO_plano_(d.g))) d.no = 'Transferencia devuelta';
     out.push(d);
   });
   return { deps: out, cob: cob };

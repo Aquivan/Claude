@@ -60,7 +60,7 @@ function CO_aplicar_(dk, que, quien) {
 /** Aprende quién deposita: solo si la glosa trae un nombre que no es el del propio cliente. */
 function CO_regla_(R, d, c, quien) {
   if (!CO_si_(CO_cfg_().recordarPagador)) return null;
-  var p = CO_mPatron_(d.g); if (!p) return null;
+  var p = CO_mQuien_(d); if (!p) return null;
   var ya = R.D.reglas.filter(function (r) { return r.p === p; })[0];
   if (ya && ya.c === c) return null;
   var n = CO_mPorNombre_(d.g, CO_mIndice_(R.D.facs)); if (n && n.c === c && !ya) return null;   // ya se reconoce por su nombre

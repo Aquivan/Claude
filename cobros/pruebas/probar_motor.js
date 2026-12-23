@@ -54,6 +54,14 @@ t('aprende quién deposita y no sugiere dos veces', () => {
   const Q = M.CO_mCalcular_(X); M.CO_mSugerir_(Q); assert.equal(Q.sug.d4.c, SU); assert.equal(Q.sug.d6.txt, 'F001-239'); assert(Q.sug.d6.seguro); assert(Q.sug.d3); assert(!Q.sug.d7);
   assert.equal(M.CO_mPatron_('DEP EFECTIVO AGENTE 0034'), '');
 });
+t('la oficina o el canal del banco no es un cliente', () => {
+  ['EFECTIVO00123456789012 VEN SUC HUACHO', 'EFECTIVO00123456789012 VEN', 'DE OTRA CUENTA', 'INGRESO EN EFECTIVO O/P VEN 0011', 'Apertura Contrato 123456', 'ENTR.EFEC. 1234567', 'TRAN.CTAS.TERC.BM', 'P.P.: 00012345678901234567 VEN 0011', 'BCR-BANCO INTERAMERI', 'BCO.INTEABONO PROVEEDO VEN SUC LIMA'].forEach(g => assert.equal(M.CO_mPatron_(g), '', g));
+  assert.equal(M.CO_mPatron_('*12345678901ESTABLO PRUEBITA BIN 0011'), 'ESTABLO PRUEBITA');
+  const X = datos(); X.avisos = []; const a = dep('v1', '2026-11-26', 'BCP', 'JUAN PEREZ', 10, '1'), b = dep('v2', '2026-11-27', 'BCP', 'JUAN PEREZ', 900, '2'); X.deps.push(a, b); X.reglas = [{ p: 'JUAN PEREZ', c: SU }];
+  let Q = M.CO_mCalcular_(X); M.CO_mSugerir_(Q); assert.equal(Q.sug.v2.c, SU); const otro = X.facs.find(f => f.c !== SU).c;
+  X.apls.push({ id: 'p', d: 'd4', k: '', c: SU, m: 1, md: 1 }, { id: 'q', d: 'v1', k: '', c: otro, m: 10, md: 10 }); Q = M.CO_mCalcular_(X); M.CO_mSugerir_(Q); assert(!(Q.sug.v2 && Q.sug.v2.seguro));   // pagó por dos clientes: ya no se adivina
+  assert.equal(M.CO_mQuien_({ r: '20999999999', g: 'X' }), 'RUC 20999999999');
+});
 t('muchos datos, rápido', () => {
   const X = datos(); let s = 7; const z = n => (s = (s * 16807) % 2147483647) % n;
   for (let i = 0; i < 4000; i++) { const c = String(20500000000 + z(300)); X.facs.push(fac('F100-' + (i + 1), c, '2026-0' + (1 + z(9)) + '-1' + z(9), '2026-11-01', 100 + z(900000) / 100, { cn: 'CLIENTE' + 'ABCDEFGHIJ'[z(10)] + 'QRSTUVWXYZ'[+c.slice(-1)] + 'KLMNOP'[+c.slice(-2, -1) % 6] + ' SAC' })); }

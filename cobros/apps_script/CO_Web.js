@@ -24,7 +24,7 @@ function CO_html_(tk, modo) {
 function CO_motorTexto_() {
   var V = { CO_TOL_: CO_TOL_, CO_NO_: CO_NO_, CO_DETRA_: CO_DETRA_, CO_MOVTIPO_: CO_MOVTIPO_ }, s = Object.keys(V).map(function (k) { return 'var ' + k + '=' + JSON.stringify(V[k]) + ';'; }).join('\n');
   s += '\nvar CO_COMUN_=' + CO_COMUN_.toString() + ';\nvar CO_BANCARIO_=' + CO_BANCARIO_.toString() + ';\n';
-  return (s + [CO_r2_, CO_dia_, CO_ff_, CO_fm_, CO_sim_, CO_plano_, CO_op_, CO_doc_, CO_mismaOp_, CO_mCalcular_, CO_mEnCaja_, CO_mDepCaja_, CO_mNeto_, CO_mFactura_, CO_mAvisos_, CO_mCobertura_, CO_mDeposito_, CO_mTexto_, CO_mPatron_, CO_mPalabras_,
+  return (s + [CO_r2_, CO_dia_, CO_ff_, CO_fm_, CO_sim_, CO_plano_, CO_op_, CO_doc_, CO_mismaOp_, CO_mCalcular_, CO_mEnCaja_, CO_mDepCaja_, CO_mNeto_, CO_mFactura_, CO_mAvisos_, CO_mCobertura_, CO_mDeposito_, CO_mTexto_, CO_glosa_, CO_mQuien_, CO_mPatron_, CO_mPalabras_,
     CO_mPorNombre_, CO_mIndice_, CO_mCombinar_, CO_mSugerir_, CO_rCv_, CO_rMovs_, CO_rFacturas_, CO_rCuenta_, CO_rNombres_, CO_rSuma_, CO_rPorFactura_, CO_rPorCliente_, CO_rPorEmpresa_, CO_rTotales_].map(function (f) { return f.toString(); }).join('\n')).replace(/<\//g, '<\\/');
 }
 
@@ -63,15 +63,16 @@ function CO_tarea_(t) {
 
 /** Por qué quedan depósitos sin identificar. Solo cantidades por motivo; ni nombres ni montos. */
 function CO_diagnostico_(R) {
-  var ini = {}, fin = {}, ix = CO_mIndice_(R.D.facs), n = {}, mas = function (k) { n[k] = (n[k] || 0) + 1; }, pats = {};
+  var ini = {}, fin = {}, ix = CO_mIndice_(R.D.facs), gru = CO_empresas_().map(function (e) { return { r: e.ruc, w: CO_mPalabras_(e.nombre).slice(0, 2) }; }), n = {}, mas = function (k) { n[k] = (n[k] || 0) + 1; }, pats = {};
   R.D.facs.forEach(function (f) { if (!ini[f.e] || f.f < ini[f.e]) ini[f.e] = f.f; if (!fin[f.e] || f.f > fin[f.e]) fin[f.e] = f.f; });
   R.D.deps.forEach(function (d) {
     if (R.porDep[d.k] || d.no) return;
     var s = R.sug[d.k];
     if (s) { mas(s.seguro ? 'sug_segura' : !s.c ? 'sug_caja' : !s.l.length ? 'sug_cliente_sin_factura' : /confirme usted/.test(s.w.join()) ? 'sug_solo_monto' : 'sug_con_cliente'); return; }
-    mas('libre'); var pat = CO_mPatron_(d.g), g = CO_plano_(d.g), w = g.split(' ').filter(function (x) { return x.length >= 4 && !CO_BANCARIO_.test(x); });
+    mas('libre'); var pat = CO_mPatron_(d.g), g = CO_glosa_(d.g), w = g.split(' ').filter(function (x) { return x.length >= 4 && !CO_BANCARIO_.test(x); });
     if (!ini[d.e]) mas('libre_empresa_sin_facturas'); else if (d.f < ini[d.e]) mas('libre_antes_de_la_primera_factura');
     if (d.r) mas('libre_ruc_que_no_es_cliente');
+    if (gru.some(function (e) { return e.r !== d.e && (d.r ? d.r === e.r : e.w.length && e.w.every(function (x) { return (' ' + g + ' ').indexOf(' ' + x + ' ') >= 0; })); })) mas('libre_de_otra_empresa_del_grupo');
     if (!pat) mas('libre_sin_nombre_en_banco'); else { pats[pat] = (pats[pat] || 0) + 1; mas(w.some(function (x) { return ix.pal[x]; }) ? 'libre_nombre_parecido_a_cliente' : 'libre_nombre_desconocido'); }
     mas(/EFECTIVO|CASH/.test(g) ? 'glosa_efectivo' : /YAPE|PLIN/.test(g) ? 'glosa_yape_plin' : /CHEQ/.test(g) ? 'glosa_cheque' : /INTERB|CCE|OTRO BANCO|BCO/.test(g) ? 'glosa_interbancario' : /TRAN|TRF|ABON|DEP/.test(g) ? 'glosa_transferencia' : 'glosa_otra');
     mas('libre_mes_' + d.f.slice(0, 7)); mas('libre_moneda_' + d.mo);

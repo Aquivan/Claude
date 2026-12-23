@@ -14,7 +14,7 @@ var CO_TOL_ = 0.10;
 var CO_NO_ = '#NO';
 var CO_DETRA_ = [0.04, 0.10, 0.12, 0.15, 0.015, 0.03, 0.01, 0.09, 0.08];
 var CO_COMUN_ = /^(SOCIEDAD|ANONIMA|CERRADA|EMPRESA|EMPRESAS|COMERCIAL|COMERCIALIZADORA|CORPORACION|GRUPO|PERU|PERUANA|SERVICIOS|SERVICIO|INVERSIONES|DISTRIBUIDORA|DISTRIBUCIONES|INDUSTRIAL|INDUSTRIAS|NEGOCIOS|NEGOCIACIONES|LIMITADA|RESPONSABILIDAD|INDIVIDUAL|IMPORT|EXPORT|IMPORTACIONES|EXPORTACIONES|GENERALES|TRANSPORTES|TRANSPORTE|MULTISERVICIOS|REPRESENTACIONES|COMPANIA|ALIMENTOS|PRODUCTOS|SRL|SAC|EIRL|SAA|DEL|LOS|LAS|SAN|SANTA|THE|AND)$/;
-var CO_BANCARIO_ = /^(TRANSF|TRANSFERENCIA|TRANSFER|TRAN|TRANS|TRF|TRAS|TRASPASO|DEPOSITO|DEPOSITOS|DEP|DEPO|EFECTIVO|EFEC|EFECT|EFE|AGENTE|AGENTES|ABONO|ABONOS|ABO|CTA|CTAS|CUENTA|CTE|CORRIENTE|AHORRO|AHORROS|PAGO|PAGOS|VARIOS|TERCERO|TERCEROS|INTERBANCARIA|INTERBANCARIO|INTERBANC|INMEDIATA|INMEDIATO|CCE|CCI|TIN|TEF|LBTR|BANCA|INTERNET|MOVIL|APP|YAPE|PLIN|VENTANILLA|VENT|OFICINA|OFIC|CAJERO|LIMA|PERU|BCP|BBVA|INTERBANK|SCOTIABANK|BANBIF|BIF|NACION|BANCO|BCO|SOLES|DOLARES|PEN|USD|MISMO|OTRO|OTROS|ENTRE|CUENTAS|HACIA|DESDE|POR|DEL|LOS|LAS|CON|PROPIAS|ORDEN|OPERACION|OPER|PROVEEDORES|PROVEEDOR|PROV|HOST|TLC|TELECREDITO|CASH|NET|CHEQUE|CHQ|FACTURA|FACT|FAC|COBRANZA|CREDITO|DEBITO|ONLINE|VIA|SUC|SUCURSAL)$/;
+var CO_BANCARIO_ = /^(TRANSF|TRANSFERENCIA|TRANSFER|TRAN|TRANS|TRF|TRAS|TRASPASO|DEPOSITO|DEPOSITOS|DEP|DEPO|EFECTIVO|EFEC|EFECT|EFE|AGENTE|AGENTES|ABONO|ABONOS|ABO|CTA|CTAS|CUENTA|CTE|CORRIENTE|AHORRO|AHORROS|PAGO|PAGOS|VARIOS|TERCERO|TERCEROS|INTERBANCARIA|INTERBANCARIO|INTERBANC|INMEDIATA|INMEDIATO|CCE|CCI|TIN|TEF|LBTR|BANCA|INTERNET|MOVIL|APP|YAPE|PLIN|VENTANILLA|VENT|OFICINA|OFIC|CAJERO|LIMA|PERU|BCP|BBVA|INTERBANK|SCOTIABANK|BANBIF|BIF|NACION|BANCO|BCO|SOLES|DOLARES|PEN|USD|MISMO|OTRO|OTROS|ENTRE|CUENTAS|HACIA|DESDE|POR|DEL|LOS|LAS|CON|PROPIAS|ORDEN|OPERACION|OPER|PROVEEDORES|PROVEEDOR|PROV|HOST|TLC|TELECREDITO|CASH|NET|CHEQUE|CHQ|FACTURA|FACT|FAC|COBRANZA|CREDITO|DEBITO|ONLINE|VIA|SUC|SUCURSAL|VEN|BIE|BIN|OTRA|OTRAS|ENTR|ENTREGA|TERC|INGRESO|INGRESOS|ING|APERTURA|CONTRATO|RECEP|INTEABONO|PROVEEDO|BCR|INTERAMERI|REALIZAD|REALIZADA|DEVOLUCION|EXTORNO|LOBBY|NRO|REF)$/;
 
 function CO_r2_(x) { return Math.round((Number(x) || 0) * 100 + (x < 0 ? -1e-7 : 1e-7)) / 100; }
 function CO_dia_(iso) { var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : 0; }
@@ -211,17 +211,23 @@ function CO_mAplicar_(R, d, refs, opc) {
 
 /* ============================================================ sugerencias */
 
+/** La glosa lista para buscar nombres: separa los números pegados y quita la oficina («EFECTIVO001 VEN SUC CIUDAD»: la ciudad no es quien paga). */
+function CO_glosa_(g) { return CO_plano_(g).replace(/([0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([0-9])/g, '$1 $2').replace(/ (SUC|SUCURSAL|AG|AGENCIA|OFICINA|OFIC)( .*)?$/, ''); }
+
+/** Con qué se recuerda a quien deposita: su RUC si el banco lo trae; si no, su nombre; nada si la glosa es solo del banco. */
+function CO_mQuien_(d) { return d.r ? 'RUC ' + d.r : CO_mPatron_(d.g); }
+
 /** Lo que identifica a quien paga en la glosa del banco, sin palabras de banco ni números («TRAN J PEREZ 123» → «PEREZ»). */
 function CO_mPatron_(g) {
-  var p = CO_plano_(g).split(' ').filter(function (w) { return /^[A-Z]{3,}$/.test(w) && !CO_BANCARIO_.test(w); });
-  return p.some(function (w) { return w.length >= 4; }) ? p.slice(0, 6).join(' ') : '';
+  var p = CO_glosa_(g).split(' ').filter(function (w) { return /^[A-Z]{3,}$/.test(w) && !CO_BANCARIO_.test(w); });
+  return p.some(function (w) { return w.length >= 4 && !CO_COMUN_.test(w); }) ? p.slice(0, 6).join(' ') : '';
 }
 
 function CO_mPalabras_(n) { return CO_plano_(n).split(' ').filter(function (w) { return /^[A-Z]{4,}$/.test(w) && !CO_COMUN_.test(w); }); }
 
 /** El cliente cuyo nombre sale en la glosa: {c, n palabras} o null (si dos empatan, no se adivina). */
 function CO_mPorNombre_(g, idx) {
-  var w = CO_plano_(g).split(' ').filter(function (x) { return x.length >= 4 && !CO_BANCARIO_.test(x); }), pts = {};
+  var w = CO_glosa_(g).split(' ').filter(function (x) { return x.length >= 4 && !CO_BANCARIO_.test(x); }), pts = {};
   w.forEach(function (x) {
     var hay = {};
     Object.keys(idx.pal[x] || {}).forEach(function (c) { hay[c] = 1; });
@@ -277,15 +283,18 @@ function CO_mSugerir_(R) {
   D.apls.forEach(function (a) { if (a.cj) yaCaja[a.cj] = 1; });
   R.sug = {};
   (D.reglas || []).forEach(function (r) { reglas[r.p] = r; });
+  var deQuien = {};   // si el mismo nombre ya pagó por dos clientes, no sirve para adivinar
+  D.apls.forEach(function (a) { var d = a.c && R.P[a.d]; if (!d || !d.g) return; var p = CO_mQuien_(d); if (p) (deQuien[p] = deQuien[p] || {})[a.c] = 1; });
+  Object.keys(deQuien).forEach(function (p) { if (Object.keys(deQuien[p]).length > 1) delete reglas[p]; });
   D.facs.forEach(function (f) { f.vs = f.sal; if (f.sal > 0) (pend[f.e + '|' + f.mo + '|' + f.c] = pend[f.e + '|' + f.mo + '|' + f.c] || []).push(f); });
   Object.keys(pend).forEach(function (k) { pend[k].sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : 0; }); });
   D.facs.forEach(function (f) { if (f.sal > 0) { var q = f.e + '|' + f.mo + '|' + Math.round(f.sal * 100); (porMonto[q] = porMonto[q] || []).push(f); } });
   D.deps.filter(function (d) { return !R.porDep[d.k] && !d.no && !d.caja; }).sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : 0; }).forEach(function (d) {
     var w = [], c = '', fuerte = false, medio = false, av = R.avDep[d.k], fijas = null, r;
-    var pat = CO_mPatron_(d.g);
+    var pat = CO_mQuien_(d);
     if (av && av.op && CO_mismaOp_(av.op, d.op)) { c = av.c; fuerte = true; fijas = av.fs; w.push('Hay un voucher con el mismo N° de operación'); }
     if (!c && d.r && ix.ruc[d.r]) { c = d.r; fuerte = true; w.push('El RUC del cliente sale en el banco'); }
-    if (!c && pat && (r = reglas[pat]) && ix.ruc[r.c]) { c = r.c; fuerte = true; w.push('Quien deposita ya pagó antes por este cliente'); }
+    if (!c && pat && (r = reglas[pat]) && ix.ruc[r.c]) { c = r.c; fuerte = !!d.r || pat.indexOf(' ') > 0; medio = true; w.push('Quien deposita ya pagó antes por este cliente'); }
     if (!c) { var n = CO_mPorNombre_(d.g, ix); if (n) { c = n.c; fuerte = n.n >= 2; medio = true; w.push('El nombre del cliente sale en el banco'); } }
     if (!c && av) { c = av.c; fijas = av.fs; w.push('Avisaron este monto en esos días'); }
     if (av && c === av.c && !fijas) { fijas = av.fs; w.push('Además avisaron este pago'); }
@@ -322,4 +331,4 @@ function CO_mSugerir_(R) {
   return R.sug;
 }
 
-if (typeof module !== 'undefined') module.exports = { CO_mCalcular_: CO_mCalcular_, CO_mSugerir_: CO_mSugerir_, CO_mAplicar_: CO_mAplicar_, CO_mLeer_: CO_mLeer_, CO_mDeposito_: CO_mDeposito_, CO_mTexto_: CO_mTexto_, CO_mPatron_: CO_mPatron_, CO_mismaOp_: CO_mismaOp_, CO_fm_: CO_fm_, CO_doc_: CO_doc_, CO_r2_: CO_r2_, CO_dia_: CO_dia_, CO_ff_: CO_ff_, CO_sim_: CO_sim_, CO_mNeto_: CO_mNeto_, CO_NO_: CO_NO_, CO_op_: CO_op_, CO_plano_: CO_plano_ };
+if (typeof module !== 'undefined') module.exports = { CO_mCalcular_: CO_mCalcular_, CO_mSugerir_: CO_mSugerir_, CO_mAplicar_: CO_mAplicar_, CO_mLeer_: CO_mLeer_, CO_mDeposito_: CO_mDeposito_, CO_mTexto_: CO_mTexto_, CO_mPatron_: CO_mPatron_, CO_mQuien_: CO_mQuien_, CO_mismaOp_: CO_mismaOp_, CO_fm_: CO_fm_, CO_doc_: CO_doc_, CO_r2_: CO_r2_, CO_dia_: CO_dia_, CO_ff_: CO_ff_, CO_sim_: CO_sim_, CO_mNeto_: CO_mNeto_, CO_NO_: CO_NO_, CO_op_: CO_op_, CO_plano_: CO_plano_ };
