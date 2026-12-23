@@ -42,6 +42,7 @@ on:
           - preparar
           - actualizar
           - estado
+          - diagnostico
 
 permissions:
   contents: write

@@ -59,4 +59,5 @@ t('puertas cerradas sin llave', () => {
   assert.match(g.doPost({ postData: { contents: '{"accion":"tarea","tarea":"estado","clave":"x"}' } }).t, /incorrecta/); const e = g.CO_tarea_('estado'); assert(Object.values(e).every(v => typeof v !== 'string'));
 });
 t('el primer uso prepara la hoja y deja la dirección para el bot', () => { g.CO_DEPLOYMENT_ID_ = 'ABC'; S.ss.md = []; g.CO_preparar_(); g.CO_preparar_(); assert.equal(S.ss.md.length, 1); assert.equal(S.ss.md[0].v, 'ABC'); });
+t('diagnóstico: solo cantidades', () => { const d = g.CO_tarea_('diagnostico'); assert(d.ok && d.clientes === 4); assert(!/ANDINA|ROSITA|PEREZ|2\d{10}/.test(JSON.stringify(d))); });
 console.log(n + ' pruebas bien');

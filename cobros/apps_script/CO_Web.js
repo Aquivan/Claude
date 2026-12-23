@@ -57,7 +57,30 @@ function CO_tarea_(t) {
     R.D.facs.forEach(function (f) { if (f.sal > 0) ms++; });
     return { ok: true, facturas: R.D.facs.length, con_saldo: ms, depositos: R.D.deps.length, aplicados: n.ok, a_cuenta: n.cuenta, no_cobro: n.no, con_sugerencia: n.sug, seguros: CO_listaSeguras_(R, '').length, sin_identificar: n.libre, entre_cuentas: pr, avisos: R.D.avisos.length };
   }
+  if (t === 'diagnostico') return CO_diagnostico_(CO_estado_());
   return { ok: false, error: 'tarea desconocida' };
+}
+
+/** Por qué quedan depósitos sin identificar. Solo cantidades por motivo; ni nombres ni montos. */
+function CO_diagnostico_(R) {
+  var ini = {}, fin = {}, ix = CO_mIndice_(R.D.facs), n = {}, mas = function (k) { n[k] = (n[k] || 0) + 1; }, pats = {};
+  R.D.facs.forEach(function (f) { if (!ini[f.e] || f.f < ini[f.e]) ini[f.e] = f.f; if (!fin[f.e] || f.f > fin[f.e]) fin[f.e] = f.f; });
+  R.D.deps.forEach(function (d) {
+    if (R.porDep[d.k] || d.no) return;
+    var s = R.sug[d.k];
+    if (s) { mas(s.seguro ? 'sug_segura' : !s.c ? 'sug_caja' : !s.l.length ? 'sug_cliente_sin_factura' : /confirme usted/.test(s.w.join()) ? 'sug_solo_monto' : 'sug_con_cliente'); return; }
+    mas('libre'); var pat = CO_mPatron_(d.g), g = CO_plano_(d.g), w = g.split(' ').filter(function (x) { return x.length >= 4 && !CO_BANCARIO_.test(x); });
+    if (!ini[d.e]) mas('libre_empresa_sin_facturas'); else if (d.f < ini[d.e]) mas('libre_antes_de_la_primera_factura');
+    if (d.r) mas('libre_ruc_que_no_es_cliente');
+    if (!pat) mas('libre_sin_nombre_en_banco'); else { pats[pat] = (pats[pat] || 0) + 1; mas(w.some(function (x) { return ix.pal[x]; }) ? 'libre_nombre_parecido_a_cliente' : 'libre_nombre_desconocido'); }
+    mas(/EFECTIVO|CASH/.test(g) ? 'glosa_efectivo' : /YAPE|PLIN/.test(g) ? 'glosa_yape_plin' : /CHEQ/.test(g) ? 'glosa_cheque' : /INTERB|CCE|OTRO BANCO|BCO/.test(g) ? 'glosa_interbancario' : /TRAN|TRF|ABON|DEP/.test(g) ? 'glosa_transferencia' : 'glosa_otra');
+    mas('libre_mes_' + d.f.slice(0, 7)); mas('libre_moneda_' + d.mo);
+  });
+  var rep = Object.keys(pats).map(function (k) { return pats[k]; }).sort(function (a, b) { return b - a; });
+  n.nombres_distintos = rep.length; n.los_10_mas_repetidos = rep.slice(0, 10).reduce(function (s, x) { return s + x; }, 0);
+  n.empresas_con_facturas = Object.keys(ini).length; n.clientes = Object.keys(ix.ruc).length;
+  n.primera_factura = Object.keys(ini).map(function (e) { return ini[e].slice(0, 7); }).sort().join(' '); n.bot_listo = CO_ss_().createDeveloperMetadataFinder().withKey('CO_WEB').find().length;
+  n.ok = true; return n;
 }
 
 /** Deja en los metadatos de la hoja la dirección de su aplicación web: así la encuentra el bot de Telegram. */
