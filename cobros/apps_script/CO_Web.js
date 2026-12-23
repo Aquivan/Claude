@@ -43,15 +43,16 @@ function doPost(e) {
   }
   if (d.accion !== 'tarea') return sal({ ok: false, error: 'acción desconocida' });
   if (typeof CO_TAREA_SHA_ === 'undefined' || !CO_TAREA_SHA_ || !d.clave || CO_sha_(d.clave) !== CO_TAREA_SHA_) return sal({ ok: false, error: 'clave incorrecta' });
-  try { return sal(CO_tarea_(String(d.tarea || ''))); } catch (x) { CO_log_('Tarea', x.message); return sal({ ok: false, error: 'falló (el motivo está en la pestaña Registro)' }); }
+  try { return sal(CO_tarea_(String(d.tarea || ''), String(d.desde || ''))); } catch (x) { CO_log_('Tarea', x.message); return sal({ ok: false, error: 'falló (el motivo está en la pestaña Registro)' }); }
 }
 function CO_sha_(s) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); }).join(''); }
 
 /** Solo cantidades: los registros de GitHub son públicos. */
-function CO_tarea_(t) {
+function CO_tarea_(t, desde) {
   if (t === 'ping') return { ok: true, pong: true, proyecto: 'cobros', empresas: CO_empresas_().length };
   if (t === 'preparar') { CO_preparar_(); CO_ayuda_(); CO_dejarUrl_(); return { ok: true, res: 'lista' }; }
-  if (t === 'actualizar') { CO_preparar_(); CO_ayuda_(); CO_dejarUrl_(); var r = CO_actualizar_('Despliegue'); return { ok: true, facturas: r.facs, depositos: r.deps, avisos: r.avisos.length }; }
+  if (desde && (t !== 'actualizar' || !/^20\d\d-\d\d-\d\d$/.test(desde))) return { ok: false, error: 'fecha no válida' };
+  if (t === 'actualizar') { CO_preparar_(); if (desde) CO_ponerCfg_('depositosDesde', desde); CO_ayuda_(); CO_dejarUrl_(); var r = CO_actualizar_('Despliegue'); return { ok: true, facturas: r.facs, depositos: r.deps, avisos: r.avisos.length }; }
   if (t === 'estado') {
     var R = CO_estado_(), n = { ok: 0, cuenta: 0, no: 0, sug: 0, libre: 0 }, pr = 0, ms = 0; R.D.deps.forEach(function (d) { var s = CO_mDeposito_(R, d).st; if (d.no && (s === 'libre' || s === 'sug')) pr++; else n[s]++; });
     R.D.facs.forEach(function (f) { if (f.sal > 0) ms++; });

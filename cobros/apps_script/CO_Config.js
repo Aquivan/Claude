@@ -129,6 +129,11 @@ function CO_hojaCfg_() {
   return h;
 }
 
+function CO_ponerCfg_(k, v) {
+  var h = CO_hojaCfg_(), l = h.getRange(2, 1, h.getLastRow() - 1, 2).getValues();
+  for (var i = 0; i < l.length; i++) if (l[i][0] === k) { if (String(l[i][1]) !== v) { h.getRange(i + 2, 2).setNumberFormat('@').setValue(v); CO_log_('Config', k + ': ' + l[i][1] + ' → ' + v, 'Mantenimiento'); } return; }
+}
+
 function CO_cfg_() {
   var o = {}, h = CO_ss_().getSheetByName(CO_.H_CFG);
   CO_CFG_.forEach(function (c) { o[c[0]] = c[1]; });

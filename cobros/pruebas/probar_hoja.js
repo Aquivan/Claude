@@ -59,5 +59,6 @@ t('puertas cerradas sin llave', () => {
   assert.match(g.doPost({ postData: { contents: '{"accion":"tarea","tarea":"estado","clave":"x"}' } }).t, /incorrecta/); const e = g.CO_tarea_('estado'); assert(Object.values(e).every(v => typeof v !== 'string'));
 });
 t('el primer uso prepara la hoja y deja la dirección para el bot', () => { g.CO_DEPLOYMENT_ID_ = 'ABC'; S.ss.md = []; g.CO_preparar_(); g.CO_preparar_(); assert.equal(S.ss.md.length, 1); assert.equal(S.ss.md[0].v, 'ABC'); });
+t('actualizar desde una fecha', () => { assert(!g.CO_tarea_('actualizar', '1/11').ok); const r = g.CO_tarea_('actualizar', '2026-11-20'); assert(r.ok); assert.equal(g.CO_cfg_().depositosDesde, '2026-11-20'); assert(g.CO_leerT_('_Dep').every(d => d.k === '#INFO' || d.f >= '2026-11-20')); g.CO_tarea_('actualizar', '2026-01-01'); });
 t('diagnóstico: solo cantidades', () => { const d = g.CO_tarea_('diagnostico'); assert(d.ok && d.clientes === 4); assert(!/ANDINA|ROSITA|PEREZ|2\d{10}/.test(JSON.stringify(d))); });
 console.log(n + ' pruebas bien');
