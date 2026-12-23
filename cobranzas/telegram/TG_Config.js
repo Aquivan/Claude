@@ -444,6 +444,7 @@ var TG_COMANDOS_ = [
   ['cuenta', '📨 Estado de cuenta de un proveedor o cliente (PDF, imagen, texto)'],
   ['resumen', '📊 Resumen de hoy (todo el grupo)'],
   ['cobrar', '💰 Cuentas por cobrar'],
+  ['cobros', '💰 Cobros: depósitos por aplicar, cuenta de un cliente, avisos'],
   ['pagar', '💸 Cuentas por pagar'],
   ['vencidas', '⏰ Facturas vencidas y por vencer'],
   ['vencimientos', '📅 Vencimientos SUNAT: IGV, PLAME, SIRE (y sus avisos)'],

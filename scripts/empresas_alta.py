@@ -38,7 +38,7 @@ RAIZ = os.environ.get("GITHUB_WORKSPACE") or os.path.abspath(os.path.join(os.pat
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 RAMA = os.environ.get("RAMA", "claude/python-codes-izve18")
 SALIDA = os.path.join(RAIZ, "salida")
-DESPLIEGUES = ["deploy-appsscript.yml", "deploy-bancos.yml", "deploy-cobranzas.yml", "deploy-comprobantes-pro.yml",
+DESPLIEGUES = ["deploy-appsscript.yml", "deploy-bancos.yml", "deploy-cobranzas.yml", "deploy-cobros.yml", "deploy-comprobantes-pro.yml",
                "deploy-detracciones.yml", "deploy-guias.yml", "deploy-honorarios.yml", "deploy-notificaciones.yml",
                "deploy-retenciones.yml", "asistente-vouchers.yml"]
 

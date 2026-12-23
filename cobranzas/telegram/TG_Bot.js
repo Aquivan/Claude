@@ -127,6 +127,7 @@ function TG_manejar_(u) {
   var atajo = TG_ATAJOS_[texto];
   if (atajo) return TG_comando_(ctx, atajo);
   var dmOO = TGDM_onOff_(texto) || TGSD_onOff_(texto) || TG_kfOnOff_(texto) || TGX_onOff_(texto); if (dmOO) return TG_enviar_(chatId, TG_esc_(dmOO));   // ⚡ sire directo sí/no   // ⬇ menú de descargas sí/no (TG_Descargas.js)
+  if (TGCO_tg_(ctx, texto)) return;   // 💰 «cobros» · «depósitos» · «cuenta X» · «avisó rosita 640»: hoja Cobros (TG_Cobros.js)
   if (TGD_tg_(ctx, texto)) return;   // 🤔 (abajo: 📊 pedido de Excel directo al robot, TG_ReporteVouchers.js)
   if (RVO_esPedido_(texto) && !TGQ_RX_.test(texto) && RVO_directoTG_(ctx, texto)) return;
   // el mensaje puede ser dos cosas: pregunta con botones (TG_Duda.js)
@@ -223,6 +224,7 @@ function TG_tecladoMenu_(chatId) {
   return (bp ? [[bp]] : []).concat([
     [{ text: '📊 Resumen de hoy', callback_data: 'c:resumen' }, { text: '📌 Tablero fijo', callback_data: 'c:tablero' }],
     [{ text: '💰 Por cobrar', callback_data: 'c:cobrar' }, { text: '💸 Por pagar', callback_data: 'c:pagar' }, { text: '⏰ Vencidas', callback_data: 'c:vencidas' }],
+    [{ text: '💰 Cobros: depósitos y clientes', callback_data: 'c:cobros' }],
     [{ text: '📬 Buzón SUNAT', callback_data: 'c:notificaciones' }, { text: '🏦 Detracciones', callback_data: 'c:detracciones' }],
     [{ text: '🧾 Retenciones', callback_data: 'c:retenciones' }, { text: '🧑‍💼 Honorarios', callback_data: 'c:honorarios' }],
     [{ text: '⚙️ Estado descargas', callback_data: 'c:estado' }, { text: '⬇ Descargar de SUNAT', callback_data: 'c:descargar' }],
@@ -264,6 +266,7 @@ function TG_comando_(ctx, texto) {
     }
     case 'ayuda': case 'help': case 'instrucciones': return AYU_telegram_(ctx, arg);   // ❓ Centro de ayuda por temas (Ayuda.js)
     case 'resumen': case 'hoy': return TG_enviarResumen_(ctx);
+    case 'cobros': case 'depositos': if (TGCO_tg_(ctx, cmd === 'depositos' ? 'depositos' : 'cobros')) return; break;   // 💰 hoja de Cobros
     case 'cobrar': return TG_enviarCartera_(ctx, 'Por cobrar', arg);
     case 'pagar': return TG_enviarCartera_(ctx, 'Por pagar', arg);
     case 'vencidas': return TG_enviarVencidas_(ctx, arg);
@@ -379,6 +382,7 @@ function TG_alArchivo_(ctx, m, texto) {
     if (ses0.esperando) return TG_alEsperado_(ctx, ses0, dicho);
     if (TG_ATAJOS_[dicho]) return TG_comando_(ctx, TG_ATAJOS_[dicho]);
     if (TGG_datoTG_(ctx, dicho)) return;   // 🚚 lo dicho es para la guía abierta
+    if (TGCO_tg_(ctx, dicho)) return;   // 💰 Cobros dictado
     if (SCP_tg_(ctx, dicho)) return;   // 🔎 consulta de un comprobante en SUNAT dictada
     return TG_preguntar_(ctx, dicho, []);
   }
@@ -419,6 +423,7 @@ function TG_cartaArchivo_(ctx, k, datos, nuevo) {
   var ch = ctx.chatId, b = function (t, op, st) { var o = { text: t, callback_data: 'k:' + k + ':' + op }; if (st) o.style = st; return o; };
   return TG_tarjeta_(ctx, '📎 <b>Recibí ' + (datos.desc || 'el archivo') + '.</b> ¿Qué hago?', [
     [b('📥 Registrar como voucher', 'vou', 'primary')],
+    [b('💰 Es un cobro de un cliente', 'cob')],
     [b('🧾 Procesar documento (registrar y completar factura)', 'proc')],
     [b('🔎 Analizar y cruzar con las hojas', 'ana')],
     TGG_abierta_(ch) ? [b('🚚 Agregar a la guía ' + TGG_abierta_(ch), 'grea'), b('🚚 Guía nueva', 'gre')] : [b('🚚 Guía de remisión (SUNAT)', 'gre')],
@@ -602,12 +607,13 @@ function TG_alBoton_(ss, q) {
       if (op === 'voul') return TGE_preguntarTG_(ctx, adjs, kA, '📚 <i>Varios vouchers: los reversos con algo escrito a mano pasan a «✍️ Anotación».</i>');
       if (op === 'vou') return TGE_preguntarTG_(ctx, adjs, kA);   // 🏷 ¿de quién son? (en el mismo mensaje)
       // la tarjeta queda con lo elegido y sin botones (para no tocar dos veces)
-      var ELEG = { vou1: '📄 Un voucher con su factura', proc: '🧾 Procesar documento', ana: '🔎 Analizar y cruzar', gre: '🚚 Guía de remisión', grea: '🚚 Agregar a la guía', preg: '✍️ Su pregunta' };
+      var ELEG = { cob: '💰 Cobro de un cliente', vou1: '📄 Un voucher con su factura', proc: '🧾 Procesar documento', ana: '🔎 Analizar y cruzar', gre: '🚚 Guía de remisión', grea: '🚚 Agregar a la guía', preg: '✍️ Su pregunta' };
       TG_tarjeta_(ctx, '📎 <b>Recibí ' + (datos.desc || (adjs.length > 1 ? 'sus archivos' : 'el archivo')) + '.</b> → ✔ ' + (ELEG[op] || op), []);
       if (op === 'vou1') {
         TG_enviar_(ctx.chatId, '📄 Lo reviso con IA para registrar <b>solo el voucher</b> y completar la factura.');
         return TGP_iniciarTG_(ctx, adjs);
       }
+      if (op === 'cob') return TGCO_fotos_(ctx, adjs);   // 💰 va a la hoja de Cobros, no a los vouchers de pagos
       if (op === 'proc') return TGP_iniciarTG_(ctx, adjs);
       if (op === 'gre') return TGG_desdeAdjTG_(ctx, adjs, '');
       if (op === 'grea') return TGG_agregarTG_(ctx, adjs);
@@ -622,6 +628,7 @@ function TG_alBoton_(ss, q) {
     case 'tgqruc': return TGQ_tg_(ctx, 'procesados', datos.filas || []);
     case 'tgx': return TGX_alBoton_(ctx, datos);
     case 'scp': return SCP_alBoton_(ctx, datos);   // 🔎 comprobante consultado en SUNAT (SunatComprobante.js)
+    case 'cob': if (datos.aparte) { ctx.esBoton = false; } return TGCO_boton_(ctx, datos);   // 💰 hoja de Cobros (TG_Cobros.js)
     case 'ecs': return ECS_alBoton_(ctx, datos);   // 📨 estado de cuenta con filtros (TG_EstadoCuenta.js)   // ⏱ última ejecución y 🗑 deshacer una tanda (TG_Tandas.js)   // 🔎 RUC de los vouchers del aviso (TG_Procesados.js)
     case 'cambios': return TG_aplicarCambios_(ctx, datos, op);
     case 'rucelige': return TGQ_eligeTG_(ctx, datos, op);

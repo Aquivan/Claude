@@ -199,6 +199,7 @@ function EMP_iaDestinos_(d) {
   var g = d.claves && d.claves.gemini;
   if (g && g.clave) {
     if (pr === 'bancos') out.BK_IA_CLAVE = { v: g.clave, id: 'gemini' };
+    if (pr === 'cobros') out.CO_IA_CLAVE = { v: g.clave, id: 'gemini' };
     if (pr === 'honorarios') out.HON_GEMINI_KEY = { v: g.clave, id: 'gemini' };
     if (pr === 'cobranzas' || pr === 'vouchers') out.GEMINI_API_KEY = { v: g.clave, id: 'gemini' };
   }
@@ -250,7 +251,7 @@ function EMP_iaPoner_(d) {
       });
     });
   }
-  if (!(d.claves || {}).gemini) ['BK_IA_CLAVE', 'HON_GEMINI_KEY', 'GEMINI_API_KEY'].forEach(function (k) {
+  if (!(d.claves || {}).gemini) ['BK_IA_CLAVE', 'CO_IA_CLAVE', 'HON_GEMINI_KEY', 'GEMINI_API_KEY'].forEach(function (k) {
     var v = p.getProperty(k); if (v && !aporte.some(function (a) { return a.id === 'gemini'; })) aporte.push({ id: 'gemini', clave: v });
   });
   if (aporte.length) { try { EMP_llamar_({ accion: 'ia_aportar', claves: aporte, desde: EMP_iaNombreHoja_() }); } catch (e) {} }
