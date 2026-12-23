@@ -160,6 +160,7 @@ function CO_filtroEmp_(cfg) {
 function CO_preparar_() {
   CO_hojaCfg_();
   if (!CO_ss_().getSheetByName(CO_.H_AYU)) CO_ayuda_();
+  try { CO_dejarUrl_(); } catch (e) { console.warn('dirección: ' + e.message); }   // así la encuentra el bot de Telegram
   try {
     var quiere = CO_si_(CO_cfg_().cadaHora), hay = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'CO_cadaHora'; });
     if (quiere && !hay.length) ScriptApp.newTrigger('CO_cadaHora').timeBased().everyHours(1).create();
