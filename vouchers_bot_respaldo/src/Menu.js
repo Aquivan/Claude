@@ -3,6 +3,7 @@
 // ============================================================
 
 function onOpen() {
+  try { if (typeof EMP_menu_ === 'function') EMP_menu_(); } catch (e) { Logger.log('Menu Empresas: ' + e.message); }
   try { IA_agregarMenu_(); } catch (e) { Logger.log('Menu Asistente IA: ' + e.message); }
   SpreadsheetApp.getUi()
     .createMenu('✨ Vouchers')
