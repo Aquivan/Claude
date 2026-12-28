@@ -38,6 +38,15 @@ function TGFR_ultima_(h) {
   return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0)) : null;
 }
 
+/** 🔌 ¿La descarga SIRE antigua está apagada (la hace ⚡ Kontaflux)? Es el mismo interruptor que usan la hoja SIRE y GitHub:
+ *  existe scripts/SIRE_ANTIGUO_APAGADO.txt. true / false, o null si GitHub no respondió (se vuelve a mirar en 6 horas). */
+function TGFR_sireApagado_(cfg) {
+  try {
+    var l = TG_gh_(cfg, '/contents/scripts?ref=' + encodeURIComponent(cfg.rama));
+    return Array.isArray(l) ? l.some(function (x) { return x.name === 'SIRE_ANTIGUO_APAGADO.txt'; }) : null;
+  } catch (e) { console.warn('SIRE antiguo: ' + e.message); return null; }
+}
+
 /** Tarea del vigía (como TGF_aviso_): mensajes para quienes tienen el aviso 🩺 de fallas. Una vez al día por hoja. */
 function TG_avisoFrescura_(c, V, cfg) {
   var props = PropertiesService.getScriptProperties(), hoy = Utilities.formatDate(new Date(), 'America/Lima', 'yyyy-MM-dd'), L = [];
@@ -53,6 +62,7 @@ function TG_avisoFrescura_(c, V, cfg) {
     if (!f) return;
     var dias = Math.floor((Date.now() - f.getTime()) / 86400000);
     if (dias <= h.dias) return;
+    if (h.sire && TGFR_sireApagado_(cfg) !== false) return;   // 🔌 apagada a propósito: es normal que no se actualice
     props.setProperty(k, hoy);
     L.push('• <b>' + TG_esc_(h.nombre) + '</b>: última actualización el ' + Utilities.formatDate(f, 'America/Lima', 'dd/MM/yyyy') + ' (hace ' + dias + ' días).\n' +
       '   👉 Abra la hoja → ' + TG_esc_(h.arreglo) + ' (y si Google pide permisos, acéptelos). <a href="https://docs.google.com/spreadsheets/d/' + h.id + '/edit">Abrir</a>');
